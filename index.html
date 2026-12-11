@@ -301,7 +301,7 @@
   <h1>Finance App</h1>
   <p>Connect this page to a database. You only do this once for each database on this computer.</p>
   <label for="cfgName">Database Name</label>
-  <input id="cfgName" placeholder="Personal or Firm" autocomplete="off" maxlength="40">
+  <input id="cfgName" placeholder="Firm" autocomplete="off" maxlength="40">
   <label for="cfgUrl">Project Address</label>
   <input id="cfgUrl" placeholder="https://your-project.supabase.co" autocomplete="off">
   <label for="cfgKey">Publishable Key</label>
@@ -440,14 +440,18 @@
   function dbUse(d) { store.set('fa_url', d.url); store.set('fa_key', d.key); store.del('fa_plaidfn'); location.reload(); }
   function dbAdd() { $('cfgName').value = ''; $('cfgUrl').value = ''; $('cfgKey').value = ''; $('cfgErr').textContent = ''; $('cfgBack').classList.remove('hidden'); show('setup'); $('cfgName').focus(); }
   function dbPaint() { var l = dbList(), cur = store.get('fa_url');
-    var opts = l.map(function (d) { return '<option value="' + esc(d.url) + '"' + (d.url === cur ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '<option value="+">Add Another Database\u2026</option>';
+    // The choice of database is offered only on a computer that already has more than one saved, or to an owner once signed in.
+    // Everyone else has the one database they were set up with and never sees a choice.
+    var owner = typeof feat !== 'undefined' && feat.role === 'owner', many = l.length > 1;
+    var opts = l.map(function (d) { return '<option value="' + esc(d.url) + '"' + (d.url === cur ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + (many || owner ? '<option value="+">Add Another Database\u2026</option>' : '');
+    $('dbSelLogin').classList.toggle('hidden', !many); var lab = document.querySelector('label[for="dbSelLogin"]'); if (lab) lab.classList.toggle('hidden', !many);
     ['dbSel', 'dbSelLogin'].forEach(function (id) { var el = $(id); el.innerHTML = opts; el.onchange = function () { if (this.value === '+') { dbAdd(); return; } var v = this.value, d = l.filter(function (x) { return x.url === v; })[0]; if (d) dbUse(d); }; });
-    $('dbSel').classList.toggle('hidden', l.length < 2); }
+    $('dbSel').classList.toggle('hidden', !(many || owner)); }
   $('cfgBack').onclick = function () { location.reload(); };
 
   async function start() {
     var url = store.get('fa_url'), key = store.get('fa_key');
-    if (!url || !key) { if (!$('cfgName').value) $('cfgName').value = dbList().length ? '' : 'Personal'; show('setup'); return; }
+    if (!url || !key) { show('setup'); return; }
     dbPaint();
     if (!window.supabase) { show('setup'); $('cfgErr').textContent = 'Could not load the connection library. Check your internet connection and reload.'; return; }
     // every database request names the Ultimate Client that is open, so each one's books stay separate
@@ -461,7 +465,7 @@
     if (!/^https:\/\/.+/.test(url)) { $('cfgErr').textContent = 'Enter the project address, beginning with https://'; return; }
     if (/^sb_secret_/.test(key)) { $('cfgErr').textContent = 'That is the secret key. Use the publishable key here; it begins with sb_publishable_.'; return; }
     if (key.length < 20) { $('cfgErr').textContent = 'Paste the publishable key.'; return; }
-    var nm = $('cfgName').value.trim() || (dbList().length ? 'Database ' + (dbList().length + 1) : 'Personal');
+    var nm = $('cfgName').value.trim() || (dbList().length ? 'Database ' + (dbList().length + 1) : 'Firm');
     var l = dbList().filter(function (d) { return d.url !== url && d.name.toLowerCase() !== nm.toLowerCase(); }); l.push({ name: nm, url: url, key: key });
     store.set('fa_dbs', JSON.stringify(l)); store.del('fa_plaidfn');
     store.set('fa_url', url); store.set('fa_key', key); $('cfgErr').textContent = ''; location.reload();
@@ -1280,7 +1284,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '232';
+  var APP_VERSION = '233';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3986,7 +3990,7 @@
     return gone;
   }
   async function featLoad() {
-    try { var r = await rpc('app_features'); if (Array.isArray(r)) r = r[0]; feat.off = (r && r.off) || {}; feat.role = r && r.role; feat.ready = true; feat.missing = false; }
+    try { var r = await rpc('app_features'); if (Array.isArray(r)) r = r[0]; feat.off = (r && r.off) || {}; feat.role = r && r.role; feat.ready = true; feat.missing = false; try { dbPaint(); } catch (e0) {} }
     catch (e) { feat.off = {}; feat.ready = false; feat.missing = /schema cache|Could not find the function/i.test(fail(e)); }
     featApply();
   }

@@ -1284,7 +1284,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '233';
+  var APP_VERSION = '234';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -2192,7 +2192,7 @@
     var tip = 'Reconciled through ' + fmtDate(k.d) + (k.open ? '. ' + k.open + (k.open === 1 ? ' earlier entry is' : ' earlier entries are') + ' still not reconciled (outstanding).' : '.');
     return '<span class="rc" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">&#10003;</span>'; }
   // ---------- bank connections through Plaid: connect institutions, choose where each account goes, download ----------
-  var conn = { items: [], accts: [], ok: true, status: null, busy: '', msg: '', pending: null, timer: null, days: store.get('fa_conndays') || '60', since: store.get('fa_connsince') || '', run: 0 };
+  var conn = { items: [], accts: [], ok: true, status: null, busy: '', msg: '', pending: null, timer: null, days: store.get('fa_conndays2') || 'last', last: {}, since: store.get('fa_connsince') || '', run: 0 };
   var CONN_SETUP = 'Bank connections are not set up yet. They need the Bank Connections database step and the plaid Edge Function in Supabase (see the setup steps).';
   async function plaidCall(body) {
     if (!sb.functions || !sb.functions.invoke) throw new Error('This copy of the app cannot reach Edge Functions.');
@@ -2219,7 +2219,10 @@
   async function drawConnections() {
     var main = $('main'); main.innerHTML = '<div class="empty">Loading...</div>';
     conn.ok = true;
-    try { var it = await rpc('plaid_items'); conn.items = Array.isArray(it) ? it : it ? [it] : []; var ac = await sb.from('plaid_account').select('*').order('name'); if (ac.error) throw ac.error; conn.accts = ac.data || []; }
+    try { var it = await rpc('plaid_items'); conn.items = Array.isArray(it) ? it : it ? [it] : []; var ac = await sb.from('plaid_account').select('*').order('name'); if (ac.error) throw ac.error; conn.accts = ac.data || [];
+      // when each account was last downloaded through a connection, so Since Last Download can pick up from there
+      conn.last = {}; try { var lb = await sb.from('download_batch').select('account_id,file_name,imported_at').order('imported_at', { ascending: false }).limit(1000);
+        (lb.data || []).forEach(function (b) { if (/^Plaid:/.test(b.file_name || '') && !conn.last[b.account_id]) conn.last[b.account_id] = b.imported_at; }); } catch (e1) {} }
     catch (e) { conn.ok = false; conn.items = []; conn.accts = []; }
     if (view !== 'connections') return;
     if (conn.ok && conn.status == null) { try { conn.status = await plaidCall({ action: 'status' }); } catch (e) { conn.status = { error: e.message || String(e) }; } if (view !== 'connections') return; }
@@ -2235,7 +2238,8 @@
     else if (st.env === 'sandbox') h += '<div class="notice" style="background:#fff8e1;border-color:#ecd98a;color:#6b5300"><strong>Test Mode.</strong> Plaid is set to its sandbox, so every institution here is make-believe. On Plaid’s page choose any bank and sign in with user_good and pass_good. Do not choose an account under Goes To while testing, so no test transactions reach your books.</div>';
     h += conn.msg || '';
     h += '<div class="toolbar" style="margin:10px 0"><button type="button" class="primary" id="cnBank"' + (ready && !conn.busy ? '' : ' disabled') + ' data-help="Opens Plaid’s page in a new tab, where you pick the institution and sign in.">Connect a Bank, Card or Lender</button><button type="button" id="cnInv"' + (ready && !conn.busy ? '' : ' disabled') + ' data-help="For a brokerage or retirement plan. Opens Plaid’s page in a new tab.">Connect an Investment Firm</button>' +
-      '<span style="flex:1"></span><label for="cnDays" class="inline" style="font-weight:normal">Go Back</label><select id="cnDays" style="width:auto"' + (conn.busy ? ' disabled' : '') + '>' + [['7', '7 Days'], ['14', '14 Days'], ['30', '30 Days'], ['45', '45 Days'], ['60', '60 Days'], ['90', '90 Days'], ['120', '120 Days'], ['180', '6 Months'], ['365', '1 Year'], ['548', '18 Months'], ['730', '2 Years'], ['date', 'Since a Date\u2026'], ['all', 'None (Everything Available)']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === conn.days ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+      '<span style="flex:1"></span><label for="cnDays" class="inline" style="font-weight:normal">Go Back</label><select id="cnDays" style="width:auto"' + (conn.busy ? ' disabled' : '') + '>' + [['last', 'Since Last Download'], ['7', '7 Days'], ['14', '14 Days'], ['30', '30 Days'], ['45', '45 Days'], ['60', '60 Days'], ['90', '90 Days'], ['120', '120 Days'], ['180', '6 Months'], ['365', '1 Year'], ['548', '18 Months'], ['730', '2 Years'], ['date', 'Since a Date\u2026'], ['all', 'None (Everything Available)']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === conn.days ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+      (conn.days === 'last' ? (function () { var x = connSinceLast(); return '<span class="muted" id="cnLastNote" style="font-size:12px">' + (x.oldest ? 'Last downloaded ' + fmtDate(String(x.oldest).slice(0, 10)) + '; going back ' + x.days + ' days' : 'No earlier download; going back 7 days') + '</span>'; })() : '') +
       (conn.days === 'date' ? '<input type="date" id="cnSince" aria-label="Download transactions since this date" style="width:auto" value="' + esc(conn.since || '') + '" max="' + today() + '"' + (conn.busy ? ' disabled' : '') + '>' : '') +
       (conn.busy === 'get' ? '<button type="button" id="cnCancel" data-help="Stops this download. Anything already added to a review list stays there; nothing else is added.">Cancel Download</button>' : '') +
       '<button type="button" class="primary" id="cnGet"' + (ready && conn.items.length && !conn.busy ? '' : ' disabled') + ' data-help="Fetches transactions from every connected institution and puts them on each account’s review list. Transactions you already downloaded are skipped.">' + (conn.busy === 'get' ? 'Downloading...' : 'Download Transactions') + '</button></div>';
@@ -2258,7 +2262,7 @@
     [].slice.call(main.querySelectorAll('[data-cn-use]')).forEach(function (b) { b.onclick = function () { setTo(b.dataset.cnUse, b.dataset.id); }; });
     [].slice.call(main.querySelectorAll('[data-cn-tog]')).forEach(function (t) { var flip = function () { var m = {}; try { m = JSON.parse(store.get('fa_connshut') || '{}') || {}; } catch (e) { m = {}; } if (m[t.dataset.cnTog]) delete m[t.dataset.cnTog]; else m[t.dataset.cnTog] = 1; store.set('fa_connshut', JSON.stringify(m)); connPaint(); };
       t.onclick = flip; t.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); flip(); } }; });
-    if ($('cnDays')) $('cnDays').onchange = function () { conn.days = this.value; store.set('fa_conndays', conn.days); connPaint(); if ($('cnSince')) $('cnSince').focus(); };
+    if ($('cnDays')) $('cnDays').onchange = function () { conn.days = this.value; store.set('fa_conndays2', conn.days); connPaint(); if ($('cnSince')) $('cnSince').focus(); };
     if ($('cnSince')) $('cnSince').onchange = function () { conn.since = this.value; store.set('fa_connsince', conn.since); };
     if ($('cnCancel')) $('cnCancel').onclick = function () { conn.run = 0; conn.busy = ''; conn.msg = '<div class="notice">The download was cancelled. Anything already added to a review list stays there.</div>'; connPaint(); };
     if ($('cnBank')) $('cnBank').onclick = function () { connStart('bank', ''); };
@@ -2297,8 +2301,14 @@
     } catch (e) { if (conn.pending === pn && asked) { conn.msg = '<div class="notice">' + esc(e.message || String(e)) + '</div>'; connPaint(); } }
     finally { pn.checking = false; }
   }
+  // Since Last Download: far enough back to reach the account downloaded longest ago, plus three days for transactions the bank
+  // posts late. An account never downloaded counts as seven days. Anything already brought in is skipped, so overlap does no harm.
+  function connSinceLast() { var need = 7, oldest = null, never = 0;
+    conn.accts.forEach(function (pa) { if (!pa.account_id) return; var t = conn.last[pa.account_id]; if (!t) { never++; return; }
+      var d = Math.ceil((Date.now() - new Date(t).getTime()) / 86400000) + 3; if (d > need) need = d; if (!oldest || t < oldest) oldest = t; });
+    return { days: Math.min(730, Math.max(7, need)), oldest: oldest, never: never }; }
   async function connDownload() {
-    var days = conn.days === 'all' ? 730 : Number(conn.days) || 60;   // None = no date limit; Plaid keeps two years
+    var days = conn.days === 'all' ? 730 : conn.days === 'last' ? connSinceLast().days : Number(conn.days) || 60;   // None = no date limit; Plaid keeps two years
     if (conn.days === 'date') {   // Since a Date: Plaid keeps up to two years
       if (!conn.since) { conn.msg = '<div class="notice">Choose the date to download from.</div>'; connPaint(); if ($('cnSince')) $('cnSince').focus(); return; }
       days = Math.ceil((new Date(today() + 'T00:00:00') - new Date(conn.since + 'T00:00:00')) / 86400000) + 1;

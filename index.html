@@ -1284,7 +1284,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '234';
+  var APP_VERSION = '235';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -5760,10 +5760,55 @@
              (v.amount == null ? '<td></td>' : moneyCell(v.amount)) +
              '<td>' + (vs.length > 1 ? '<label><input type="radio" name="def_' + esc(k) + '" data-mem-def="' + esc(v.id) + '"' + (v.is_default ? ' checked' : '') + ' aria-label="Make this the default for ' + esc(v.payee) + '"> ' + (v.is_default ? 'Default' : '') + '</label>' : '') + '</td>' +
              '<td style="white-space:nowrap">' + (vs.length > 1 ? '<button data-mem-up="' + esc(v.id) + '"' + (i === 0 ? ' disabled' : '') + ' title="Move up" aria-label="Move up">&#9650;</button> <button data-mem-down="' + esc(v.id) + '"' + (i === vs.length - 1 ? ' disabled' : '') + ' title="Move down" aria-label="Move down">&#9660;</button>' : '') + '</td>' +
-             '<td class="num" style="white-space:nowrap"><button data-mem-label="' + esc(v.id) + '">Label</button> <button class="danger" data-mem-del="' + esc(v.id) + '">Delete</button></td></tr>';
+             '<td class="num" style="white-space:nowrap"><button data-mem-edit="' + esc(v.id) + '" data-help="Change this memorized transaction: its payee, label, memo, amount, category and tag, or its split lines.">Edit</button> <button data-mem-label="' + esc(v.id) + '">Label</button> <button class="danger" data-mem-del="' + esc(v.id) + '">Delete</button></td></tr>';
+        if (memo.edit && memo.edit.id === v.id) h += memEditRow();
       });
     });
     $('memOut').innerHTML = h + '</tbody></table>';
+    memEditWire();
+  }
+  // ---------- editing one memorized transaction in place ----------
+  function memEditRow() { var e = memo.edit, split = e.lines.length > 1, num = function (v) { return v === '' || v == null ? '' : String(v); };
+    var h = '<tr id="memEditRow"><td colspan="7" style="background:#f6f8fa;padding:12px 14px"><form id="memEditForm"><datalist id="memTagNames">' + (lists.tags || []).map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>' +
+      '<div class="toolbar" style="align-items:flex-end;margin:0 0 8px"><div><label for="meP">Payee</label><input id="meP" data-me="payee" style="width:260px" autocomplete="off" value="' + esc(e.payee) + '"></div>' +
+      '<div><label for="meL">Label</label><input id="meL" data-me="label" style="width:160px" autocomplete="off" placeholder="Optional" value="' + esc(e.label || '') + '"></div>' +
+      '<div><label for="meM">Memo</label><input id="meM" data-me="memo" style="width:260px" autocomplete="off" value="' + esc(e.memo || '') + '"></div>' +
+      '<div><label for="meA">Amount</label><input id="meA" data-me="amount" inputmode="decimal" style="width:120px;text-align:right" autocomplete="off"' + (split ? ' readonly title="The total of the lines below"' : '') + ' placeholder="None" value="' + esc(split ? num(memLineSum()) : num(e.amount)) + '"></div></div>' +
+      '<div class="muted" style="font-size:12px;margin:0 0 6px">A payment is a negative amount and a deposit is positive. Leave the amount empty if it changes every time.</div>' +
+      '<table id="memLines" style="width:auto;min-width:760px"><thead><tr><th>Category or Transfer</th><th>Tag</th><th>Line Memo</th>' + (split ? '<th class="num">Amount</th>' : '') + '<th></th></tr></thead><tbody>' +
+      e.lines.map(function (l, i) { return '<tr><td><input data-me-line="' + i + '" data-k="target" list="targets" autocomplete="off" style="width:300px" aria-label="Category or transfer account" value="' + esc(l.target || '') + '"></td><td><input data-me-line="' + i + '" data-k="tags" list="memTagNames" autocomplete="off" style="width:140px" aria-label="Tag" value="' + esc(l.tags || '') + '"></td><td><input data-me-line="' + i + '" data-k="memo" autocomplete="off" style="width:220px" aria-label="Line memo" value="' + esc(l.memo || '') + '"></td>' +
+        (split ? '<td class="num"><input data-me-line="' + i + '" data-k="amount" inputmode="decimal" autocomplete="off" style="width:110px;text-align:right" aria-label="Line amount" value="' + esc(num(l.amount)) + '"></td>' : '') +
+        '<td>' + (split ? '<button type="button" data-me-rm="' + i + '" style="padding:1px 8px;font-size:12px">Remove</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table>' +
+      '<div class="toolbar" style="margin:8px 0 0"><button type="button" id="meAdd" data-help="Adds another line, making this a split between two or more categories.">Add a Line</button><span style="flex:1"></span><span id="meMsg" class="muted">' + esc(e.msg || '') + '</span><button type="submit" class="primary" id="meSave">Save</button><button type="button" id="meCancel">Cancel</button></div></form></td></tr>';
+    return h; }
+  function memLineSum() { var t = 0, any = false; memo.edit.lines.forEach(function (l) { var v = parseAmt(String(l.amount == null ? '' : l.amount)); if (v != null && isFinite(v)) { t += v; any = true; } }); return any ? Math.round(t * 100) / 100 : ''; }
+  function memEditOpen(id) { var v = memo.all.filter(function (x) { return x.id === id; })[0]; if (!v) return;
+    if (memo.edit && memo.edit.id === id) { memo.edit = null; paintMemorized(); return; }
+    memo.edit = { id: v.id, payee: v.payee, label: v.label || '', memo: v.memo || '', amount: v.amount == null ? '' : v.amount, msg: '',
+      lines: (v.lines && v.lines.length ? v.lines : [{}]).map(function (l) { return { target: l.target || '', tags: l.tags || '', memo: l.memo || '', amount: l.amount == null ? '' : l.amount, entity: l.entity || '' }; }) };
+    var top = $('main').scrollTop; paintMemorized(); $('main').scrollTop = top; if ($('meP')) $('meP').focus(); }
+  function memEditWire() { var f = $('memEditForm'); if (!f) return; var e = memo.edit;
+    f.oninput = function (ev) { var t = ev.target; if (t.dataset.me) e[t.dataset.me] = t.value; else if (t.dataset.meLine != null) { e.lines[Number(t.dataset.meLine)][t.dataset.k] = t.value; if (t.dataset.k === 'amount' && e.lines.length > 1) $('meA').value = memLineSum(); } };
+    f.onkeydown = function (ev) { if (ev.key === 'Escape') { memo.edit = null; paintMemorized(); } };
+    var redraw = function (focusSel) { var top = $('main').scrollTop; paintMemorized(); $('main').scrollTop = top; var el = focusSel && document.querySelector(focusSel); if (el) el.focus(); };
+    $('meCancel').onclick = function () { memo.edit = null; redraw(); };
+    $('meAdd').onclick = function () { if (e.lines.length === 1 && e.amount !== '' && (e.lines[0].amount === '' || e.lines[0].amount == null)) e.lines[0].amount = e.amount;   // the one line carries the whole amount until it is divided
+      e.lines.push({ target: '', tags: e.lines[0].tags || '', memo: '', amount: '', entity: '' }); redraw('[data-me-line="' + (e.lines.length - 1) + '"][data-k="target"]'); };
+    Array.prototype.forEach.call(f.querySelectorAll('[data-me-rm]'), function (b) { b.onclick = function () { e.lines.splice(Number(this.dataset.meRm), 1); if (e.lines.length === 1) { var s1 = memLineSum(); if (s1 !== '') e.amount = s1; } redraw(); }; });
+    f.onsubmit = async function (ev) { ev.preventDefault(); var fail1 = function (m, sel) { e.msg = m; $('meMsg').textContent = m; var el = sel && f.querySelector(sel); if (el) el.focus(); };
+      var payee = String(e.payee || '').trim(); if (!payee) return fail1('Type the payee.', '#meP');
+      var split = e.lines.length > 1, lines = [], total = null;
+      if (!split) { var raw = String(e.amount == null ? '' : e.amount).trim(); if (raw !== '') { total = parseAmt(raw); if (total == null || !isFinite(total)) return fail1('The amount is not a number.', '#meA'); } }
+      for (var i = 0; i < e.lines.length; i++) { var l = e.lines[i], tg = String(l.target || '').trim(); if (!tg) return fail1(split ? 'Line ' + (i + 1) + ' needs a category or transfer account.' : 'Choose a category or transfer account.', '[data-me-line="' + i + '"][data-k="target"]');
+        var tags = String(l.tags || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean), bad = tags.filter(function (x) { return !tagCanon(x); });
+        if (bad.length) return fail1('\u201C' + bad[0] + '\u201D is not on the Tag List. Add it on the Tags tab first, or correct the spelling.', '[data-me-line="' + i + '"][data-k="tags"]');
+        var amt = total; if (split) { amt = parseAmt(String(l.amount == null ? '' : l.amount)); if (amt == null || !isFinite(amt)) return fail1('Line ' + (i + 1) + ' needs an amount.', '[data-me-line="' + i + '"][data-k="amount"]'); }
+        lines.push({ target: tg, tags: tags.map(tagCanon).join(', '), memo: String(l.memo || '').trim(), amount: amt == null ? null : Math.round(amt * 100) / 100, entity: l.entity || '' }); }
+      if (split) total = memLineSum();
+      $('meSave').disabled = true;
+      try { await rpc('memorize', { p: { id: e.id, payee: payee, label: String(e.label || '').trim(), amount: total == null || total === '' ? null : total, memo: String(e.memo || '').trim(), lines: lines } });
+        memo.edit = null; var top = $('main').scrollTop; await loadMemorized(); $('main').scrollTop = top; }
+      catch (err) { $('meSave').disabled = false; fail1(fail(err)); } };
   }
   function toggleMem(k) { if (memo.open[k]) delete memo.open[k]; else memo.open[k] = 1; var top = $('main').scrollTop; paintMemorized(); $('main').scrollTop = top; var h = document.querySelector('tr.mem-head[data-mem-toggle="' + (window.CSS && CSS.escape ? CSS.escape(k) : k) + '"]'); if (h) h.focus(); }
   $('main').addEventListener('click', function (ev) { var h = ev.target.closest('tr.mem-head'); if (h) toggleMem(h.dataset.memToggle); });
@@ -5774,6 +5819,7 @@
     var t = ev.target.closest('button'); if (!t) return;
     if (t.dataset.memUp) memDo('memorized_move', { p_id: t.dataset.memUp, p_direction: -1 });
     else if (t.dataset.memDown) memDo('memorized_move', { p_id: t.dataset.memDown, p_direction: 1 });
+    else if (t.dataset.memEdit) memEditOpen(t.dataset.memEdit);
     else if (t.dataset.memDel) { if (window.confirm('Delete this memorized version? Past transactions are not affected.')) memDo('memorized_delete', { p_id: t.dataset.memDel }); }
     else if (t.dataset.memLabel) {
       var v = memo.all.filter(function (x) { return x.id === t.dataset.memLabel; })[0]; if (!v) return;

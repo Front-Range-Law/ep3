@@ -1284,12 +1284,20 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '236';
+  var APP_VERSION = '237';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
       b.innerHTML = '<span>A newer version of the app is ready.</span><button type="button" class="primary" id="updGo" style="padding:4px 12px">Reload Now</button><button type="button" id="updNo" style="padding:4px 10px;background:#fff;color:#1f2d3d;border-color:#fff" title="Keeps this version open for now. Reload any time with Ctrl+F5.">Later</button>'; document.body.appendChild(b);
-      document.getElementById('updGo').onclick = function () { location.reload(); }; document.getElementById('updNo').onclick = function () { b.remove(); window.__faSnooze = Date.now() + 30 * 60000; }; };
+      document.getElementById('updGo').onclick = function () {   // asks the server for a fresh copy first, so the reload cannot land on the copy the browser saved
+        var go = this, say = b.querySelector('span'); if (go.disabled) return; go.disabled = true; say.textContent = 'Getting the newer version…';
+        var page = location.href.split('#')[0].split('?')[0];
+        fetch(page, { cache: 'reload' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+          var m = /var APP_VERSION = '(\d+)'/.exec(t || '');
+          if (m && Number(m[1]) < Number(v)) { say.textContent = 'Version ' + v + ' is still on its way. Try again in a few minutes.'; go.textContent = 'Try Again'; go.disabled = false; return; }
+          location.reload();
+        }).catch(function () { location.reload(); });
+      }; document.getElementById('updNo').onclick = function () { b.remove(); window.__faSnooze = Date.now() + 30 * 60000; }; };
     var check = function () { if (window.__faSnooze && Date.now() < window.__faSnooze) return; var old = document.getElementById('faVer'); if (old) old.remove(); var sc = document.createElement('script'); sc.id = 'faVer'; sc.src = 'version.js?t=' + Date.now(); sc.onerror = function () {}; document.head.appendChild(sc); };
     setInterval(check, 120000); window.addEventListener('focus', check); setTimeout(check, 5000);
   })();

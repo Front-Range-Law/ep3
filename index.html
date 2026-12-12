@@ -1284,7 +1284,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '237';
+  var APP_VERSION = '238';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3158,13 +3158,17 @@
     $('eLines').onclick = function (ev) { var x = ev.target.closest('button.x'); if (!x) return; if (document.querySelectorAll('#eLines tr').length > 1) x.closest('tr').remove(); else x.closest('tr').querySelectorAll('input, select').forEach(function (i) { i.value = ''; }); remain(); };
     $('entryForm').oninput = remain;
     // memorized: fill in the usual details when the payee is recognized
-    var filled = false, versions = [];
-    var untouched = function () { var rows = document.querySelectorAll('#eLines tr'); return filled || (rows.length === 1 && !rows[0].querySelector('.e-target').value.trim() && !$('eAmt').value.trim()); };
+    var filled = false, versions = [], filledAmt = null;   // filledAmt: the amount the memorized list put in the box, so an amount you typed can be told apart from it
+    var untouched = function () { var rows = document.querySelectorAll('#eLines tr'); return filled || (rows.length === 1 && !rows[0].querySelector('.e-target').value.trim()); };
     var applyVersion = function (v) {
       var amt = v.amount == null ? 0 : Number(v.amount), sg = amt > 0 ? 1 : -1, ls = (v.lines || []);
-      if (amt !== 0) { $('eType').value = amt > 0 ? 'in' : 'out'; $('eAmt').value = Math.abs(amt).toFixed(2); } else { sg = $('eType').value === 'in' ? 1 : -1; }
-      $('eMemo').value = v.memo || '';
-      var rows = ls.length ? ls.map(function (l) { return { target: l.target, tags: l.tags, memo: l.memo, entity: l.entity, amount: (ls.length > 1 && l.amount != null) ? Number(l.amount) * sg : null }; }) : [{}];
+      var typed = $('eAmt').value.trim(), mine = typed !== '' && typed !== filledAmt, k = 1;   // an amount already entered by hand stays, with its Payment or Deposit choice
+      if (mine) { if (amt === 0) sg = $('eType').value === 'in' ? 1 : -1; var tv = parseAmt(typed); if (amt !== 0 && tv != null && isFinite(tv)) k = Math.abs(tv) / Math.abs(amt); }
+      else if (amt !== 0) { $('eType').value = amt > 0 ? 'in' : 'out'; $('eAmt').value = filledAmt = Math.abs(amt).toFixed(2); } else { sg = $('eType').value === 'in' ? 1 : -1; }
+      if (!mine || !$('eMemo').value.trim()) $('eMemo').value = v.memo || '';
+      var rows = ls.length ? ls.map(function (l) { return { target: l.target, tags: l.tags, memo: l.memo, entity: l.entity, amount: (ls.length > 1 && l.amount != null) ? Math.round(Number(l.amount) * sg * k * 100) / 100 : null }; }) : [{}];
+      if (mine && k !== 1 && rows.length > 1 && rows.every(function (r) { return r.amount != null; })) {   // a split keeps its proportions; the last line takes the rounding so the lines add up to your amount
+        var want = Math.round(Math.abs(parseAmt(typed)) * 100) / 100, rest = rows.slice(0, -1).reduce(function (t, r) { return t + r.amount; }, 0); rows[rows.length - 1].amount = Math.round((want - rest) * 100) / 100; }
       $('eLines').innerHTML = rows.map(lineRow).join(''); filled = true; remain();
     };
     var payeeChanged = function () {

@@ -1284,7 +1284,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '238';
+  var APP_VERSION = '239';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -2259,20 +2259,22 @@
       h += '<div class="entry" style="margin-bottom:12px"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:' + (shut ? '0' : '6px') + '"><span data-cn-tog="' + esc(it.item_id) + '" role="button" tabindex="0" aria-expanded="' + (shut ? 'false' : 'true') + '" title="' + (shut ? 'Show' : 'Hide') + ' the accounts at ' + esc(it.institution_name || 'this institution') + '" style="cursor:pointer;user-select:none"><span class="tw" style="display:inline-block;width:16px">' + (shut ? '&#9656;' : '&#9662;') + '</span><strong style="font-size:16px">' + esc(it.institution_name || 'Institution') + '</strong></span><span class="muted" style="font-size:13px">' + list.length + (list.length === 1 ? ' account' : ' accounts') + ', ' + nSet + ' downloading</span><span class="muted" style="font-size:13px">' + (it.last_download ? 'Last downloaded ' + fmtDate(String(it.last_download).slice(0, 10)) : 'Not downloaded yet') + '</span><span style="flex:1"></span>' +
         '<button type="button" data-cn-fix="' + esc(it.item_id) + '" style="padding:2px 10px;font-size:13px"' + (conn.busy ? ' disabled' : '') + ' data-help="Opens Plaid’s page so you can sign in to this institution again, for instance after a password change.">Reconnect</button><button type="button" class="danger" data-cn-del="' + esc(it.item_id) + '" data-name="' + esc(it.institution_name || 'this institution') + '" style="padding:2px 10px;font-size:13px"' + (conn.busy ? ' disabled' : '') + ' data-help="Disconnects this institution. Plaid stops reading it. Transactions already downloaded stay.">Disconnect</button></div>' +
         (it.error ? '<div class="notice" style="margin:' + (shut ? '6px 0 0' : '0 0 6px') + '">' + esc(it.error) + '</div>' : '') +
-        (shut ? '' : list.length ? '<table><thead><tr><th>Connected Account</th><th>Type</th><th class="num">Balance at Institution</th><th>Goes To</th></tr></thead><tbody>' + list.map(function (pa) {
+        (shut ? '' : list.length ? '<table><thead><tr><th>Connected Account</th><th>Type</th><th class="num">Balance at Institution</th><th>Goes To</th><th></th></tr></thead><tbody>' + list.map(function (pa) {
           var g = pa.account_id ? '' : connGuess(pa), opts = connTargets().map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === (pa.account_id || '') ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
           return '<tr><td>' + esc(pa.name || pa.official_name || 'Account') + (pa.mask ? ' <span class="muted">ending ' + esc(pa.mask) + '</span>' : '') + '</td><td>' + esc([pa.type, pa.subtype].filter(Boolean).join(', ')) + '</td>' + (pa.balance == null ? '<td></td>' : moneyCell(pa.balance)) +
-            '<td><select data-cn-to="' + esc(pa.plaid_account_id) + '" aria-label="Account in your books for ' + esc(pa.name || 'this account') + '" style="width:300px"><option value="">Not Downloaded</option>' + opts + '</select>' + (g && byId[g] ? ' <button type="button" data-cn-use="' + esc(pa.plaid_account_id) + '" data-id="' + esc(g) + '" style="padding:1px 8px;font-size:12px" title="The last four digits match">Use ' + esc(byId[g].name) + '</button>' : '') + '' + '</td></tr>'; }).join('') + '</tbody></table>'
+            '<td><select data-cn-to="' + esc(pa.plaid_account_id) + '" aria-label="Account in your books for ' + esc(pa.name || 'this account') + '" style="width:300px"><option value="">Not Downloaded</option>' + opts + '</select>' + (g && byId[g] ? ' <button type="button" data-cn-use="' + esc(pa.plaid_account_id) + '" data-id="' + esc(g) + '" style="padding:1px 8px;font-size:12px" title="The last four digits match">Use ' + esc(byId[g].name) + '</button>' : '') + '' + '</td>' +
+            '<td style="white-space:nowrap"><button type="button" data-cn-one="' + esc(pa.plaid_account_id) + '" style="padding:2px 10px;font-size:13px"' + (ready && pa.account_id && !conn.busy ? '' : ' disabled') + ' data-help="Downloads this account only, going back as far as the Go Back choice at the top. Other accounts are left alone. Transactions already downloaded are skipped."' + (pa.account_id ? '' : ' title="Choose an account under Goes To first"') + '>' + (conn.busy === 'get' && conn.one === pa.plaid_account_id ? 'Downloading...' : 'Download This Account') + '</button></td></tr>'; }).join('') + '</tbody></table>'
           : '<div class="muted">No accounts were shared for this institution.</div>') + '</div>'; });
     main.innerHTML = h;
     var setTo = async function (pid, id) { var r = await sb.from('plaid_account').update({ account_id: id || null }).eq('plaid_account_id', pid); if (r.error) { conn.msg = '<div class="notice">' + esc(fail(r.error)) + '</div>'; } else { conn.accts.forEach(function (a) { if (a.plaid_account_id === pid) a.account_id = id || null; }); conn.msg = ''; } connPaint(); };
     [].slice.call(main.querySelectorAll('[data-cn-to]')).forEach(function (s) { s.onchange = function () { setTo(s.dataset.cnTo, s.value); }; });
     [].slice.call(main.querySelectorAll('[data-cn-use]')).forEach(function (b) { b.onclick = function () { setTo(b.dataset.cnUse, b.dataset.id); }; });
+    [].slice.call(main.querySelectorAll('[data-cn-one]')).forEach(function (b) { b.onclick = function () { connDownload(b.dataset.cnOne); }; });
     [].slice.call(main.querySelectorAll('[data-cn-tog]')).forEach(function (t) { var flip = function () { var m = {}; try { m = JSON.parse(store.get('fa_connshut') || '{}') || {}; } catch (e) { m = {}; } if (m[t.dataset.cnTog]) delete m[t.dataset.cnTog]; else m[t.dataset.cnTog] = 1; store.set('fa_connshut', JSON.stringify(m)); connPaint(); };
       t.onclick = flip; t.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); flip(); } }; });
     if ($('cnDays')) $('cnDays').onchange = function () { conn.days = this.value; store.set('fa_conndays2', conn.days); connPaint(); if ($('cnSince')) $('cnSince').focus(); };
     if ($('cnSince')) $('cnSince').onchange = function () { conn.since = this.value; store.set('fa_connsince', conn.since); };
-    if ($('cnCancel')) $('cnCancel').onclick = function () { conn.run = 0; conn.busy = ''; conn.msg = '<div class="notice">The download was cancelled. Anything already added to a review list stays there.</div>'; connPaint(); };
+    if ($('cnCancel')) $('cnCancel').onclick = function () { conn.run = 0; conn.busy = ''; conn.one = ''; conn.msg = '<div class="notice">The download was cancelled. Anything already added to a review list stays there.</div>'; connPaint(); };
     if ($('cnBank')) $('cnBank').onclick = function () { connStart('bank', ''); };
     if ($('cnInv')) $('cnInv').onclick = function () { connStart('investment', ''); };
     [].slice.call(main.querySelectorAll('[data-cn-fix]')).forEach(function (b) { b.onclick = function () { connStart('', b.dataset.cnFix); }; });
@@ -2311,12 +2313,13 @@
   }
   // Since Last Download: far enough back to reach the account downloaded longest ago, plus three days for transactions the bank
   // posts late. An account never downloaded counts as seven days. Anything already brought in is skipped, so overlap does no harm.
-  function connSinceLast() { var need = 7, oldest = null, never = 0;
-    conn.accts.forEach(function (pa) { if (!pa.account_id) return; var t = conn.last[pa.account_id]; if (!t) { never++; return; }
+  function connSinceLast(only) { var need = 7, oldest = null, never = 0;
+    conn.accts.forEach(function (pa) { if (!pa.account_id || (only && pa.plaid_account_id !== only)) return; var t = conn.last[pa.account_id]; if (!t) { never++; return; }
       var d = Math.ceil((Date.now() - new Date(t).getTime()) / 86400000) + 3; if (d > need) need = d; if (!oldest || t < oldest) oldest = t; });
     return { days: Math.min(730, Math.max(7, need)), oldest: oldest, never: never }; }
-  async function connDownload() {
-    var days = conn.days === 'all' ? 730 : conn.days === 'last' ? connSinceLast().days : Number(conn.days) || 60;   // None = no date limit; Plaid keeps two years
+  async function connDownload(only) {   // only: one connected account's id, from Download This Account; otherwise every connected institution
+    only = typeof only === 'string' && only ? only : ''; var one = only ? conn.accts.filter(function (a) { return a.plaid_account_id === only; })[0] : null; if (only && !one) return;
+    var days = conn.days === 'all' ? 730 : conn.days === 'last' ? connSinceLast(only).days : Number(conn.days) || 60;   // None = no date limit; Plaid keeps two years
     if (conn.days === 'date') {   // Since a Date: Plaid keeps up to two years
       if (!conn.since) { conn.msg = '<div class="notice">Choose the date to download from.</div>'; connPaint(); if ($('cnSince')) $('cnSince').focus(); return; }
       days = Math.ceil((new Date(today() + 'T00:00:00') - new Date(conn.since + 'T00:00:00')) / 86400000) + 1;
@@ -2324,11 +2327,11 @@
       if (days > 730) { conn.msg = '<div class="notice">Plaid keeps two years of transactions, so the earliest date it can go back to is ' + fmtDate(new Date(Date.now() - 729 * 86400000).toISOString().slice(0, 10)) + '.</div>'; connPaint(); return; }
       days = Math.max(7, days); }
     var run = conn.run = Date.now(), stopped = function () { return conn.run !== run; };   // Cancel Download clears conn.run; whatever comes back afterwards is ignored
-    conn.busy = 'get'; conn.msg = ''; connPaint();
+    conn.busy = 'get'; conn.one = only; conn.msg = ''; connPaint();
     var notes = [], bad = [], skipped = [], oldFn = false;
-    try { var r = await plaidCall({ action: 'fetch', days: days }); if (stopped()) return;
+    try { var r = await plaidCall(one ? { action: 'fetch', days: days, item_id: one.item_id } : { action: 'fetch', days: days }); if (stopped()) return;
       (r.errors || []).forEach(function (e) { (e.note ? notes : bad).push('<div><strong>' + esc(e.institution || '') + ':</strong> ' + esc(e.message || '') + '</div>'); });
-      var list = r.accounts || [];
+      var list = r.accounts || []; if (only) list = list.filter(function (x) { return x.plaid_account_id === only; });   // the institution answers for all its accounts; only the one asked for is brought in
       for (var i = 0; i < list.length; i++) { if (stopped()) { try { dlCounts(); } catch (e0) {} return; } var pa = list[i], label = (pa.institution || 'Plaid') + ' ' + (pa.name || '') + (pa.mask ? ' ending ' + pa.mask : '');
         var invRows = pa.inv_rows || [];
         if (!pa.account_id) { if (pa.rows.length + invRows.length) skipped.push(esc(label) + ' (' + (pa.rows.length + invRows.length) + ')'); continue; }
@@ -2345,10 +2348,10 @@
           notes.push('<div><strong>' + esc(acct.name) + ':</strong> ' + Number(res.added) + (Number(res.added) === 1 ? ' transaction' : ' transactions') + ' added to the review list' + (Number(res.already_seen) ? ', ' + Number(res.already_seen) + ' already downloaded and skipped' : '') + '.' + (Number(res.waiting) ? ' <button type="button" data-dl-open="' + esc(acct.id) + '" style="padding:1px 8px;font-size:12px">Open This Account</button>' : '') + '</div>'); }
         catch (e) { bad.push('<div><strong>' + esc(acct.name) + ':</strong> ' + esc(dlMissing(e) ? DL_NEEDS : fail(e)) + '</div>'); } }
       if (skipped.length) notes.push('<div class="muted">Not downloaded, because no account is chosen under Goes To: ' + skipped.join('; ') + '.</div>');
-      if (!notes.length && !bad.length) notes.push('<div>Nothing new came back for ' + fmtDate(r.from) + ' through ' + fmtDate(r.to) + '.</div>');
+      if (!notes.length && !bad.length) notes.push('<div>Nothing new came back ' + (one ? 'for ' + esc(one.name || 'that account') + ', ' : 'for ') + fmtDate(r.from) + ' through ' + fmtDate(r.to) + '.</div>');
     } catch (e) { if (stopped()) return; bad.push('<div>' + esc(e.message || String(e)) + '</div>'); }
     if (stopped()) return;
-    conn.run = 0; conn.busy = ''; conn.msg = (notes.length ? '<div class="notice ok">' + notes.join('') + '</div>' : '') + (bad.length ? '<div class="notice">' + bad.join('') + '</div>' : '');
+    conn.run = 0; conn.busy = ''; conn.one = ''; conn.msg = (notes.length ? '<div class="notice ok">' + notes.join('') + '</div>' : '') + (bad.length ? '<div class="notice">' + bad.join('') + '</div>' : '');
     try { dlCounts(); } catch (e) {}
     await drawConnections();
   }

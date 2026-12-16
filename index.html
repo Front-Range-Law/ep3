@@ -665,6 +665,37 @@
   var hd = { data: null, file: '', msg: '', busy: false };
   var HD_KIND = { Corp: 'corporation', Estate: 'estate', Govt: 'govt', IndivFid: 'indivfid', LLC: 'llc', LLP: 'llp', LPshp: 'lpshp', 'H&W': 'household', Pshp: 'partnership', Trust: 'trust', Unincorp: 'unincorp' };
   var HD_KIND_NAME = { corporation: 'Corporation', estate: 'Estate', govt: 'Government', indivfid: 'Individual Fiduciary', llc: 'LLC', llp: 'LLP', lpshp: 'Limited Partnership', household: 'Household', partnership: 'Partnership', trust: 'Trust', unincorp: 'Unincorporated', other: 'Other' };
+  // Where an asset goes, from its Form 706 schedule and the words in its description. The schedule alone is not enough: Schedule C holds
+  // notes owed to the client as well as cash, Schedule E holds anything owned with survivorship, and Schedule F is the catch-all.
+  var HD_GOES = [['bank', 'Bank'], ['cash', 'Cash'], ['investment', 'Investments'], ['asset', 'Property & Other Assets'], ['asset:real_property', 'Property: Real Property'], ['asset:vehicle', 'Property: Vehicle'], ['asset:personal_property', 'Property: Personal Property'], ['asset:receivable', 'Property: Receivable'], ['asset:entity_interest', 'Property: Entity Interest'], ['asset:insurance', 'Property: Insurance Policy'], ['liability', 'Loans & Other Obligations'], ['credit_card', 'Credit Cards']];   // a policy goes in as property; the Insurance list has its own entry screen
+  function hdGuess(sched, desc) {
+    var d = ' ' + String(desc || '').toLowerCase().replace(/[.,]/g, '') + ' ', has = function (re) { return re.test(d); };
+    var card = /\b(credit card|visa|mastercard|amex|american express|discover card)\b/, bank = /\b(checking|savings|money market|certificate of deposit|cd|bank|credit union|deposit account)\b/, cash = /\bcash\b/,
+      recv = /\b(note|notes|promissory|mortgage receivable|contract for deed|receivable|loan to|owed by)\b/, veh = /\b(car|truck|pickup|vehicle|auto|automobile|suv|van|motorcycle|atv|utv|boat|camper|rv|motorhome|trailer)\b/,
+      ent = /\b(llc|llp|lp|partnership|inc|corp|corporation|company|membership interest|member interest|partnership interest|sole proprietorship|business)\b/, land = /\b(acres?|lot|house|home|residence|land|ranch|farm ground|pasture|building|condo|condominium|cabin|parcel|real estate|homestead|section|township)\b/,
+      ins = /\b(life insurance|insurance policy|policy|insurance)\b/, inv = /\b(brokerage|ira|roth|401k|401\(k\)|403b|mutual fund|stocks?|bonds?|annuity|pension|retirement|securities|treasury)\b/,
+      goods = /\b(household|furniture|furnishings|jewelry|art|collection|guns?|firearms|tools|equipment|machinery|tractor|combine|livestock|cattle|cows|horses|crops?|grain|hay|personal effects)\b/;
+    var general = function () { return has(card) ? 'credit_card' : has(ins) ? 'asset:insurance' : has(bank) ? 'bank' : has(land) ? 'asset:real_property' : has(veh) ? 'asset:vehicle' : has(goods) ? 'asset:personal_property' : has(ent) ? 'asset:entity_interest' : has(recv) ? 'asset:receivable' : has(inv) ? 'investment' : has(cash) ? 'cash' : 'asset'; };
+    switch (sched) {
+      case 'SchedA': return 'asset:real_property';
+      case 'SchedB': return has(ent) && !has(/\b(brokerage|account|fund)\b/) ? 'asset:entity_interest' : 'investment';   // closely held stock is on Schedule B too
+      case 'SchedC': return has(recv) || has(/\b(mortgage|contract)\b/) ? 'asset:receivable' : has(bank) ? 'bank' : has(cash) ? 'cash' : 'bank';
+      case 'SchedD': return 'asset:insurance';
+      case 'SchedI': return 'investment';
+      case 'SchedK': return has(card) ? 'credit_card' : 'liability';
+      case 'SchedF': return has(ins) ? 'asset:insurance' : has(ent) ? 'asset:entity_interest' : general();
+      default: return general(); }
+  }
+  // Places where an answer does not sit well with the Form 706 instructions. Notes only; nothing is changed.
+  function hdChecks(a) {
+    var out = [], multi = /^(Both|ClientWithOthr|SpouseWithOthr|BothWithOthr)$/.test(a.own || ''), single = /^(Client|Spouse|Entity|Trust)$/.test(a.own || '');
+    if (a.sched === 'SchedE') { if (a.comm) out.push('Marked community property. Form 706 reports community property on the schedule for its type, not Schedule E.');
+      else if (single) out.push('Schedule E is for jointly owned property, but one owner is shown.');
+      else if (multi && a.joint === 'TIC') out.push('Schedule E is for property held with survivorship. A tenancy-in-common share goes on the schedule for its type.'); }
+    else if (/^Sched[ABC]$/.test(a.sched || '') && multi && a.joint === 'JTWROS') out.push('Held with right of survivorship. Form 706 reports that on Schedule E.');
+    if (a.sched === 'SchedK' && a.goes !== 'liability' && a.goes !== 'credit_card') out.push('On Schedule K, so it should go to Loans & Other Obligations or Credit Cards.');
+    return out;
+  }
   function hdParse(text) {
     var doc = new DOMParser().parseFromString(text, 'application/xml'), root = doc.documentElement;
     if (!root || root.nodeName !== 'AnswerSet' || doc.getElementsByTagName('parsererror').length) throw new Error('That is not a HotDocs answer file. Choose a file ending in .anx.');
@@ -702,12 +733,12 @@
     (Array.isArray(A['EPProp_Asset_Desc_TE']) ? A['EPProp_Asset_Desc_TE'] : []).forEach(function (desc, i) { if (!desc) return;
       var sched = one(at('EPProp_Asset_706Sched_MC', i)), own = one(at('EPPRop_Owner_MC', i)) || one(at('EPProp_Owner_MC', i)), entId = one(at('EPProp_Owner_Entity_MC', i)), all = names(at('EPProp_Owner_All_MC', i)), ult = names(at('EPProp_BenfUlt_MC', i)), ultName = at('EPProp_BenfUlt_Name_TE', i);
       var chg = (at('EPProp_Change_OwnershipBenf_MC', i) || []).filter(function (x) { return x && x !== 'None of the Above'; }), val = at('EPProp_Asset_Value_NU', i);
-      var kind = sched === 'SchedK' ? 'liability' : sched === 'SchedD' ? 'insurance' : sched === 'SchedC' ? 'bank' : sched === 'SchedB' || sched === 'SchedI' ? 'investment' : 'asset';
-      assets.push({ name: String(desc), item: at('EPProp_ItemID_TE', i), sched: sched, kind: kind, value: val == null ? null : Math.abs(Number(val)), src: one(at('EPProp_Asset_Value_Source_MC', i)), own: own,
+      assets.push({ name: String(desc), item: at('EPProp_ItemID_TE', i), sched: sched, goes: hdGuess(sched, desc), coll: (at('EPProp_Liab_Collateral_MC', i) || []).filter(function (x) { return x && x !== 'None of the Above'; }), value: val == null ? null : Math.abs(Number(val)), src: one(at('EPProp_Asset_Value_Source_MC', i)), own: own,
         ent: own === 'Entity' && entId && byId[entId] ? byId[entId].name : null, owners: all.length ? all : (at('EPProp_Owner_Name_TE', i) ? [at('EPProp_Owner_Name_TE', i)] : []),
         trans: one(at('EPProp_TransMthd_MC', i)), comm: at('EPProp_Owner_CommProp_TF', i) === true, joint: one(at('EPProp_Owner_Joint_Nature_MC', i)), benD: names(at('EPProp_BenfDes_MC', i)).join(', ') || null,
         benU: ult.length ? ult.join(', ') : (ultName && ultName !== 'Multiple' ? ultName : null), chg: chg.join('|') || null, chgNote: at('EPProp_Change_OwnershipBenf_TE', i),
         pc: pct(at('EPProp_MultOwner_EstIncl_Client_Prcntg_NU', i)), ps: pct(at('EPProp_MultOwner_EstIncl_Spouse_Prcntg_NU', i)), po: pct(at('EPProp_MultOwner_EstIncl_Other_Prcntg_NU', i)), memo: at('EPProp_Memo_TE', i), todo: at('EPProp_ToDo_TE', i), on: true }); });
+    var byItem = {}; assets.forEach(function (a) { if (a.item) byItem[a.item] = a.name; }); assets.forEach(function (a) { a.coll = a.coll.map(function (x) { return byItem[x] || x; }).join(', ') || null; });   // what a debt is secured by
     if (!people.length && !ents.length && !mt && !assets.length) throw new Error('No people, entities, assets or matter were found in that answer file. It may not have been made with EPMain.');
     return { people: people, ents: ents, matter: mt, assets: assets, client: byId.Client ? byId.Client.name : '', spouse: byId.Spouse ? byId.Spouse.name : '' };
   }
@@ -742,9 +773,10 @@
     if (d.assets.length) h += '<div style="font-weight:600;margin:12px 0 4px">Assets &amp; Liabilities</div><table id="hdAssets" style="width:auto"><thead><tr><th></th><th>Description</th><th>706 Schedule</th><th>Owner</th><th class="num">Value</th><th>Goes In</th><th>Status</th></tr></thead><tbody>' + d.assets.map(function (a, i) {
       var entOk = !a.ent || d.ents.some(function (e) { return e.name === a.ent && (e.entity || e.on); }) || entities.some(function (e) { return e.name.toLowerCase() === a.ent.toLowerCase(); });
       return '<tr><td>' + box('a', i, a.on, a.have) + '</td><td>' + esc(a.name) + '</td><td>' + esc(estLabel(EST_SCHED, a.sched) || a.sched || '') + '</td><td>' + esc(hdOwnerText(d, a)) + '</td><td class="num">' + (a.value ? money(a.value) : '') + '</td>' +
-        '<td><select data-hd-kind="' + i + '" aria-label="Where ' + esc(a.name) + ' goes" style="width:auto"' + (a.have ? ' disabled' : '') + '>' + KINDS.map(function (k) { return '<option value="' + k[0] + '"' + (k[0] === a.kind ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('') + '</select></td>' +
-        '<td class="muted">' + (a.have ? 'Already in Inventory' : entOk ? 'New' : 'New; ' + esc(a.ent) + ' Is Not Being Added, So No Owner Will Be Set') + '</td></tr>'; }).join('') + '</tbody></table>';
-    h += '<div class="muted" style="margin-top:10px;max-width:820px">' + (d.assets.length ? 'Each asset goes into Inventory with its estate details. ' : 'This file lists no assets. ') + 'Social Security numbers in the file are not brought in.</div>';
+        '<td><select data-hd-kind="' + i + '" aria-label="Where ' + esc(a.name) + ' goes" style="width:auto"' + (a.have ? ' disabled' : '') + '>' + HD_GOES.map(function (k) { return '<option value="' + k[0] + '"' + (k[0] === a.goes ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('') + '</select></td>' +
+        '<td class="muted">' + (a.have ? 'Already in Inventory' : entOk ? 'New' : 'New; ' + esc(a.ent) + ' Is Not Being Added, So No Owner Will Be Set') + (a.coll ? '<div>Secured By ' + esc(a.coll) + '</div>' : '') +
+          (a.have ? '' : hdChecks(a).map(function (w) { return '<div data-hd-warn style="color:#8a5a00;max-width:360px">Check: ' + esc(w) + '</div>'; }).join('')) + '</td></tr>'; }).join('') + '</tbody></table>';
+    h += '<div class="muted" style="margin-top:10px;max-width:820px">' + (d.assets.length ? 'Each asset goes into Inventory with its estate details. Goes In is a first guess from the Form 706 schedule and the description; change any that are wrong. ' : 'This file lists no assets. ') + 'Social Security numbers in the file are not brought in.</div>';
     var n = d.people.filter(function (p) { return p.on && !(p.contact && (p.member || !p.role)); }).length + d.ents.filter(function (e) { return e.on && !e.entity; }).length + (d.matter && d.matter.on && !d.matter.have ? 1 : 0) + d.assets.filter(function (a) { return a.on && !a.have; }).length;
     return h + '<div style="margin-top:10px;display:flex;gap:10px;align-items:center"><button type="button" class="primary" id="hdAdd"' + (n && !hd.busy ? '' : ' disabled') + '>' + (hd.busy ? 'Adding…' : n ? 'Add ' + n + ' to ' + esc(ucName()) : 'Nothing to Add') + '</button><span class="muted">Goes into the Ultimate Client that is open.</span></div></div>';
   }
@@ -767,11 +799,11 @@
         for (var k = 0; k < e.ledger.length; k++) { must(await sb.from('entity_owner_txn').insert(Object.assign({ id: newId(), entity_id: eid }, e.ledger[k]))); did.ledger++; }
         did.ents++; }
       if (d.matter && d.matter.on && !d.matter.have) { must(await sb.from('matter').insert({ id: newId(), number: d.matter.number, description: d.matter.description, client_name: d.matter.client || null, leap_guid: d.matter.leap || null, status: 'Open' })); did.matter = 1; }
-      for (var q = 0; q < d.assets.length; q++) { var a = d.assets[q]; if (!a.on || a.have) continue; var debt = !!INV_DEBT[a.kind], owner = a.ent ? entId[a.ent.toLowerCase()] || '' : '';
-        var got = await rpc('inventory_add', { p: { name: a.name, kind: a.kind, balance: a.value ? String(debt ? -a.value : a.value) : '', as_of: today(), source: estLabel(EST_SRC, a.src) || '', note: 'From the HotDocs answer file', entity: owner } }), aid = Array.isArray(got) ? got[0] : got; if (aid && typeof aid === 'object') aid = aid.inventory_add || aid.id;
-        if (a.sched === 'SchedA' && a.kind === 'asset') must(await sb.from('account').update({ subtype: 'real_property' }).eq('id', aid));
+      for (var q = 0; q < d.assets.length; q++) { var a = d.assets[q]; if (!a.on || a.have) continue; var gk = String(a.goes || 'asset').split(':'), debt = !!INV_DEBT[gk[0]], owner = a.ent ? entId[a.ent.toLowerCase()] || '' : '';
+        var got = await rpc('inventory_add', { p: { name: a.name, kind: gk[0], balance: a.value ? String(debt ? -a.value : a.value) : '', as_of: today(), source: estLabel(EST_SRC, a.src) || '', note: 'From the HotDocs answer file', entity: owner } }), aid = Array.isArray(got) ? got[0] : got; if (aid && typeof aid === 'object') aid = aid.inventory_add || aid.id;
+        if (gk[1]) must(await sb.from('account').update({ subtype: gk[1] }).eq('id', aid));
         must(await sb.from('account_estate').insert({ account_id: aid, item_id: a.item || null, sched: a.sched || null, value_source: a.src || null, owner_type: a.own || null, trans_method: a.trans || null, community_property: !!a.comm, joint_nature: a.joint === 'JTWROS' ? 'JTWROS' : 'TIC',
-          benef_designated: a.benD, benef_ultimate: a.benU, change_codes: a.chg, change_note: a.chgNote || null, incl_client: a.pc, incl_spouse: a.ps, incl_other: a.po, memo: a.memo || null, todo: a.todo || null }));
+          benef_designated: a.benD, benef_ultimate: a.benU, change_codes: a.chg, change_note: a.chgNote || null, incl_client: a.pc, incl_spouse: a.ps, incl_other: a.po, memo: [a.memo, a.coll ? 'Secured by: ' + a.coll : ''].filter(Boolean).join('\n') || null, todo: a.todo || null }));
         if (a.item) { hd.items = hd.items || {}; hd.items[a.item] = 1; } did.assets++; }
       var say = [did.assets ? did.assets + (did.assets === 1 ? ' asset' : ' assets') : '', did.contacts ? did.contacts + (did.contacts === 1 ? ' contact' : ' contacts') : '', did.members ? did.members + (did.members === 1 ? ' household member' : ' household members') : '', did.ents ? did.ents + (did.ents === 1 ? ' entity' : ' entities') + (did.ledger ? ' with ' + did.ledger + ' ownership ledger ' + (did.ledger === 1 ? 'entry' : 'entries') : '') : '', did.matter ? '1 matter' : ''].filter(Boolean);
       hd.ok = true; hd.msg = say.length ? 'Added ' + esc(say.join(', ')) + '.' : 'Nothing needed adding.'; hd.data = null;
@@ -791,7 +823,7 @@
     if ($('hdClose')) $('hdClose').onclick = function () { hd.data = null; hd.msg = ''; hd.file = ''; drawEntities(); };
     if ($('hdAdd')) $('hdAdd').onclick = hdSave;
     [].slice.call(document.querySelectorAll('[data-hd-on]')).forEach(function (c) { c.onchange = function () { var d = hd.data, i = Number(c.dataset.i), row = c.dataset.hdOn === 'p' ? d.people[i] : c.dataset.hdOn === 'e' ? d.ents[i] : c.dataset.hdOn === 'a' ? d.assets[i] : d.matter; row.on = c.checked; drawEntities(); }; });
-    [].slice.call(document.querySelectorAll('[data-hd-kind]')).forEach(function (s) { s.onchange = function () { hd.data.assets[Number(s.dataset.hdKind)].kind = s.value; }; });
+    [].slice.call(document.querySelectorAll('[data-hd-kind]')).forEach(function (s) { s.onchange = function () { hd.data.assets[Number(s.dataset.hdKind)].goes = s.value; drawEntities(); }; });
     [].slice.call(document.querySelectorAll('[data-hd-role]')).forEach(function (s) { s.onchange = function () { hd.data.people[Number(s.dataset.hdRole)].role = s.value; drawEntities(); }; });
   }
   async function ucLoad2() {
@@ -1420,7 +1452,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '241';
+  var APP_VERSION = '242';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

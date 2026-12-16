@@ -696,6 +696,9 @@
     if (a.sched === 'SchedK' && a.goes !== 'liability' && a.goes !== 'credit_card') out.push('On Schedule K, so it should go to Loans & Other Obligations or Credit Cards.');
     return out;
   }
+  // HotDocs relationship words to the app's relationship codes. Read as: this person is the [word] of the Client or Spouse.
+  var HD_REL = { father: 'PRNT', mother: 'PRNT', 'father-in-law': 'PINL', 'mother-in-law': 'PINL', brother: 'SIBL', sister: 'SIBL', 'half-brother': 'SIBL', 'half-sister': 'SIBL', 'brother-in-law': 'SINL', 'sister-in-law': 'SINL', 'son-in-law': 'CINL', 'daughter-in-law': 'CINL',
+    grandfather: 'GPRT', grandmother: 'GPRT', grandson: 'GCHD', granddaughter: 'GCHD', stepfather: 'STPR', stepmother: 'STPR', stepbrother: 'STSB', stepsister: 'STSB', aunt: 'RELV', uncle: 'RELV', niece: 'RELV', nephew: 'RELV', cousin: 'RELV' };
   function hdParse(text) {
     var doc = new DOMParser().parseFromString(text, 'application/xml'), root = doc.documentElement;
     if (!root || root.nodeName !== 'AnswerSet' || doc.getElementsByTagName('parsererror').length) throw new Error('That is not a HotDocs answer file. Choose a file ending in .anx.');
@@ -725,6 +728,11 @@
       // an LLC or partnership answered in fractions (0.5) is kept as percent; share counts stay as units
       e.basis = e.ledger.length && e.kind !== 'corporation' && e.ledger.every(function (r) { return r.quantity <= 1; }) ? 'percent' : 'units';
       if (e.basis === 'percent') e.ledger.forEach(function (r) { r.quantity = Math.round(r.quantity * 1e6) / 1e4; }); });
+    // family ties: spouse, each child to its parent or parents, and other relatives to whichever of the two they belong to
+    var rels = [], to = function (who) { return who === 'Both' ? ['Client', 'Spouse'] : who === 'Spouse' ? ['Spouse'] : ['Client']; }, tie = function (a, b, code) { if (byId[a] && byId[b] && a !== b && byId[a].nature === 'Indiv' && byId[b].nature === 'Indiv') rels.push({ a: a, b: b, code: code }); };
+    tie('Spouse', 'Client', 'SPSE');
+    (Array.isArray(A['Child_ID_TE']) ? A['Child_ID_TE'] : []).forEach(function (id, k) { if (id) to(one(at('Child_Relationship_MC', k)) || 'Both').forEach(function (par) { tie(id, par, 'CHLD'); }); });
+    (Array.isArray(A['OtherParty_ID_TE']) ? A['OtherParty_ID_TE'] : []).forEach(function (id, j) { var code = HD_REL[String(one(at('OtherParty_Relationship_MC', j)) || '').toLowerCase()]; if (id && code) to(one(at('OtherParty_Relationship_Ref_MC', j)) || 'Client').forEach(function (par) { tie(id, par, code); }); });
     var mt = null, num = A['FRL_Matter_FileNumber_TE']; if (num) { var ref = String(A['DbLookup_TMData_Matter_TE'] || ''), m = /^(.*?) - (.*) \([^()]*\)\s*$/.exec(ref);
       mt = { number: String(num), client: A['FRL_Matter_Client_TE'] || (m ? m[1] : null), description: (m ? m[2] : '') || A['Gnrl_Document Title_TE'] || 'Estate Planning', leap: /^[0-9a-f-]{36}$/i.test(String(A['FRL_Matter_LEAP_GUID_TE'] || '')) ? A['FRL_Matter_LEAP_GUID_TE'] : null, on: true }; }
     // assets and liabilities: one entry for each time the EPProp_InputMod_DI dialog was filled in
@@ -740,7 +748,7 @@
         pc: pct(at('EPProp_MultOwner_EstIncl_Client_Prcntg_NU', i)), ps: pct(at('EPProp_MultOwner_EstIncl_Spouse_Prcntg_NU', i)), po: pct(at('EPProp_MultOwner_EstIncl_Other_Prcntg_NU', i)), memo: at('EPProp_Memo_TE', i), todo: at('EPProp_ToDo_TE', i), on: true }); });
     var byItem = {}; assets.forEach(function (a) { if (a.item) byItem[a.item] = a.name; }); assets.forEach(function (a) { a.coll = a.coll.map(function (x) { return byItem[x] || x; }).join(', ') || null; });   // what a debt is secured by
     if (!people.length && !ents.length && !mt && !assets.length) throw new Error('No people, entities, assets or matter were found in that answer file. It may not have been made with EPMain.');
-    return { people: people, ents: ents, matter: mt, assets: assets, client: byId.Client ? byId.Client.name : '', spouse: byId.Spouse ? byId.Spouse.name : '' };
+    return { people: people, ents: ents, matter: mt, assets: assets, rels: rels, client: byId.Client ? byId.Client.name : '', spouse: byId.Spouse ? byId.Spouse.name : '' };
   }
   // what the books already hold, so the list can say New or Already Here
   function hdState(d) {
@@ -782,14 +790,22 @@
   }
   async function hdSave() {
     var d = hd.data; if (!d || hd.busy) return; hd.busy = true; hd.msg = ''; drawEntities();
-    var did = { contacts: 0, members: 0, ents: 0, ledger: 0, matter: 0, assets: 0 }, entId = {}, must = function (r) { if (r.error) throw r.error; return r; }, now = new Date().toISOString();
+    var did = { contacts: 0, members: 0, ents: 0, ledger: 0, matter: 0, assets: 0, rels: 0 }, entId = {}, cidOf = {}, must = function (r) { if (r.error) throw r.error; return r; }, now = new Date().toISOString();
     try {
       hdState(d);
       for (var i = 0; i < d.people.length; i++) { var p = d.people[i]; if (!p.on) continue; var cid = p.contact && p.contact.id;
         if (!cid) { cid = newId(); must(await sb.from('contact').insert({ id: cid, full_name: p.name, first_name: p.first || null, last_name: p.last || null, salutation: p.salutation || null, contact_nature: 'Indiv', gender: p.gender || null, dob: p.dob || null, dod: p.dod || null, leap_card_guid: p.leap || null, source_system: 'HotDocs' }));
           if (p.addr) must(await sb.from('contact_address').insert({ id: newId(), contact_id: cid, address_type: 'Home', street1: p.addr.street1 || null, city: p.addr.city || null, state: p.addr.state || null, zip: p.addr.zip || null, is_primary: true, is_active: true }));
           uc.contacts.push({ id: cid, full_name: p.name }); did.contacts++; }
+        cidOf[p.hid] = cid;
         if (p.role && !p.member) { must(await sb.from('household_member').insert({ id: newId(), contact_id: cid, role: p.role, sort_order: (uc.hh || []).length + did.members })); did.members++; } }
+      // family relationships among the people now in Contacts, so they stay tied to this client; ones already recorded are left alone
+      d.people.forEach(function (p) { if (!cidOf[p.hid] && p.contact) cidOf[p.hid] = p.contact.id; });
+      var want = (d.rels || []).filter(function (r) { return cidOf[r.a] && cidOf[r.b]; });
+      if (want.length) { var ids = want.map(function (r) { return cidOf[r.a]; }).filter(function (v, i, all) { return all.indexOf(v) === i; }), haveR = {}, ex = await sb.from('contact_relationship').select('contact_id_a,contact_id_b,rel_type_code').in('contact_id_a', ids);
+        (ex.data || []).forEach(function (r) { haveR[r.contact_id_a + '|' + r.contact_id_b + '|' + r.rel_type_code] = 1; });
+        for (var w = 0; w < want.length; w++) { var rr = want[w], key = cidOf[rr.a] + '|' + cidOf[rr.b] + '|' + rr.code; if (haveR[key]) continue; haveR[key] = 1;
+          must(await sb.from('contact_relationship').insert({ id: newId(), contact_id_a: cidOf[rr.a], contact_id_b: cidOf[rr.b], rel_type_code: rr.code, is_current: true, source_system: 'HotDocs' })); did.rels++; } }
       entities.forEach(function (x) { entId[String(x.name).toLowerCase()] = x.id; });
       for (var j = 0; j < d.ents.length; j++) { var e = d.ents[j]; if (!e.on || e.entity) continue; var eid = newId(); entId[e.name.toLowerCase()] = eid;
         must(await sb.from('entity').insert({ id: eid, name: e.name, kind: e.kind, ownership_basis: e.basis || 'percent' }));
@@ -807,7 +823,7 @@
         if (a.item) { hd.items = hd.items || {}; hd.items[a.item] = 1; } did.assets++; if (!a.value) did.zero = (did.zero || 0) + 1; }
       // an asset brought in without a value has a zero balance; show those, or it looks as if the import lost them
       if (did.zero && ($('hideZero').checked || ent.hideZero)) { $('hideZero').checked = false; store.set('fa_hidezero', '0'); ent.hideZero = false; store.set('fa_enthidezero', '0'); did.shown = true; }
-      var say = [did.assets ? did.assets + (did.assets === 1 ? ' asset' : ' assets') : '', did.contacts ? did.contacts + (did.contacts === 1 ? ' contact' : ' contacts') : '', did.members ? did.members + (did.members === 1 ? ' household member' : ' household members') : '', did.ents ? did.ents + (did.ents === 1 ? ' entity' : ' entities') + (did.ledger ? ' with ' + did.ledger + ' ownership ledger ' + (did.ledger === 1 ? 'entry' : 'entries') : '') : '', did.matter ? '1 matter' : ''].filter(Boolean);
+      var say = [did.assets ? did.assets + (did.assets === 1 ? ' asset' : ' assets') : '', did.contacts ? did.contacts + (did.contacts === 1 ? ' contact' : ' contacts') : '', did.members ? did.members + (did.members === 1 ? ' household member' : ' household members') : '', did.rels ? did.rels + (did.rels === 1 ? ' family relationship' : ' family relationships') : '', did.ents ? did.ents + (did.ents === 1 ? ' entity' : ' entities') + (did.ledger ? ' with ' + did.ledger + ' ownership ledger ' + (did.ledger === 1 ? 'entry' : 'entries') : '') : '', did.matter ? '1 matter' : ''].filter(Boolean);
       hd.ok = true; hd.msg = (say.length ? 'Added ' + esc(say.join(', ')) + '.' : 'Nothing needed adding.') + (did.shown ? ' ' + did.zero + (did.zero === 1 ? ' asset has' : ' assets have') + ' no value yet, so Hide Accounts with a Zero Balance was turned off to keep ' + (did.zero === 1 ? 'it' : 'them') + ' in view.' : ''); hd.data = null;
     } catch (e1) { hd.ok = false; hd.msg = 'Stopped part way: ' + esc(fail(e1)) + ' Anything listed as Already Here below was saved before the stop.'; }
     hd.busy = false;
@@ -902,8 +918,11 @@
       (uc.list.length > 1 ? '<span class="muted">' + uc.list.length + ' Ultimate Clients. Use the selector at the top to open another.</span>' : '') + '</div>';
     if (uc.form === 'delete') { var nAcct = accounts.length, nTx = accounts.reduce(function (t, a) { return t + Number(a.entries || a.txn_count || 0); }, 0);
       h += '<form id="ucDelForm" style="margin:10px 0 0;padding:12px;border:1px solid var(--neg);border-radius:8px"><div style="font-weight:700;color:var(--neg)">Delete \u201C' + esc(ucName()) + '\u201D and Everything in Its Books</div>' +
-        '<div style="margin:6px 0">This removes, for good: <strong>' + nAcct + '</strong> ' + (nAcct === 1 ? 'account or inventory item' : 'accounts and inventory items') + ' with their values and transactions, <strong>' + entities.length + '</strong> ' + (entities.length === 1 ? 'entity' : 'entities') + ', <strong>' + uc.matters.length + '</strong> ' + (uc.matters.length === 1 ? 'matter' : 'matters') + ' and <strong>' + uc.hh.length + '</strong> household ' + (uc.hh.length === 1 ? 'member' : 'members') + '. It cannot be undone. Contacts, categories and securities are shared by every client and are not touched.</div>' +
-        '<div class="toolbar" style="margin:0"><label for="ucDelName" style="margin:0">To confirm, type the name exactly</label><input id="ucDelName" style="width:300px" autocomplete="off" value="' + esc(uc.draft || '') + '"><button type="submit" id="ucDelGo" style="background:var(--neg);color:#fff;border-color:var(--neg)">Delete Everything</button><button type="button" id="ucDelCancel">Cancel</button><span id="ucDelMsg" class="muted">' + esc(uc.delMsg || '') + '</span></div></form>'; }
+        '<div style="margin:6px 0">This removes, for good: <strong>' + nAcct + '</strong> ' + (nAcct === 1 ? 'account or inventory item' : 'accounts and inventory items') + ' with their values and transactions, <strong>' + entities.length + '</strong> ' + (entities.length === 1 ? 'entity' : 'entities') + ', <strong>' + uc.matters.length + '</strong> ' + (uc.matters.length === 1 ? 'matter' : 'matters') + ' and <strong>' + uc.hh.length + '</strong> household ' + (uc.hh.length === 1 ? 'member' : 'members') + '. It cannot be undone. Categories and securities are shared by every client and are not touched.' + (uc.delC ? '' : ' Contacts are shared too and are left in place.') + '</div>' +
+        (uc.delC && uc.delC.length ? '<div style="margin:8px 0 4px;font-weight:600">Contacts Tied to This Client</div><div class="muted" style="margin-bottom:4px;max-width:860px">Contacts are shared by every client. Check the ones to delete along with this client; the rest stay in Contacts. A contact also tied to another client, or to a contact outside this client, starts unchecked.</div>' +
+          '<table id="ucDelC" style="width:auto"><thead><tr><th><input type="checkbox" id="ucDelAll" aria-label="Check or uncheck every contact"' + (uc.delC.every(function (c) { return c.on; }) ? ' checked' : '') + '></th><th>Contact</th><th>Tie to This Client</th><th></th></tr></thead><tbody>' + uc.delC.map(function (c, i) {
+            return '<tr><td><input type="checkbox" data-del-c="' + i + '"' + (c.on ? ' checked' : '') + ' aria-label="Delete ' + esc(c.full_name) + '"></td><td>' + esc(c.full_name) + '</td><td>' + esc(c.how) + '</td><td class="muted">' + (c.elsewhere ? 'Also Tied Outside This Client' : '') + '</td></tr>'; }).join('') + '</tbody></table>' : uc.delC ? '<div class="muted" style="margin:6px 0">No contacts are tied to this client.</div>' : '') +
+        '<div class="toolbar" style="margin:0"><label for="ucDelName" style="margin:0">To confirm, type the name exactly</label><input id="ucDelName" style="width:300px" autocomplete="off" value="' + esc(uc.draft || '') + '"><button type="submit" id="ucDelGo" style="background:var(--neg);color:#fff;border-color:var(--neg)">' + (function () { var n = (uc.delC || []).filter(function (c) { return c.on; }).length; return n ? 'Delete Everything and ' + n + (n === 1 ? ' Contact' : ' Contacts') : 'Delete Everything'; })() + '</button><button type="button" id="ucDelCancel">Cancel</button><span id="ucDelMsg" class="muted">' + esc(uc.delMsg || '') + '</span></div></form>'; }
     else if (uc.form) h += '<form id="ucForm" class="toolbar" style="margin:10px 0 0"><label for="ucNameIn" style="margin:0">' + (uc.form === 'new' ? 'Name of the New Ultimate Client' : 'New Name') + '</label><input id="ucNameIn" style="width:320px" autocomplete="off" value="' + esc(uc.draft != null ? uc.draft : (uc.form === 'rename' ? ucName() : '')) + '"><button type="submit" class="primary">Save</button><button type="button" id="ucCancel">Cancel</button><span id="ucMsg" class="muted"></span></form>';
     return h + leapPanel() + hdPanel() + (uc.s2 ? ucPanel2() : '<div class="muted" id="ucOff2" style="margin-top:10px">Household Members and Matters appear here once that database step has reached this database.</div>') + '</div>'; }
   function ucWire() {
@@ -911,12 +930,19 @@
     ucWire2(); leapWire(); hdWire();
     $('ucRename').onclick = function () { uc.draft = null; uc.form = uc.form === 'rename' ? '' : 'rename'; drawEntities(); if ($('ucNameIn')) { $('ucNameIn').focus(); $('ucNameIn').select(); } };
     $('ucNew').onclick = function () { uc.draft = null; uc.form = uc.form === 'new' ? '' : 'new'; drawEntities(); if ($('ucNameIn')) $('ucNameIn').focus(); };
-    if ($('ucDel')) $('ucDel').onclick = function () { uc.draft = null; uc.delMsg = ''; uc.form = uc.form === 'delete' ? '' : 'delete'; drawEntities(); if ($('ucDelName')) $('ucDelName').focus(); };
-    if ($('ucDelForm')) { $('ucDelName').oninput = function () { uc.draft = this.value; }; $('ucDelCancel').onclick = function () { uc.form = ''; uc.draft = null; drawEntities(); };
+    if ($('ucDel')) $('ucDel').onclick = async function () { uc.draft = null; uc.delMsg = ''; uc.delC = null; uc.form = uc.form === 'delete' ? '' : 'delete'; drawEntities(); if ($('ucDelName')) $('ucDelName').focus();
+      if (uc.form !== 'delete') return;
+      try { var rc = await rpc('ultimate_client_contacts', { p_id: uc.cur }); if (uc.form !== 'delete') return;   // the contacts tied to this client; without the database step the form works as before
+        uc.delC = (Array.isArray(rc) ? rc : []).map(function (c) { return { id: c.id, full_name: c.full_name, how: c.how, elsewhere: !!c.elsewhere, on: !c.elsewhere && c.how !== 'Related Contact' }; });
+        var typed = $('ucDelName') ? $('ucDelName').value : ''; uc.draft = typed; drawEntities(); if ($('ucDelName')) $('ucDelName').focus(); } catch (e) { uc.delC = null; } };
+    if ($('ucDelForm')) { $('ucDelName').oninput = function () { uc.draft = this.value; };
+      [].slice.call(document.querySelectorAll('[data-del-c]')).forEach(function (c) { c.onchange = function () { uc.delC[Number(c.dataset.delC)].on = c.checked; drawEntities(); }; });
+      if ($('ucDelAll')) $('ucDelAll').onchange = function () { var on = this.checked; uc.delC.forEach(function (c) { c.on = on; }); drawEntities(); }; $('ucDelCancel').onclick = function () { uc.form = ''; uc.draft = null; drawEntities(); };
       $('ucDelName').onkeydown = function (ev) { if (ev.key === 'Escape') { uc.form = ''; uc.draft = null; drawEntities(); } };
       $('ucDelForm').onsubmit = async function (ev) { ev.preventDefault(); var typed = $('ucDelName').value.trim(); if (typed !== ucName()) { uc.delMsg = 'That does not match the name. Type it exactly, capitals included.'; $('ucDelMsg').textContent = uc.delMsg; return; } uc.delMsg = '';
         $('ucDelGo').disabled = true; $('ucDelMsg').textContent = 'Deleting\u2026';
-        try { await rpc('ultimate_client_delete', { p_id: uc.cur, p_name: typed }); var next = uc.list.filter(function (x) { return x.id !== uc.cur; })[0]; uc.form = ''; uc.draft = null; ucOpen(next ? next.id : ''); }
+        try { var gone = (uc.delC || []).filter(function (c) { return c.on; }).map(function (c) { return c.id; });
+          await rpc('ultimate_client_delete', uc.delC ? { p_id: uc.cur, p_name: typed, p_contacts: gone } : { p_id: uc.cur, p_name: typed }); uc.delC = null; var next = uc.list.filter(function (x) { return x.id !== uc.cur; })[0]; uc.form = ''; uc.draft = null; ucOpen(next ? next.id : ''); }
         catch (e) { var t = fail(e); $('ucDelGo').disabled = false; $('ucDelMsg').textContent = /ultimate_client_delete/.test(t) && /find|exist|schema/i.test(t) ? 'The Delete Ultimate Client database step has not reached this database yet.' : t; } }; }
     if (!$('ucForm')) return;
     $('ucNameIn').oninput = function () { uc.draft = this.value; };
@@ -1455,7 +1481,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '243';
+  var APP_VERSION = '244';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

@@ -804,9 +804,11 @@
         if (gk[1]) must(await sb.from('account').update({ subtype: gk[1] }).eq('id', aid));
         must(await sb.from('account_estate').insert({ account_id: aid, item_id: a.item || null, sched: a.sched || null, value_source: a.src || null, owner_type: a.own || null, trans_method: a.trans || null, community_property: !!a.comm, joint_nature: a.joint === 'JTWROS' ? 'JTWROS' : 'TIC',
           benef_designated: a.benD, benef_ultimate: a.benU, change_codes: a.chg, change_note: a.chgNote || null, incl_client: a.pc, incl_spouse: a.ps, incl_other: a.po, memo: [a.memo, a.coll ? 'Secured by: ' + a.coll : ''].filter(Boolean).join('\n') || null, todo: a.todo || null }));
-        if (a.item) { hd.items = hd.items || {}; hd.items[a.item] = 1; } did.assets++; }
+        if (a.item) { hd.items = hd.items || {}; hd.items[a.item] = 1; } did.assets++; if (!a.value) did.zero = (did.zero || 0) + 1; }
+      // an asset brought in without a value has a zero balance; show those, or it looks as if the import lost them
+      if (did.zero && ($('hideZero').checked || ent.hideZero)) { $('hideZero').checked = false; store.set('fa_hidezero', '0'); ent.hideZero = false; store.set('fa_enthidezero', '0'); did.shown = true; }
       var say = [did.assets ? did.assets + (did.assets === 1 ? ' asset' : ' assets') : '', did.contacts ? did.contacts + (did.contacts === 1 ? ' contact' : ' contacts') : '', did.members ? did.members + (did.members === 1 ? ' household member' : ' household members') : '', did.ents ? did.ents + (did.ents === 1 ? ' entity' : ' entities') + (did.ledger ? ' with ' + did.ledger + ' ownership ledger ' + (did.ledger === 1 ? 'entry' : 'entries') : '') : '', did.matter ? '1 matter' : ''].filter(Boolean);
-      hd.ok = true; hd.msg = say.length ? 'Added ' + esc(say.join(', ')) + '.' : 'Nothing needed adding.'; hd.data = null;
+      hd.ok = true; hd.msg = (say.length ? 'Added ' + esc(say.join(', ')) + '.' : 'Nothing needed adding.') + (did.shown ? ' ' + did.zero + (did.zero === 1 ? ' asset has' : ' assets have') + ' no value yet, so Hide Accounts with a Zero Balance was turned off to keep ' + (did.zero === 1 ? 'it' : 'them') + ' in view.' : ''); hd.data = null;
     } catch (e1) { hd.ok = false; hd.msg = 'Stopped part way: ' + esc(fail(e1)) + ' Anything listed as Already Here below was saved before the stop.'; }
     hd.busy = false;
     await ucLoad2(); try { var ra = await sb.from('account_list').select('*').order('name'); if (!ra.error && ra.data) accounts = ra.data; } catch (e3) {}
@@ -1045,7 +1047,8 @@
     if (entFilter === 'assigned' && !mine.length) html = '<div class="acct muted" style="cursor:default;white-space:normal"><span class="name" style="white-space:normal">No accounts are assigned to an entity yet. Open an account and use Assign to an Entity, or use the Entities tab.</span></div>' + html;
     $('acctList').innerHTML = html;
   }
-  $('acctFilter').oninput = drawSidebar; $('hideZero').onchange = drawSidebar;
+  $('acctFilter').oninput = drawSidebar; if (store.get('fa_hidezero') === '0') $('hideZero').checked = false;   // remembered, so accounts shown once stay shown next time
+  $('hideZero').onchange = function () { store.set('fa_hidezero', this.checked ? '1' : '0'); drawSidebar(); };
   $('sideSearch').onsubmit = function (ev) { ev.preventDefault(); var q = $('sideQ').value.trim(); if (q.length < 2) { $('sideQ').focus(); return; } setView('search'); if ($('allQ')) { $('allQ').value = q; $('allForm').requestSubmit(); } };
   $('sideUpdate').onclick = function () { updatePrices(); };
   function kidKey(kind, key) { if (sideKids[kind] && sideKids[kind].indexOf(key) < 0) sideKids[kind].push(key); return key; }
@@ -1452,7 +1455,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '242';
+  var APP_VERSION = '243';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -5498,7 +5501,7 @@
   var KIND_HOTDOCS = { corporation: 'Corp', estate: 'Estate', govt: 'Govt', indiv: 'Indiv', indivfid: 'IndivFid', llc: 'LLC', llp: 'LLP', lpshp: 'LPshp', household: 'H&W', partnership: 'Pshp', trust: 'Trust', unincorp: 'Unincorp' };
   function kindOptions(cur) { return KIND_PICK.concat(cur && KIND_PICK.indexOf(cur) < 0 && KIND_NAMES[cur] ? [cur] : []).map(function (k) { return '<option value="' + k + '"' + (cur === k ? ' selected' : '') + '>' + KIND_NAMES[k] + (KIND_PICK.indexOf(k) < 0 ? ' (Older Type)' : '') + '</option>'; }).join(''); }
   function kindContactNature(k) { return k === 'trust' ? 'Trust' : k === 'govt' ? 'Govt' : k === 'indiv' || k === 'indivfid' ? 'Indiv' : 'Corp'; }
-  var ent = { q: '', unassigned: false, hideZero: true, open: null, secs: { own: true, acc: false } };
+  var ent = { q: '', unassigned: false, hideZero: store.get('fa_enthidezero') !== '0', open: null, secs: { own: true, acc: false } };
   // Every entity is also a contact: an entity without one is tied to the contact of the same name, or a contact is created for it.
   async function entSyncContacts() {
     if (ent.syncing) return; ent.syncing = true;
@@ -5672,7 +5675,7 @@
     if (bs.open && (bs.open === 'none' || bs.open === 'all' || bs.open === 'owners' || entities.some(function (e) { return e.id === bs.open; }))) paintBalanceSheet(); else bs.open = null;
     $('entQ').oninput = function () { ent.q = this.value; drawEntAccounts(); };
     $('entUn').onchange = function () { ent.unassigned = this.checked; drawEntAccounts(); };
-    $('entZero').onchange = function () { ent.hideZero = this.checked; drawEntAccounts(); };
+    $('entZero').onchange = function () { ent.hideZero = this.checked; store.set('fa_enthidezero', this.checked ? '1' : '0'); drawEntAccounts(); };
     typeAhead($('entPick'), { newLabel: 'Add “{0}” as a New Entity and Contact', onNew: function (t) { $('entNew').value = t; } });
     $('entPick').addEventListener('change', function () { var c = (con.list || []).filter(function (x) { return x.id === $('entPick').value; })[0]; if (c && c.contact_nature === 'Trust') $('entKind').value = 'trust'; });
     entSyncContacts();

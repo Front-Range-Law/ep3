@@ -696,9 +696,20 @@
       if (e.basis === 'percent') e.ledger.forEach(function (r) { r.quantity = Math.round(r.quantity * 1e6) / 1e4; }); });
     var mt = null, num = A['FRL_Matter_FileNumber_TE']; if (num) { var ref = String(A['DbLookup_TMData_Matter_TE'] || ''), m = /^(.*?) - (.*) \([^()]*\)\s*$/.exec(ref);
       mt = { number: String(num), client: A['FRL_Matter_Client_TE'] || (m ? m[1] : null), description: (m ? m[2] : '') || A['Gnrl_Document Title_TE'] || 'Estate Planning', leap: /^[0-9a-f-]{36}$/i.test(String(A['FRL_Matter_LEAP_GUID_TE'] || '')) ? A['FRL_Matter_LEAP_GUID_TE'] : null, on: true }; }
-    var assets = Array.isArray(A['EPProp_Asset_Desc_TE']) ? A['EPProp_Asset_Desc_TE'].filter(function (x) { return x != null; }).length : 0;
-    if (!people.length && !ents.length && !mt) throw new Error('No people, entities or matter were found in that answer file. It may not have been made with EPMain.');
-    return { people: people, ents: ents, matter: mt, assets: assets };
+    // assets and liabilities: one entry for each time the EPProp_InputMod_DI dialog was filled in
+    var assets = [], names = function (v) { return (Array.isArray(v) ? v : v == null ? [] : [v]).filter(function (x) { return x && x !== 'None of the Above'; }).map(function (x) { return byId[x] ? byId[x].name : x; }); };
+    var pct = function (v) { return v == null || !isFinite(v) ? null : Math.round((Math.abs(v) <= 1 ? v * 100 : v) * 10000) / 10000; };   // HotDocs keeps a percent as a fraction
+    (Array.isArray(A['EPProp_Asset_Desc_TE']) ? A['EPProp_Asset_Desc_TE'] : []).forEach(function (desc, i) { if (!desc) return;
+      var sched = one(at('EPProp_Asset_706Sched_MC', i)), own = one(at('EPPRop_Owner_MC', i)) || one(at('EPProp_Owner_MC', i)), entId = one(at('EPProp_Owner_Entity_MC', i)), all = names(at('EPProp_Owner_All_MC', i)), ult = names(at('EPProp_BenfUlt_MC', i)), ultName = at('EPProp_BenfUlt_Name_TE', i);
+      var chg = (at('EPProp_Change_OwnershipBenf_MC', i) || []).filter(function (x) { return x && x !== 'None of the Above'; }), val = at('EPProp_Asset_Value_NU', i);
+      var kind = sched === 'SchedK' ? 'liability' : sched === 'SchedD' ? 'insurance' : sched === 'SchedC' ? 'bank' : sched === 'SchedB' || sched === 'SchedI' ? 'investment' : 'asset';
+      assets.push({ name: String(desc), item: at('EPProp_ItemID_TE', i), sched: sched, kind: kind, value: val == null ? null : Math.abs(Number(val)), src: one(at('EPProp_Asset_Value_Source_MC', i)), own: own,
+        ent: own === 'Entity' && entId && byId[entId] ? byId[entId].name : null, owners: all.length ? all : (at('EPProp_Owner_Name_TE', i) ? [at('EPProp_Owner_Name_TE', i)] : []),
+        trans: one(at('EPProp_TransMthd_MC', i)), comm: at('EPProp_Owner_CommProp_TF', i) === true, joint: one(at('EPProp_Owner_Joint_Nature_MC', i)), benD: names(at('EPProp_BenfDes_MC', i)).join(', ') || null,
+        benU: ult.length ? ult.join(', ') : (ultName && ultName !== 'Multiple' ? ultName : null), chg: chg.join('|') || null, chgNote: at('EPProp_Change_OwnershipBenf_TE', i),
+        pc: pct(at('EPProp_MultOwner_EstIncl_Client_Prcntg_NU', i)), ps: pct(at('EPProp_MultOwner_EstIncl_Spouse_Prcntg_NU', i)), po: pct(at('EPProp_MultOwner_EstIncl_Other_Prcntg_NU', i)), memo: at('EPProp_Memo_TE', i), todo: at('EPProp_ToDo_TE', i), on: true }); });
+    if (!people.length && !ents.length && !mt && !assets.length) throw new Error('No people, entities, assets or matter were found in that answer file. It may not have been made with EPMain.');
+    return { people: people, ents: ents, matter: mt, assets: assets, client: byId.Client ? byId.Client.name : '', spouse: byId.Spouse ? byId.Spouse.name : '' };
   }
   // what the books already hold, so the list can say New or Already Here
   function hdState(d) {
@@ -706,7 +717,11 @@
     d.people.forEach(function (p) { p.contact = cBy[p.name.toLowerCase()] || null; p.member = !!(p.contact && (uc.hh || []).some(function (h) { return h.contact_id === p.contact.id; })); });
     d.ents.forEach(function (e) { e.entity = eBy[e.name.toLowerCase()] || null; e.contact = cBy[e.name.toLowerCase()] || null; });
     if (d.matter) d.matter.have = (uc.matters || []).some(function (m) { return String(m.number || '') === d.matter.number; });
+    var aBy = {}; accounts.forEach(function (a) { aBy[String(a.name || '').toLowerCase()] = a; });
+    d.assets.forEach(function (a) { a.have = !!(aBy[a.name.toLowerCase()] || (a.item && hd.items && hd.items[a.item])); });   // same name, or the same HotDocs item under a new name
   }
+  function hdOwnerText(d, a) { var C = d.client || 'Client', S = d.spouse || 'Spouse';
+    return a.ent ? a.ent : ({ Client: C, Spouse: S, Both: C + ' & ' + S, ClientWithOthr: C + ' With Other(s)', SpouseWithOthr: S + ' With Other(s)', BothWithOthr: C + ' & ' + S + ' With Others', Entity: 'Entity', Trust: 'Trust', Othr: 'Other', Unknown: 'Unknown' })[a.own] || (a.owners.join(', ') || ''); }
   function hdPanel() {
     if (!hd.data && !hd.msg) return '';
     var h = '<div id="hdBox" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Import From HotDocs</strong>' + (hd.file ? '<span class="muted">' + esc(hd.file) + '</span>' : '') +
@@ -724,13 +739,18 @@
         '<td>' + (e.ledger.length ? e.ledger.map(function (r) { return esc(r.owner_name) + ': ' + Number(r.quantity).toLocaleString('en-US', { maximumFractionDigits: 4 }) + (e.basis === 'percent' ? '%' : '') + ', ' + fmtDate(r.txn_date); }).join('<br>') : '<span class="muted">None</span>') + '</td>' +
         '<td class="muted">' + (e.entity ? 'Already an Entity' : 'New') + '</td></tr>'; }).join('') + '</tbody></table>';
     if (d.matter) h += '<div style="font-weight:600;margin:12px 0 4px">Matter</div><table id="hdMatter" style="width:auto"><tbody><tr><td>' + box('m', 0, d.matter.on, d.matter.have) + '</td><td>' + esc([d.matter.client, d.matter.description].filter(Boolean).join(' - ') + ' (' + d.matter.number + ')') + '</td><td class="muted">' + (d.matter.have ? 'Already a Matter' : 'New') + '</td></tr></tbody></table>';
-    h += '<div class="muted" style="margin-top:10px;max-width:820px">' + (d.assets ? 'This file also lists ' + d.assets + (d.assets === 1 ? ' asset' : ' assets') + '. Assets are not brought in yet. ' : 'This file lists no assets. ') + 'Social Security numbers in the file are not brought in.</div>';
-    var n = d.people.filter(function (p) { return p.on && !(p.contact && (p.member || !p.role)); }).length + d.ents.filter(function (e) { return e.on && !e.entity; }).length + (d.matter && d.matter.on && !d.matter.have ? 1 : 0);
+    if (d.assets.length) h += '<div style="font-weight:600;margin:12px 0 4px">Assets &amp; Liabilities</div><table id="hdAssets" style="width:auto"><thead><tr><th></th><th>Description</th><th>706 Schedule</th><th>Owner</th><th class="num">Value</th><th>Goes In</th><th>Status</th></tr></thead><tbody>' + d.assets.map(function (a, i) {
+      var entOk = !a.ent || d.ents.some(function (e) { return e.name === a.ent && (e.entity || e.on); }) || entities.some(function (e) { return e.name.toLowerCase() === a.ent.toLowerCase(); });
+      return '<tr><td>' + box('a', i, a.on, a.have) + '</td><td>' + esc(a.name) + '</td><td>' + esc(estLabel(EST_SCHED, a.sched) || a.sched || '') + '</td><td>' + esc(hdOwnerText(d, a)) + '</td><td class="num">' + (a.value ? money(a.value) : '') + '</td>' +
+        '<td><select data-hd-kind="' + i + '" aria-label="Where ' + esc(a.name) + ' goes" style="width:auto"' + (a.have ? ' disabled' : '') + '>' + KINDS.map(function (k) { return '<option value="' + k[0] + '"' + (k[0] === a.kind ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('') + '</select></td>' +
+        '<td class="muted">' + (a.have ? 'Already in Inventory' : entOk ? 'New' : 'New; ' + esc(a.ent) + ' Is Not Being Added, So No Owner Will Be Set') + '</td></tr>'; }).join('') + '</tbody></table>';
+    h += '<div class="muted" style="margin-top:10px;max-width:820px">' + (d.assets.length ? 'Each asset goes into Inventory with its estate details. ' : 'This file lists no assets. ') + 'Social Security numbers in the file are not brought in.</div>';
+    var n = d.people.filter(function (p) { return p.on && !(p.contact && (p.member || !p.role)); }).length + d.ents.filter(function (e) { return e.on && !e.entity; }).length + (d.matter && d.matter.on && !d.matter.have ? 1 : 0) + d.assets.filter(function (a) { return a.on && !a.have; }).length;
     return h + '<div style="margin-top:10px;display:flex;gap:10px;align-items:center"><button type="button" class="primary" id="hdAdd"' + (n && !hd.busy ? '' : ' disabled') + '>' + (hd.busy ? 'Adding…' : n ? 'Add ' + n + ' to ' + esc(ucName()) : 'Nothing to Add') + '</button><span class="muted">Goes into the Ultimate Client that is open.</span></div></div>';
   }
   async function hdSave() {
     var d = hd.data; if (!d || hd.busy) return; hd.busy = true; hd.msg = ''; drawEntities();
-    var did = { contacts: 0, members: 0, ents: 0, ledger: 0, matter: 0 }, must = function (r) { if (r.error) throw r.error; return r; }, now = new Date().toISOString();
+    var did = { contacts: 0, members: 0, ents: 0, ledger: 0, matter: 0, assets: 0 }, entId = {}, must = function (r) { if (r.error) throw r.error; return r; }, now = new Date().toISOString();
     try {
       hdState(d);
       for (var i = 0; i < d.people.length; i++) { var p = d.people[i]; if (!p.on) continue; var cid = p.contact && p.contact.id;
@@ -738,7 +758,8 @@
           if (p.addr) must(await sb.from('contact_address').insert({ id: newId(), contact_id: cid, address_type: 'Home', street1: p.addr.street1 || null, city: p.addr.city || null, state: p.addr.state || null, zip: p.addr.zip || null, is_primary: true, is_active: true }));
           uc.contacts.push({ id: cid, full_name: p.name }); did.contacts++; }
         if (p.role && !p.member) { must(await sb.from('household_member').insert({ id: newId(), contact_id: cid, role: p.role, sort_order: (uc.hh || []).length + did.members })); did.members++; } }
-      for (var j = 0; j < d.ents.length; j++) { var e = d.ents[j]; if (!e.on || e.entity) continue; var eid = newId();
+      entities.forEach(function (x) { entId[String(x.name).toLowerCase()] = x.id; });
+      for (var j = 0; j < d.ents.length; j++) { var e = d.ents[j]; if (!e.on || e.entity) continue; var eid = newId(); entId[e.name.toLowerCase()] = eid;
         must(await sb.from('entity').insert({ id: eid, name: e.name, kind: e.kind, ownership_basis: e.basis || 'percent' }));
         if (e.contact) must(await sb.from('contact').update({ entity_id: eid, modified_date: now }).eq('id', e.contact.id));
         else { var ecid = newId(); must(await sb.from('contact').insert({ id: ecid, full_name: e.name, contact_nature: kindContactNature(e.kind), entity_id: eid, ein: e.ein || null, org_state: e.orgState || null, is_archived: false, source_system: 'HotDocs' }));
@@ -746,21 +767,31 @@
         for (var k = 0; k < e.ledger.length; k++) { must(await sb.from('entity_owner_txn').insert(Object.assign({ id: newId(), entity_id: eid }, e.ledger[k]))); did.ledger++; }
         did.ents++; }
       if (d.matter && d.matter.on && !d.matter.have) { must(await sb.from('matter').insert({ id: newId(), number: d.matter.number, description: d.matter.description, client_name: d.matter.client || null, leap_guid: d.matter.leap || null, status: 'Open' })); did.matter = 1; }
-      var say = [did.contacts ? did.contacts + (did.contacts === 1 ? ' contact' : ' contacts') : '', did.members ? did.members + (did.members === 1 ? ' household member' : ' household members') : '', did.ents ? did.ents + (did.ents === 1 ? ' entity' : ' entities') + (did.ledger ? ' with ' + did.ledger + ' ownership ledger ' + (did.ledger === 1 ? 'entry' : 'entries') : '') : '', did.matter ? '1 matter' : ''].filter(Boolean);
+      for (var q = 0; q < d.assets.length; q++) { var a = d.assets[q]; if (!a.on || a.have) continue; var debt = !!INV_DEBT[a.kind], owner = a.ent ? entId[a.ent.toLowerCase()] || '' : '';
+        var got = await rpc('inventory_add', { p: { name: a.name, kind: a.kind, balance: a.value ? String(debt ? -a.value : a.value) : '', as_of: today(), source: estLabel(EST_SRC, a.src) || '', note: 'From the HotDocs answer file', entity: owner } }), aid = Array.isArray(got) ? got[0] : got; if (aid && typeof aid === 'object') aid = aid.inventory_add || aid.id;
+        if (a.sched === 'SchedA' && a.kind === 'asset') must(await sb.from('account').update({ subtype: 'real_property' }).eq('id', aid));
+        must(await sb.from('account_estate').insert({ account_id: aid, item_id: a.item || null, sched: a.sched || null, value_source: a.src || null, owner_type: a.own || null, trans_method: a.trans || null, community_property: !!a.comm, joint_nature: a.joint === 'JTWROS' ? 'JTWROS' : 'TIC',
+          benef_designated: a.benD, benef_ultimate: a.benU, change_codes: a.chg, change_note: a.chgNote || null, incl_client: a.pc, incl_spouse: a.ps, incl_other: a.po, memo: a.memo || null, todo: a.todo || null }));
+        if (a.item) { hd.items = hd.items || {}; hd.items[a.item] = 1; } did.assets++; }
+      var say = [did.assets ? did.assets + (did.assets === 1 ? ' asset' : ' assets') : '', did.contacts ? did.contacts + (did.contacts === 1 ? ' contact' : ' contacts') : '', did.members ? did.members + (did.members === 1 ? ' household member' : ' household members') : '', did.ents ? did.ents + (did.ents === 1 ? ' entity' : ' entities') + (did.ledger ? ' with ' + did.ledger + ' ownership ledger ' + (did.ledger === 1 ? 'entry' : 'entries') : '') : '', did.matter ? '1 matter' : ''].filter(Boolean);
       hd.ok = true; hd.msg = say.length ? 'Added ' + esc(say.join(', ')) + '.' : 'Nothing needed adding.'; hd.data = null;
     } catch (e1) { hd.ok = false; hd.msg = 'Stopped part way: ' + esc(fail(e1)) + ' Anything listed as Already Here below was saved before the stop.'; }
     hd.busy = false;
-    await ucLoad2(); await reloadEntities(); if (view === 'entities') drawEntities();
+    await ucLoad2(); try { var ra = await sb.from('account_list').select('*').order('name'); if (!ra.error && ra.data) accounts = ra.data; } catch (e3) {}
+    await reloadEntities(); if (view === 'entities') drawEntities();
   }
   function hdWire() {
     var pick = function () { if ($('hdFile')) { $('hdFile').value = ''; $('hdFile').click(); } };
     if ($('hdOpen')) $('hdOpen').onclick = pick; if ($('hdOther')) $('hdOther').onclick = pick;
     if ($('hdFile')) $('hdFile').onchange = function () { var f = this.files && this.files[0]; if (!f) return; var rd = new FileReader();
-      rd.onload = function () { try { hd.data = hdParse(String(rd.result)); hd.file = f.name; hd.msg = ''; hd.ok = false; } catch (e) { hd.data = null; hd.file = f.name; hd.ok = false; hd.msg = esc(e.message || String(e)); } drawEntities(); if ($('hdBox')) $('hdBox').scrollIntoView({ block: 'nearest' }); };
+      rd.onload = async function () { try { hd.data = hdParse(String(rd.result)); hd.file = f.name; hd.msg = ''; hd.ok = false; } catch (e) { hd.data = null; hd.file = f.name; hd.ok = false; hd.msg = esc(e.message || String(e)); }
+        hd.items = {}; if (hd.data && hd.data.assets.length) { try { var it = await sb.from('account_estate').select('item_id'); (it.data || []).forEach(function (x) { if (x.item_id) hd.items[x.item_id] = 1; }); } catch (e4) {} }
+        drawEntities(); if ($('hdBox')) $('hdBox').scrollIntoView({ block: 'nearest' }); };
       rd.onerror = function () { hd.data = null; hd.ok = false; hd.msg = 'That file could not be read.'; drawEntities(); }; rd.readAsText(f); };
     if ($('hdClose')) $('hdClose').onclick = function () { hd.data = null; hd.msg = ''; hd.file = ''; drawEntities(); };
     if ($('hdAdd')) $('hdAdd').onclick = hdSave;
-    [].slice.call(document.querySelectorAll('[data-hd-on]')).forEach(function (c) { c.onchange = function () { var d = hd.data, i = Number(c.dataset.i), row = c.dataset.hdOn === 'p' ? d.people[i] : c.dataset.hdOn === 'e' ? d.ents[i] : d.matter; row.on = c.checked; drawEntities(); }; });
+    [].slice.call(document.querySelectorAll('[data-hd-on]')).forEach(function (c) { c.onchange = function () { var d = hd.data, i = Number(c.dataset.i), row = c.dataset.hdOn === 'p' ? d.people[i] : c.dataset.hdOn === 'e' ? d.ents[i] : c.dataset.hdOn === 'a' ? d.assets[i] : d.matter; row.on = c.checked; drawEntities(); }; });
+    [].slice.call(document.querySelectorAll('[data-hd-kind]')).forEach(function (s) { s.onchange = function () { hd.data.assets[Number(s.dataset.hdKind)].kind = s.value; }; });
     [].slice.call(document.querySelectorAll('[data-hd-role]')).forEach(function (s) { s.onchange = function () { hd.data.people[Number(s.dataset.hdRole)].role = s.value; drawEntities(); }; });
   }
   async function ucLoad2() {
@@ -833,7 +864,7 @@
     if (!uc.ok) return '<div class="ins-panel" id="ucOff" style="margin:0 0 14px"><strong>Ultimate Client</strong> <span class="muted">Not turned on in this database yet. It appears here once the Ultimate Clients database step has been run in this database\u2019s Supabase project.' + (uc.why ? ' The database answered: ' + esc(uc.why) : '') + '</span></div>';
     var h = '<div class="ins-panel" id="ucPanel" style="margin:0 0 14px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Ultimate Client</strong><span id="ucNow">' + esc(ucName()) + '</span>' +
       '<button type="button" id="ucRename" data-help="Changes the name of the Ultimate Client that is open.">Rename</button><button type="button" id="ucNew" data-help="Starts a separate set of books for another Ultimate Client. Its entities, accounts and matters are kept apart from every other client.">Add Ultimate Client</button>' + (uc.list.length > 1 ? '<button type="button" id="ucDel" data-help="Deletes this Ultimate Client and everything in its books. Contacts, categories and securities, which every client shares, are left alone.">Delete Ultimate Client</button>' : '') + '<button type="button" id="leapOpen" data-help="Looks up a client in LEAP on this computer. A matter\u2019s Additional Contact is treated as its Ultimate Client; a matter without one uses its Client. Nothing is saved until you choose what to add.">Add From LEAP</button>' +
-      '<button type="button" id="hdOpen" data-help="Reads a HotDocs answer file (.anx) made with EPMain from this computer and lists the people, entities and matter in it. The file is read here in the app and is not sent anywhere. Nothing is saved until you choose what to add.">Import From HotDocs</button><input type="file" id="hdFile" accept=".anx,.xml" class="hidden" aria-label="Choose a HotDocs answer file">' +
+      '<button type="button" id="hdOpen" data-help="Reads a HotDocs answer file (.anx) made with EPMain from this computer and lists the people, entities, assets and matter in it. The file is read here in the app and is not sent anywhere. Nothing is saved until you choose what to add.">Import From HotDocs</button><input type="file" id="hdFile" accept=".anx,.xml" class="hidden" aria-label="Choose a HotDocs answer file">' +
       (uc.list.length > 1 ? '<span class="muted">' + uc.list.length + ' Ultimate Clients. Use the selector at the top to open another.</span>' : '') + '</div>';
     if (uc.form === 'delete') { var nAcct = accounts.length, nTx = accounts.reduce(function (t, a) { return t + Number(a.entries || a.txn_count || 0); }, 0);
       h += '<form id="ucDelForm" style="margin:10px 0 0;padding:12px;border:1px solid var(--neg);border-radius:8px"><div style="font-weight:700;color:var(--neg)">Delete \u201C' + esc(ucName()) + '\u201D and Everything in Its Books</div>' +
@@ -1389,7 +1420,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '240';
+  var APP_VERSION = '241';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

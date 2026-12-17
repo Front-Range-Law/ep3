@@ -664,20 +664,23 @@
   // ---------- nothing leaves this computer except the rows chosen, which go into the database that is open.               ----------
   var hd = { data: null, file: '', msg: '', busy: false, dev: store.get('fa_hddev') === '1' };
   // For testing: where each HotDocs answer goes. Anything not listed here is not imported.
-  var HD_MAP = { AllParty_ID_TE: 'household_member.role (Client, Spouse, Child)', MainParty_Name_Full_TE: 'contact.full_name', AllParty_Name_Full_TE: 'contact.full_name (when the Main Party name is blank)', AllParty_Name_First_TE: 'contact.first_name', AllParty_Name_Last_TE: 'contact.last_name',
-    AllParty_Name_Salutation_TE: 'contact.salutation', AllParty_Gender_MC: 'contact.gender', AllParty_DOB_DT: 'contact.dob', AllParty_DOD_DT: 'contact.dod', MainParty_LEAPID_TE: 'contact.leap_card_guid', AllParty_Address_Street1_TE: 'contact_address.street1', AllParty_Address_City_TE: 'contact_address.city',
-    AllParty_Address_State_MC: 'contact_address.state', AllParty_Address_Zip_TE: 'contact_address.zip', OtherParty_Relationship_MC: 'contact_relationship.rel_type_code (family only)', OtherParty_Relationship_Ref_MC: 'contact_relationship.contact_id_b', Child_Relationship_MC: 'contact_relationship.contact_id_b',
-    'MainParty_Busiorg_Org State_MC': 'contact.org_state', OtherParty_Busiorg_Owner_MC: 'entity_owner_txn.owner_name', OtherParty_Busiorg_OwnerTrans_DT: 'entity_owner_txn.txn_date', OtherParty_Busiorg_OwnerTrans_Action_MC: 'entity_owner_txn.action', OtherParty_Busiorg_OwnerTrans_Class_MC: 'entity_owner_txn.class',
+  var HD_PARTY = { Name_Full_TE: 'contact.full_name', Name_First_TE: 'contact.first_name', Name_Middle_TE: 'contact.middle_name', Name_Last_TE: 'contact.last_name', Name_Suffix_MC: 'contact.suffix', Name_Salutation_TE: 'contact.salutation', Gender_MC: 'contact.gender', DOB_DT: 'contact.dob', DOD_DT: 'contact.dod',
+    Deceased_DOD_DT: 'contact.dod', Address_Street1_TE: 'contact_address.street1', Address_Street2_TE: 'contact_address.street2', Address_City_TE: 'contact_address.city', Address_State_MC: 'contact_address.state', Address_Zip_TE: 'contact_address.zip', 'Family_Marital Status_MC': 'contact.marital_status_code (Client and Spouse)',
+    OrgState_MC: 'contact.org_state', 'Busiorg_Org State_MC': 'contact.org_state', 'Address_Same as Client_TF': 'contact_address (copies the Client address to the Spouse)' };
+  var HD_MAP = { Child_ID_TE: 'household_member.role (Child)', OtherParty_ID_TE: 'Not Imported (ties the lists together)', MainParty_LEAPID_TE: 'contact.leap_card_guid', OtherParty_Relationship_MC: 'contact_relationship.rel_type_code (family only)', OtherParty_Relationship_Ref_MC: 'contact_relationship.contact_id_b', Child_Relationship_MC: 'contact_relationship.contact_id_b',
+    OtherParty_Busiorg_Owner_MC: 'entity_owner_txn.owner_name', OtherParty_Busiorg_OwnerTrans_DT: 'entity_owner_txn.txn_date', OtherParty_Busiorg_OwnerTrans_Action_MC: 'entity_owner_txn.action', OtherParty_Busiorg_OwnerTrans_Class_MC: 'entity_owner_txn.class',
     OtherParty_Busiorg_OwnerTrans_Cert_TE: 'entity_owner_txn.cert_no', OtherParty_Busiorg_OwnerTrans_Shares_NU: 'entity_owner_txn.quantity; entity.ownership_basis',
     EPProp_Asset_Desc_TE: 'account.name; Goes In', EPProp_ItemID_TE: 'account_estate.item_id', EPProp_Asset_706Sched_MC: 'account_estate.sched; Goes In', EPProp_Asset_Value_NU: 'asset_value.value', EPProp_Asset_Value_Source_MC: 'account_estate.value_source; asset_value.source',
     EPPRop_Owner_MC: 'account_estate.owner_type', EPProp_Owner_MC: 'account_estate.owner_type', EPProp_Owner_Entity_MC: 'account.entity_id', EPProp_TransMthd_MC: 'account_estate.trans_method', EPProp_Owner_CommProp_TF: 'account_estate.community_property', EPProp_Owner_Joint_Nature_MC: 'account_estate.joint_nature',
     EPProp_BenfDes_MC: 'account_estate.benef_designated', EPProp_BenfUlt_MC: 'account_estate.benef_ultimate', EPProp_BenfUlt_Name_TE: 'account_estate.benef_ultimate (when no beneficiaries are picked)', EPProp_Change_OwnershipBenf_MC: 'account_estate.change_codes', EPProp_Change_OwnershipBenf_TE: 'account_estate.change_note',
     EPProp_MultOwner_EstIncl_Client_Prcntg_NU: 'account_estate.incl_client', EPProp_MultOwner_EstIncl_Spouse_Prcntg_NU: 'account_estate.incl_spouse', EPProp_MultOwner_EstIncl_Other_Prcntg_NU: 'account_estate.incl_other', EPProp_Memo_TE: 'account_estate.memo', EPProp_Liab_Collateral_MC: 'account_estate.memo (Secured by)', EPProp_ToDo_TE: 'account_estate.todo',
     EPProp_Owner_All_MC: 'Shown in the list only', EPProp_Owner_Name_TE: 'Shown in the list only' };
-  function hdGoes(name, isEnt) { if (/SSN/.test(name)) return isEnt && name === 'AllParty_SSN_TE' ? 'contact.ein' : 'Not Imported';
-    if (/^(AllParty|MainParty|OtherParty)_Nature_MC$/.test(name)) return isEnt ? 'entity.kind; contact.contact_nature' : 'contact.contact_nature';
-    if (isEnt && name === 'AllParty_ID_TE') return 'Not Imported (ties the lists together)';
-    return HD_MAP[name] || 'Not Imported'; }
+  function hdGoes(name, isEnt) { var m = /^(Client|Spouse|Child|OtherParty)_(.+)$/.exec(name), rest = m ? m[2] : '';
+    if (/SSN/.test(name)) return isEnt && rest === 'SSN_TE' ? 'contact.ein' : 'Not Imported';
+    if (rest === 'Nature_MC') return isEnt ? 'entity.kind; contact.contact_nature' : 'contact.contact_nature';
+    if (HD_MAP[name]) return HD_MAP[name];
+    if (rest && HD_PARTY[rest]) return isEnt && /^(Name_First|Name_Middle|Name_Last|Name_Suffix|Name_Salutation|Gender|DOB|DOD|Family_)/.test(rest) ? 'Not Imported' : HD_PARTY[rest];
+    return 'Not Imported'; }
   function hdShow(v) { return v == null ? '' : v === true ? 'Yes' : v === false ? 'No' : Array.isArray(v) ? v.map(hdShow).filter(function (x) { return x !== ''; }).join(v.rpt ? ' | ' : ', ') : String(v); }
   // the answers as they came in for one person, entity or asset, beside where each one goes
   function hdSrcRow(row, span, isEnt, isPerson) { if (!hd.dev || !row.open) return '';
@@ -737,26 +740,36 @@
     var A = {}; [].slice.call(root.children).forEach(function (a) { if (a.nodeName === 'Answer' && a.children.length) A[a.getAttribute('name')] = val(a.children[0]); });
     var at = function (name, i) { var v = A[name]; return Array.isArray(v) && v[i] != null ? v[i] : null; }, one = function (v) { return Array.isArray(v) ? (v[0] == null ? null : v[0]) : v; };
     var clean = function (t) { return t == null ? null : String(t).replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim() || null; };   // an unanswered piece shows as [Variable Name]
-    var st = function (t) { t = one(t); return t == null ? null : (String(t).length === 2 ? String(t).toUpperCase() : String(t)); };
-    var ids = Array.isArray(A['AllParty_ID_TE']) ? A['AllParty_ID_TE'] : [], people = [], ents = [], byId = {}, oIds = Array.isArray(A['OtherParty_ID_TE']) ? A['OtherParty_ID_TE'] : [];
-    ids.forEach(function (id, i) { var full = clean(at('MainParty_Name_Full_TE', i)) || clean(at('AllParty_Name_Full_TE', i)); if (!id || !full) return;
-      // the type is asked in more than one place; use whichever was answered, then fall back on what the name and relationship say
-      var oi = oIds.indexOf(id), rawNat = one(at('AllParty_Nature_MC', i)) || one(at('MainParty_Nature_MC', i)) || (oi >= 0 ? one(at('OtherParty_Nature_MC', oi)) : null), relW = String(at('AllParty_Relationship_TE', i) || (oi >= 0 ? one(at('OtherParty_Relationship_MC', oi)) : '') || '').toLowerCase();
-      var natKey = rawNat ? Object.keys(HD_KIND).concat(['Indiv']).filter(function (k) { return k.toLowerCase() === String(rawNat).toLowerCase(); })[0] || String(rawNat) : null, byName = hdKindFromName(full);
-      var orgLike = (oi >= 0 && one(at('OtherParty_Gender_MC', oi)) === 'Org') || /^(closelyheldentity|trust|law firm|accounting firm|bank|investment firm|charity|institutional trustee)$/.test(relW) || (!!byName && !at('AllParty_Name_First_TE', i) && !at('AllParty_Name_Last_TE', i));
-      var nature = natKey || (orgLike ? 'Org' : 'Indiv'), p = { idx: i, hid: id, name: full, nature: nature, rel: at('AllParty_Relationship_TE', i),
-        addr: { street1: at('AllParty_Address_Street1_TE', i), city: at('AllParty_Address_City_TE', i), state: st(at('AllParty_Address_State_MC', i)), zip: at('AllParty_Address_Zip_TE', i) }, leap: at('MainParty_LEAPID_TE', i) };
-      if (!p.addr.street1 && !p.addr.city) p.addr = null; byId[id] = p;
-      if (nature === 'Indiv') { p.first = at('AllParty_Name_First_TE', i); p.last = at('AllParty_Name_Last_TE', i); p.salutation = at('AllParty_Name_Salutation_TE', i); p.gender = one(at('AllParty_Gender_MC', i)); p.dob = at('AllParty_DOB_DT', i); p.dod = at('AllParty_DOD_DT', i);
-        p.role = id === 'Client' ? 'Client' : id === 'Spouse' ? 'Spouse' : /^Child\d*$/.test(id) ? 'Child' : ''; p.on = true; people.push(p); }
-      else { p.kind = HD_KIND[nature] || byName || (relW === 'trust' || relW === 'institutional trustee' ? 'trust' : 'other'); p.code = rawNat || ''; p.guess = !HD_KIND[nature];
-        p.odd = HD_KIND[nature] && byName && byName !== p.kind ? byName : ''; p.ein = at('AllParty_SSN_TE', i); p.orgState = st(at('MainParty_Busiorg_Org State_MC', i)); p.ledger = []; p.on = true; ents.push(p); } });
-    // for testing: every answer that came in for each party, whether or not it is imported
+    var US = { alabama: 'AL', alaska: 'AK', arizona: 'AZ', arkansas: 'AR', california: 'CA', colorado: 'CO', connecticut: 'CT', delaware: 'DE', 'district of columbia': 'DC', florida: 'FL', georgia: 'GA', hawaii: 'HI', idaho: 'ID', illinois: 'IL', indiana: 'IN', iowa: 'IA', kansas: 'KS', kentucky: 'KY', louisiana: 'LA', maine: 'ME', maryland: 'MD', massachusetts: 'MA', michigan: 'MI', minnesota: 'MN', mississippi: 'MS', missouri: 'MO', montana: 'MT', nebraska: 'NE', nevada: 'NV', 'new hampshire': 'NH', 'new jersey': 'NJ', 'new mexico': 'NM', 'new york': 'NY', 'north carolina': 'NC', 'north dakota': 'ND', ohio: 'OH', oklahoma: 'OK', oregon: 'OR', pennsylvania: 'PA', 'rhode island': 'RI', 'south carolina': 'SC', 'south dakota': 'SD', tennessee: 'TN', texas: 'TX', utah: 'UT', vermont: 'VT', virginia: 'VA', washington: 'WA', 'west virginia': 'WV', wisconsin: 'WI', wyoming: 'WY' };
+    var st = function (t) { t = one(t); if (t == null) return null; t = String(t).trim(); return t.length === 2 ? t.toUpperCase() : (US[t.toLowerCase()] || t); };   // some answers hold MI, others Michigan
+    // People and entities are read from the dialogs they are entered in: Client, Spouse, Children and Other Parties.
+    // HotDocs builds its All Parties lists from those four, so the lists are not read.
+    var people = [], ents = [], byId = {}, oIds = Array.isArray(A['OtherParty_ID_TE']) ? A['OtherParty_ID_TE'] : [], kidIds = Array.isArray(A['Child_ID_TE']) ? A['Child_ID_TE'] : [], mIds = Array.isArray(A['MainParty_ID_TE']) ? A['MainParty_ID_TE'] : [];
     var grab = function (out, prefix, idx) { if (idx < 0) return; Object.keys(A).forEach(function (k) { var v = A[k]; if (k.indexOf(prefix) !== 0 || !Array.isArray(v) || !v.rpt) return; var x = v[idx]; if (x == null || (Array.isArray(x) && !x.filter(function (y) { return y != null; }).length)) return; out.push([k, x]); }); };
     var singles = function (out, prefix) { Object.keys(A).forEach(function (k) { var v = A[k]; if (k.indexOf(prefix) === 0 && v != null && !(Array.isArray(v) && v.rpt)) out.push([k, v]); }); };
-    var kidIds = Array.isArray(A['Child_ID_TE']) ? A['Child_ID_TE'] : [];
-    Object.keys(byId).forEach(function (id) { var p = byId[id], out = []; grab(out, 'AllParty_', p.idx); grab(out, 'MainParty_', p.idx); grab(out, 'Mainparty_', p.idx); grab(out, 'OtherParty_', oIds.indexOf(id)); grab(out, 'Child_', kidIds.indexOf(id));
-      if (id === 'Client') singles(out, 'Client_'); if (id === 'Spouse') singles(out, 'Spouse_'); p.raw = out; });
+    var marital = one(A['Client_Family_Marital Status_MC']); if (['Married', 'Single', 'Divorced', 'Widowed'].indexOf(marital) < 0) marital = null;
+    // get(ending) reads one answer of the party, such as get('Name_First_TE'); relWord is how the party is related to the client
+    var party = function (id, get, role, relWord, raw) {
+      var first = get('Name_First_TE'), middle = get('Name_Middle_TE'), last = get('Name_Last_TE'), sfx = one(get('Name_Suffix_MC')), full = clean(get('Name_Full_TE'));
+      var built = [first, middle, last].filter(Boolean).join(' '); if (built && sfx) built += (/^(Jr\.?|Sr\.?|I{2,3}|IV)$/.test(sfx) ? ' ' : ', ') + sfx;
+      if (!full || (last && full.toLowerCase().indexOf(String(last).toLowerCase()) < 0)) full = built || full;   // the full name HotDocs works out can lag behind the name parts
+      if (!id || !full) return;
+      var rawNat = one(get('Nature_MC')), relW = String(relWord || '').toLowerCase(), byName = hdKindFromName(full);
+      var natKey = rawNat ? Object.keys(HD_KIND).concat(['Indiv']).filter(function (k) { return k.toLowerCase() === String(rawNat).toLowerCase(); })[0] || String(rawNat) : null;
+      var orgLike = one(get('Gender_MC')) === 'Org' || /^(closelyheldentity|trust|law firm|accounting firm|bank|investment firm|charity|institutional trustee)$/.test(relW) || (!!byName && !first && !last);
+      var nature = natKey || (orgLike ? 'Org' : 'Indiv'), mi = mIds.indexOf(id);
+      var p = { hid: id, name: full, nature: nature, rel: relWord || '', raw: raw, addr: { street1: get('Address_Street1_TE'), street2: get('Address_Street2_TE'), city: get('Address_City_TE'), state: st(get('Address_State_MC')), zip: get('Address_Zip_TE') }, leap: mi >= 0 ? at('MainParty_LEAPID_TE', mi) : null };
+      if (p.leap) raw.push(['MainParty_LEAPID_TE', p.leap]);
+      if (!p.addr.street1 && !p.addr.city) p.addr = null; byId[id] = p;
+      if (nature === 'Indiv') { var g = one(get('Gender_MC')); p.first = first; p.middle = middle; p.last = last; p.suffix = sfx; p.salutation = get('Name_Salutation_TE'); p.gender = g === 'Male' || g === 'Female' ? g : null; p.dob = get('DOB_DT'); p.dod = get('DOD_DT') || get('Deceased_DOD_DT');
+        p.marital = id === 'Client' || id === 'Spouse' ? marital : null; p.role = role; p.on = true; people.push(p); }
+      else { p.kind = HD_KIND[nature] || byName || (relW === 'trust' || relW === 'institutional trustee' ? 'trust' : 'other'); p.code = rawNat || ''; p.guess = !HD_KIND[nature];
+        p.odd = HD_KIND[nature] && byName && byName !== p.kind ? byName : ''; p.ein = get('SSN_TE'); p.orgState = st(get('OrgState_MC')) || st(get('Busiorg_Org State_MC')); p.ledger = []; p.on = true; ents.push(p); } };
+    var single = function (pre) { return function (n) { var v = A[pre + n]; return v == null ? null : v; }; }, listed = function (pre, i) { return function (n) { return at(pre + n, i); }; };
+    var rawC = []; singles(rawC, 'Client_'); party('Client', single('Client_'), 'Client', 'Client', rawC);
+    var rawS = []; singles(rawS, 'Spouse_'); party('Spouse', single('Spouse_'), 'Spouse', 'Spouse', rawS);
+    kidIds.forEach(function (id, k) { if (!id) return; var raw = [], g = one(at('Child_Gender_MC', k)); grab(raw, 'Child_', k); party(id, listed('Child_', k), 'Child', g === 'Male' ? 'Son' : g === 'Female' ? 'Daughter' : 'Child', raw); });
+    oIds.forEach(function (id, j) { if (!id) return; var raw = []; grab(raw, 'OtherParty_', j); party(id, listed('OtherParty_', j), '', one(at('OtherParty_Relationship_MC', j)) || '', raw); });
     if (A['Spouse_Address_Same as Client_TF'] === true && byId.Client && byId.Client.addr && byId.Spouse && !byId.Spouse.addr) byId.Spouse.addr = Object.assign({}, byId.Client.addr);   // answered once, for both
     // ownership ledgers sit with the Other Parties, one list of entries for each entity
     (Array.isArray(A['OtherParty_ID_TE']) ? A['OtherParty_ID_TE'] : []).forEach(function (id, j) { var e = id && byId[id]; if (!e || !e.ledger) return;
@@ -835,8 +848,8 @@
     try {
       hdState(d);
       for (var i = 0; i < d.people.length; i++) { var p = d.people[i]; if (!p.on) continue; var cid = p.contact && p.contact.id;
-        if (!cid) { cid = newId(); must(await sb.from('contact').insert({ id: cid, full_name: p.name, first_name: p.first || null, last_name: p.last || null, salutation: p.salutation || null, contact_nature: 'Indiv', gender: p.gender || null, dob: p.dob || null, dod: p.dod || null, leap_card_guid: p.leap || null, source_system: 'HotDocs' }));
-          if (p.addr) must(await sb.from('contact_address').insert({ id: newId(), contact_id: cid, address_type: 'Home', street1: p.addr.street1 || null, city: p.addr.city || null, state: p.addr.state || null, zip: p.addr.zip || null, is_primary: true, is_active: true }));
+        if (!cid) { cid = newId(); must(await sb.from('contact').insert({ id: cid, full_name: p.name, first_name: p.first || null, last_name: p.last || null, salutation: p.salutation || null, middle_name: p.middle || null, suffix: p.suffix || null, contact_nature: 'Indiv', gender: p.gender || null, dob: p.dob || null, dod: p.dod || null, marital_status_code: p.marital || null, leap_card_guid: p.leap || null, source_system: 'HotDocs' }));
+          if (p.addr) must(await sb.from('contact_address').insert({ id: newId(), contact_id: cid, address_type: 'Home', street1: p.addr.street1 || null, street2: p.addr.street2 || null, city: p.addr.city || null, state: p.addr.state || null, zip: p.addr.zip || null, is_primary: true, is_active: true }));
           uc.contacts.push({ id: cid, full_name: p.name }); did.contacts++; }
         cidOf[p.hid] = cid;
         if (p.role && !p.member) { must(await sb.from('household_member').insert({ id: newId(), contact_id: cid, role: p.role, sort_order: (uc.hh || []).length + did.members })); did.members++; } }
@@ -852,7 +865,7 @@
         must(await sb.from('entity').insert({ id: eid, name: e.name, kind: e.kind, ownership_basis: e.basis || 'percent' }));
         if (e.contact) must(await sb.from('contact').update({ entity_id: eid, modified_date: now }).eq('id', e.contact.id));
         else { var ecid = newId(); must(await sb.from('contact').insert({ id: ecid, full_name: e.name, contact_nature: kindContactNature(e.kind), entity_id: eid, ein: e.ein || null, org_state: e.orgState || null, is_archived: false, source_system: 'HotDocs' }));
-          if (e.addr) must(await sb.from('contact_address').insert({ id: newId(), contact_id: ecid, address_type: 'Business', street1: e.addr.street1 || null, city: e.addr.city || null, state: e.addr.state || null, zip: e.addr.zip || null, is_primary: true, is_active: true })); }
+          if (e.addr) must(await sb.from('contact_address').insert({ id: newId(), contact_id: ecid, address_type: 'Business', street1: e.addr.street1 || null, street2: e.addr.street2 || null, city: e.addr.city || null, state: e.addr.state || null, zip: e.addr.zip || null, is_primary: true, is_active: true })); }
         for (var k = 0; k < e.ledger.length; k++) { must(await sb.from('entity_owner_txn').insert(Object.assign({ id: newId(), entity_id: eid }, e.ledger[k]))); did.ledger++; }
         did.ents++; }
       if (d.matter && d.matter.on && !d.matter.have) { must(await sb.from('matter').insert({ id: newId(), number: d.matter.number, description: d.matter.description, client_name: d.matter.client || null, leap_guid: d.matter.leap || null, status: 'Open' })); did.matter = 1; }
@@ -1526,7 +1539,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '249';
+  var APP_VERSION = '250';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

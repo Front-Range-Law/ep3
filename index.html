@@ -662,7 +662,30 @@
 
   // ---------- HotDocs answer file (EPMain): people, entities, their ownership ledgers and the matter. Read in the browser; ----------
   // ---------- nothing leaves this computer except the rows chosen, which go into the database that is open.               ----------
-  var hd = { data: null, file: '', msg: '', busy: false };
+  var hd = { data: null, file: '', msg: '', busy: false, dev: store.get('fa_hddev') === '1' };
+  // For testing: where each HotDocs answer goes. Anything not listed here is not imported.
+  var HD_MAP = { AllParty_ID_TE: 'household_member.role (Client, Spouse, Child)', MainParty_Name_Full_TE: 'contact.full_name', AllParty_Name_Full_TE: 'contact.full_name (when the Main Party name is blank)', AllParty_Name_First_TE: 'contact.first_name', AllParty_Name_Last_TE: 'contact.last_name',
+    AllParty_Name_Salutation_TE: 'contact.salutation', AllParty_Gender_MC: 'contact.gender', AllParty_DOB_DT: 'contact.dob', AllParty_DOD_DT: 'contact.dod', MainParty_LEAPID_TE: 'contact.leap_card_guid', AllParty_Address_Street1_TE: 'contact_address.street1', AllParty_Address_City_TE: 'contact_address.city',
+    AllParty_Address_State_MC: 'contact_address.state', AllParty_Address_Zip_TE: 'contact_address.zip', OtherParty_Relationship_MC: 'contact_relationship.rel_type_code (family only)', OtherParty_Relationship_Ref_MC: 'contact_relationship.contact_id_b', Child_Relationship_MC: 'contact_relationship.contact_id_b',
+    'MainParty_Busiorg_Org State_MC': 'contact.org_state', OtherParty_Busiorg_Owner_MC: 'entity_owner_txn.owner_name', OtherParty_Busiorg_OwnerTrans_DT: 'entity_owner_txn.txn_date', OtherParty_Busiorg_OwnerTrans_Action_MC: 'entity_owner_txn.action', OtherParty_Busiorg_OwnerTrans_Class_MC: 'entity_owner_txn.class',
+    OtherParty_Busiorg_OwnerTrans_Cert_TE: 'entity_owner_txn.cert_no', OtherParty_Busiorg_OwnerTrans_Shares_NU: 'entity_owner_txn.quantity; entity.ownership_basis',
+    EPProp_Asset_Desc_TE: 'account.name; Goes In', EPProp_ItemID_TE: 'account_estate.item_id', EPProp_Asset_706Sched_MC: 'account_estate.sched; Goes In', EPProp_Asset_Value_NU: 'asset_value.value', EPProp_Asset_Value_Source_MC: 'account_estate.value_source; asset_value.source',
+    EPPRop_Owner_MC: 'account_estate.owner_type', EPProp_Owner_MC: 'account_estate.owner_type', EPProp_Owner_Entity_MC: 'account.entity_id', EPProp_TransMthd_MC: 'account_estate.trans_method', EPProp_Owner_CommProp_TF: 'account_estate.community_property', EPProp_Owner_Joint_Nature_MC: 'account_estate.joint_nature',
+    EPProp_BenfDes_MC: 'account_estate.benef_designated', EPProp_BenfUlt_MC: 'account_estate.benef_ultimate', EPProp_BenfUlt_Name_TE: 'account_estate.benef_ultimate (when no beneficiaries are picked)', EPProp_Change_OwnershipBenf_MC: 'account_estate.change_codes', EPProp_Change_OwnershipBenf_TE: 'account_estate.change_note',
+    EPProp_MultOwner_EstIncl_Client_Prcntg_NU: 'account_estate.incl_client', EPProp_MultOwner_EstIncl_Spouse_Prcntg_NU: 'account_estate.incl_spouse', EPProp_MultOwner_EstIncl_Other_Prcntg_NU: 'account_estate.incl_other', EPProp_Memo_TE: 'account_estate.memo', EPProp_Liab_Collateral_MC: 'account_estate.memo (Secured by)', EPProp_ToDo_TE: 'account_estate.todo',
+    EPProp_Owner_All_MC: 'Shown in the list only', EPProp_Owner_Name_TE: 'Shown in the list only' };
+  function hdGoes(name, isEnt) { if (/SSN/.test(name)) return isEnt && name === 'AllParty_SSN_TE' ? 'contact.ein' : 'Not Imported';
+    if (/^(AllParty|MainParty|OtherParty)_Nature_MC$/.test(name)) return isEnt ? 'entity.kind; contact.contact_nature' : 'contact.contact_nature';
+    if (isEnt && name === 'AllParty_ID_TE') return 'Not Imported (ties the lists together)';
+    return HD_MAP[name] || 'Not Imported'; }
+  function hdShow(v) { return v == null ? '' : v === true ? 'Yes' : v === false ? 'No' : Array.isArray(v) ? v.map(hdShow).filter(function (x) { return x !== ''; }).join(v.rpt ? ' | ' : ', ') : String(v); }
+  // the answers as they came in for one person, entity or asset, beside where each one goes
+  function hdSrcRow(row, span, isEnt, isPerson) { if (!hd.dev || !row.open) return '';
+    return '<tr data-hd-src><td></td><td colspan="' + span + '" style="background:#f6f8fa;padding:8px 10px"><table style="width:auto;font-size:13px"><thead><tr><th>HotDocs Answer</th><th>Value in the File</th><th>Goes To</th></tr></thead><tbody>' + (row.raw || []).map(function (x) {
+      var to = hdGoes(x[0], isEnt), val = isPerson && /SSN/.test(x[0]) ? 'Answered (Not Shown)' : hdShow(x[1]);
+      return '<tr><td><code>' + esc(x[0]) + '</code></td><td style="max-width:420px;overflow-wrap:anywhere">' + esc(val) + '</td><td' + (/^Not Imported/.test(to) ? ' class="muted"' : '') + '>' + esc(to) + '</td></tr>'; }).join('') + '</tbody></table>' +
+      ((row.raw || []).length ? '' : '<span class="muted">No answers were found for this one.</span>') + '</td></tr>'; }
+  function hdSrcBtn(kind, i, row) { return hd.dev ? ' <button type="button" class="link" data-hd-open="' + kind + '" data-i="' + i + '" style="font-size:12px">' + (row.open ? 'Hide Fields' : 'Fields') + '</button>' : ''; }
   var HD_KIND = { Corp: 'corporation', Estate: 'estate', Govt: 'govt', IndivFid: 'indivfid', LLC: 'llc', LLP: 'llp', LPshp: 'lpshp', 'H&W': 'household', Pshp: 'partnership', Trust: 'trust', Unincorp: 'unincorp' };
   var HD_KIND_NAME = { corporation: 'Corporation', estate: 'Estate', govt: 'Government', indivfid: 'Individual Fiduciary', llc: 'LLC', llp: 'LLP', lpshp: 'Limited Partnership', household: 'Household', partnership: 'Partnership', trust: 'Trust', unincorp: 'Unincorporated', other: 'Other' };
   // Where an asset goes, from its Form 706 schedule and the words in its description. The schedule alone is not enough: Schedule C holds
@@ -708,7 +731,7 @@
     if (!root || root.nodeName !== 'AnswerSet' || doc.getElementsByTagName('parsererror').length) throw new Error('That is not a HotDocs answer file. Choose a file ending in .anx.');
     var day = function (t) { var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(t).trim()); return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : null; };   // HotDocs writes day/month/year
     var val = function (n) { if (n.getAttribute('unans') === 'true') return null; var kids = [].slice.call(n.children);
-      switch (n.nodeName) { case 'RptValue': return kids.map(val); case 'MCValue': return kids.length ? kids.map(function (k) { return k.textContent; }) : null;
+      switch (n.nodeName) { case 'RptValue': var list = kids.map(val); list.rpt = true; return list; case 'MCValue': return kids.length ? kids.map(function (k) { return k.textContent; }) : null;
         case 'NumValue': return n.textContent.trim() === '' ? null : Number(n.textContent); case 'DateValue': return day(n.textContent); case 'TFValue': return n.textContent.trim() === 'true';
         default: var t = n.textContent.replace(/\s+/g, ' ').trim(); return t === '' ? null : t; } };
     var A = {}; [].slice.call(root.children).forEach(function (a) { if (a.nodeName === 'Answer' && a.children.length) A[a.getAttribute('name')] = val(a.children[0]); });
@@ -721,13 +744,19 @@
       var oi = oIds.indexOf(id), rawNat = one(at('AllParty_Nature_MC', i)) || one(at('MainParty_Nature_MC', i)) || (oi >= 0 ? one(at('OtherParty_Nature_MC', oi)) : null), relW = String(at('AllParty_Relationship_TE', i) || (oi >= 0 ? one(at('OtherParty_Relationship_MC', oi)) : '') || '').toLowerCase();
       var natKey = rawNat ? Object.keys(HD_KIND).concat(['Indiv']).filter(function (k) { return k.toLowerCase() === String(rawNat).toLowerCase(); })[0] || String(rawNat) : null, byName = hdKindFromName(full);
       var orgLike = (oi >= 0 && one(at('OtherParty_Gender_MC', oi)) === 'Org') || /^(closelyheldentity|trust|law firm|accounting firm|bank|investment firm|charity|institutional trustee)$/.test(relW) || (!!byName && !at('AllParty_Name_First_TE', i) && !at('AllParty_Name_Last_TE', i));
-      var nature = natKey || (orgLike ? 'Org' : 'Indiv'), p = { hid: id, name: full, nature: nature, rel: at('AllParty_Relationship_TE', i),
+      var nature = natKey || (orgLike ? 'Org' : 'Indiv'), p = { idx: i, hid: id, name: full, nature: nature, rel: at('AllParty_Relationship_TE', i),
         addr: { street1: at('AllParty_Address_Street1_TE', i), city: at('AllParty_Address_City_TE', i), state: st(at('AllParty_Address_State_MC', i)), zip: at('AllParty_Address_Zip_TE', i) }, leap: at('MainParty_LEAPID_TE', i) };
       if (!p.addr.street1 && !p.addr.city) p.addr = null; byId[id] = p;
       if (nature === 'Indiv') { p.first = at('AllParty_Name_First_TE', i); p.last = at('AllParty_Name_Last_TE', i); p.salutation = at('AllParty_Name_Salutation_TE', i); p.gender = one(at('AllParty_Gender_MC', i)); p.dob = at('AllParty_DOB_DT', i); p.dod = at('AllParty_DOD_DT', i);
         p.role = id === 'Client' ? 'Client' : id === 'Spouse' ? 'Spouse' : /^Child\d*$/.test(id) ? 'Child' : ''; p.on = true; people.push(p); }
       else { p.kind = HD_KIND[nature] || byName || (relW === 'trust' || relW === 'institutional trustee' ? 'trust' : 'other'); p.code = rawNat || ''; p.guess = !HD_KIND[nature];
         p.odd = HD_KIND[nature] && byName && byName !== p.kind ? byName : ''; p.ein = at('AllParty_SSN_TE', i); p.orgState = st(at('MainParty_Busiorg_Org State_MC', i)); p.ledger = []; p.on = true; ents.push(p); } });
+    // for testing: every answer that came in for each party, whether or not it is imported
+    var grab = function (out, prefix, idx) { if (idx < 0) return; Object.keys(A).forEach(function (k) { var v = A[k]; if (k.indexOf(prefix) !== 0 || !Array.isArray(v) || !v.rpt) return; var x = v[idx]; if (x == null || (Array.isArray(x) && !x.filter(function (y) { return y != null; }).length)) return; out.push([k, x]); }); };
+    var singles = function (out, prefix) { Object.keys(A).forEach(function (k) { var v = A[k]; if (k.indexOf(prefix) === 0 && v != null && !(Array.isArray(v) && v.rpt)) out.push([k, v]); }); };
+    var kidIds = Array.isArray(A['Child_ID_TE']) ? A['Child_ID_TE'] : [];
+    Object.keys(byId).forEach(function (id) { var p = byId[id], out = []; grab(out, 'AllParty_', p.idx); grab(out, 'MainParty_', p.idx); grab(out, 'Mainparty_', p.idx); grab(out, 'OtherParty_', oIds.indexOf(id)); grab(out, 'Child_', kidIds.indexOf(id));
+      if (id === 'Client') singles(out, 'Client_'); if (id === 'Spouse') singles(out, 'Spouse_'); p.raw = out; });
     if (A['Spouse_Address_Same as Client_TF'] === true && byId.Client && byId.Client.addr && byId.Spouse && !byId.Spouse.addr) byId.Spouse.addr = Object.assign({}, byId.Client.addr);   // answered once, for both
     // ownership ledgers sit with the Other Parties, one list of entries for each entity
     (Array.isArray(A['OtherParty_ID_TE']) ? A['OtherParty_ID_TE'] : []).forEach(function (id, j) { var e = id && byId[id]; if (!e || !e.ledger) return;
@@ -750,7 +779,8 @@
     (Array.isArray(A['EPProp_Asset_Desc_TE']) ? A['EPProp_Asset_Desc_TE'] : []).forEach(function (desc, i) { if (!desc) return;
       var sched = one(at('EPProp_Asset_706Sched_MC', i)), own = one(at('EPPRop_Owner_MC', i)) || one(at('EPProp_Owner_MC', i)), entId = one(at('EPProp_Owner_Entity_MC', i)), all = names(at('EPProp_Owner_All_MC', i)), ult = names(at('EPProp_BenfUlt_MC', i)), ultName = at('EPProp_BenfUlt_Name_TE', i);
       var chg = (at('EPProp_Change_OwnershipBenf_MC', i) || []).filter(function (x) { return x && x !== 'None of the Above'; }), val = at('EPProp_Asset_Value_NU', i);
-      assets.push({ name: String(desc), item: at('EPProp_ItemID_TE', i), sched: sched, goes: hdGuess(sched, desc), coll: (at('EPProp_Liab_Collateral_MC', i) || []).filter(function (x) { return x && x !== 'None of the Above'; }), value: val == null ? null : Math.abs(Number(val)), src: one(at('EPProp_Asset_Value_Source_MC', i)), own: own,
+      var srcA = []; grab(srcA, 'EPProp_', i); grab(srcA, 'EPPRop_', i);
+      assets.push({ raw: srcA, name: String(desc), item: at('EPProp_ItemID_TE', i), sched: sched, goes: hdGuess(sched, desc), coll: (at('EPProp_Liab_Collateral_MC', i) || []).filter(function (x) { return x && x !== 'None of the Above'; }), value: val == null ? null : Math.abs(Number(val)), src: one(at('EPProp_Asset_Value_Source_MC', i)), own: own,
         ent: own === 'Entity' && entId && byId[entId] ? byId[entId].name : null, owners: all.length ? all : (at('EPProp_Owner_Name_TE', i) ? [at('EPProp_Owner_Name_TE', i)] : []),
         trans: one(at('EPProp_TransMthd_MC', i)), comm: at('EPProp_Owner_CommProp_TF', i) === true, joint: one(at('EPProp_Owner_Joint_Nature_MC', i)), benD: names(at('EPProp_BenfDes_MC', i)).join(', ') || null,
         benU: ult.length ? ult.join(', ') : (ultName && ultName !== 'Multiple' ? ultName : null), chg: chg.join('|') || null, chgNote: at('EPProp_Change_OwnershipBenf_TE', i),
@@ -773,27 +803,28 @@
   function hdPanel() {
     if (!hd.data && !hd.msg) return '';
     var h = '<div id="hdBox" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Import From HotDocs</strong>' + (hd.file ? '<span class="muted">' + esc(hd.file) + '</span>' : '') +
-      '<button type="button" id="hdOther" class="link">Choose a Different File</button><button type="button" id="hdClose">Close</button></div>' + (hd.msg ? '<div class="notice' + (hd.ok ? ' ok' : '') + '" id="hdMsg" style="margin-top:8px">' + hd.msg + '</div>' : '');
+      '<button type="button" id="hdOther" class="link">Choose a Different File</button><button type="button" id="hdClose">Close</button>' +
+      '<label style="margin:0 0 0 8px;font-weight:400" data-help="For testing. Adds a Fields link to each person, entity and asset that shows every answer the file holds for it and the database field each one goes to."><input type="checkbox" id="hdDev" style="width:auto"' + (hd.dev ? ' checked' : '') + '> Show Fields</label></div>' + (hd.msg ? '<div class="notice' + (hd.ok ? ' ok' : '') + '" id="hdMsg" style="margin-top:8px">' + hd.msg + '</div>' : '');
     var d = hd.data; if (!d) return h + '</div>';
     hdState(d);
     var box = function (kind, i, on, off) { return '<input type="checkbox" data-hd-on="' + kind + '" data-i="' + i + '"' + (on && !off ? ' checked' : '') + (off ? ' disabled' : '') + ' aria-label="Add this one">'; };
     if (d.people.length) h += '<div style="font-weight:600;margin:10px 0 4px">People</div><table id="hdPeople" style="width:auto"><thead><tr><th></th><th>Name</th><th>Relationship</th><th>Born</th><th>Address</th><th>Household Role</th><th>Status</th></tr></thead><tbody>' + d.people.map(function (p, i) {
       var done = p.contact && (p.member || !p.role);
-      return '<tr><td>' + box('p', i, p.on, done) + '</td><td>' + esc(p.name) + '</td><td>' + esc(p.rel || '') + '</td><td>' + (p.dob ? fmtDate(p.dob) : '') + '</td><td>' + esc(p.addr ? [p.addr.street1, p.addr.city, [p.addr.state, p.addr.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ') : '') + '</td>' +
+      return '<tr><td>' + box('p', i, p.on, done) + '</td><td>' + esc(p.name) + hdSrcBtn('p', i, p) + '</td><td>' + esc(p.rel || '') + '</td><td>' + (p.dob ? fmtDate(p.dob) : '') + '</td><td>' + esc(p.addr ? [p.addr.street1, p.addr.city, [p.addr.state, p.addr.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ') : '') + '</td>' +
         '<td><select data-hd-role="' + i + '" aria-label="Household role for ' + esc(p.name) + '" style="width:auto"' + (p.member ? ' disabled' : '') + '><option value="">Contact Only</option>' + HH_ROLES.map(function (r) { return '<option' + (r === p.role ? ' selected' : '') + '>' + r + '</option>'; }).join('') + '</select></td>' +
-        '<td class="muted">' + (p.member ? 'Already a Household Member' : p.contact ? (p.role ? 'Already a Contact; Will Join the Household' : 'Already a Contact') : 'New') + '</td></tr>'; }).join('') + '</tbody></table>';
+        '<td class="muted">' + (p.member ? 'Already a Household Member' : p.contact ? (p.role ? 'Already a Contact; Will Join the Household' : 'Already a Contact') : 'New') + '</td></tr>' + hdSrcRow(p, 6, false, true); }).join('') + '</tbody></table>';
     if (d.ents.length) h += '<div style="font-weight:600;margin:12px 0 4px">Entities</div><table id="hdEnts" style="width:auto"><thead><tr><th></th><th>Name</th><th>Type</th><th>State</th><th>Ownership Ledger</th><th>Status</th></tr></thead><tbody>' + d.ents.map(function (e, i) {
-      return '<tr><td>' + box('e', i, e.on, !!e.entity) + '</td><td>' + esc(e.name) + '</td><td>' + (e.entity ? esc(KIND_NAMES[e.entity.kind] || e.entity.kind || '') : '<select data-hd-ekind="' + i + '" aria-label="Type of ' + esc(e.name) + '" style="width:auto">' + kindOptions(e.kind) + '</select>') +
+      return '<tr><td>' + box('e', i, e.on, !!e.entity) + '</td><td>' + esc(e.name) + hdSrcBtn('e', i, e) + '</td><td>' + (e.entity ? esc(KIND_NAMES[e.entity.kind] || e.entity.kind || '') : '<select data-hd-ekind="' + i + '" aria-label="Type of ' + esc(e.name) + '" style="width:auto">' + kindOptions(e.kind) + '</select>') +
           (e.entity ? '' : e.guess ? '<div class="muted" style="max-width:260px">' + (e.code ? 'HotDocs type \u201C' + esc(e.code) + '\u201D is not one the app knows. ' : 'No type in the answer file. ') + 'Chosen from the name; change it if wrong.</div>' : e.odd ? '<div data-hd-warn style="color:#8a5a00;max-width:260px">Check: HotDocs says ' + esc(KIND_NAMES[HD_KIND[e.nature]] || e.nature) + ', but the name reads as ' + esc(KIND_NAMES[e.odd]) + '.</div>' : '') + '</td><td>' + esc(e.orgState || '') + '</td>' +
         '<td>' + (e.ledger.length ? e.ledger.map(function (r) { return esc(r.owner_name) + ': ' + Number(r.quantity).toLocaleString('en-US', { maximumFractionDigits: 4 }) + (e.basis === 'percent' ? '%' : '') + ', ' + fmtDate(r.txn_date); }).join('<br>') : '<span class="muted">None</span>') + '</td>' +
-        '<td class="muted">' + (e.entity ? 'Already an Entity' : 'New') + '</td></tr>'; }).join('') + '</tbody></table>';
+        '<td class="muted">' + (e.entity ? 'Already an Entity' : 'New') + '</td></tr>' + hdSrcRow(e, 5, true, false); }).join('') + '</tbody></table>';
     if (d.matter) h += '<div style="font-weight:600;margin:12px 0 4px">Matter</div><table id="hdMatter" style="width:auto"><tbody><tr><td>' + box('m', 0, d.matter.on, d.matter.have) + '</td><td>' + esc([d.matter.client, d.matter.description].filter(Boolean).join(' - ') + ' (' + d.matter.number + ')') + '</td><td class="muted">' + (d.matter.have ? 'Already a Matter' : 'New') + '</td></tr></tbody></table>';
     if (d.assets.length) h += '<div style="font-weight:600;margin:12px 0 4px">Assets &amp; Liabilities</div><table id="hdAssets" style="width:auto"><thead><tr><th></th><th>Description</th><th>706 Schedule</th><th>Owner</th><th class="num">Value</th><th>Goes In</th><th>Status</th></tr></thead><tbody>' + d.assets.map(function (a, i) {
       var entOk = !a.ent || d.ents.some(function (e) { return e.name === a.ent && (e.entity || e.on); }) || entities.some(function (e) { return e.name.toLowerCase() === a.ent.toLowerCase(); });
-      return '<tr><td>' + box('a', i, a.on, a.have) + '</td><td>' + esc(a.name) + '</td><td>' + esc(estLabel(EST_SCHED, a.sched) || a.sched || '') + '</td><td>' + esc(hdOwnerText(d, a)) + '</td><td class="num">' + (a.value ? money(a.value) : '') + '</td>' +
+      return '<tr><td>' + box('a', i, a.on, a.have) + '</td><td>' + esc(a.name) + hdSrcBtn('a', i, a) + '</td><td>' + esc(estLabel(EST_SCHED, a.sched) || a.sched || '') + '</td><td>' + esc(hdOwnerText(d, a)) + '</td><td class="num">' + (a.value ? money(a.value) : '') + '</td>' +
         '<td><select data-hd-kind="' + i + '" aria-label="Where ' + esc(a.name) + ' goes" style="width:auto"' + (a.have ? ' disabled' : '') + '>' + HD_GOES.map(function (k) { return '<option value="' + k[0] + '"' + (k[0] === a.goes ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('') + '</select></td>' +
         '<td class="muted">' + (a.have ? 'Already in Inventory' : entOk ? 'New' : 'New; ' + esc(a.ent) + ' Is Not Being Added, So No Owner Will Be Set') + (a.coll ? '<div>Secured By ' + esc(a.coll) + '</div>' : '') +
-          (a.have ? '' : hdChecks(a).map(function (w) { return '<div data-hd-warn style="color:#8a5a00;max-width:360px">Check: ' + esc(w) + '</div>'; }).join('')) + '</td></tr>'; }).join('') + '</tbody></table>';
+          (a.have ? '' : hdChecks(a).map(function (w) { return '<div data-hd-warn style="color:#8a5a00;max-width:360px">Check: ' + esc(w) + '</div>'; }).join('')) + '</td></tr>' + hdSrcRow(a, 6, false, false); }).join('') + '</tbody></table>';
     h += '<div class="muted" style="margin-top:10px;max-width:820px">' + (d.assets.length ? 'Each asset goes into Inventory with its estate details. Goes In is a first guess from the Form 706 schedule and the description; change any that are wrong. ' : 'This file lists no assets. ') + 'Social Security numbers in the file are not brought in.</div>';
     var n = d.people.filter(function (p) { return p.on && !(p.contact && (p.member || !p.role)); }).length + d.ents.filter(function (e) { return e.on && !e.entity; }).length + (d.matter && d.matter.on && !d.matter.have ? 1 : 0) + d.assets.filter(function (a) { return a.on && !a.have; }).length;
     return h + '<div style="margin-top:10px;display:flex;gap:10px;align-items:center"><button type="button" class="primary" id="hdAdd"' + (n && !hd.busy ? '' : ' disabled') + '>' + (hd.busy ? 'Adding…' : n ? 'Add ' + n + ' to ' + esc(ucName()) : 'Nothing to Add') + '</button><span class="muted">Goes into the Ultimate Client that is open.</span></div></div>';
@@ -850,6 +881,8 @@
       rd.onerror = function () { hd.data = null; hd.ok = false; hd.msg = 'That file could not be read.'; drawEntities(); }; rd.readAsText(f); };
     if ($('hdClose')) $('hdClose').onclick = function () { hd.data = null; hd.msg = ''; hd.file = ''; drawEntities(); };
     if ($('hdAdd')) $('hdAdd').onclick = hdSave;
+    if ($('hdDev')) $('hdDev').onchange = function () { hd.dev = this.checked; store.set('fa_hddev', hd.dev ? '1' : '0'); drawEntities(); };
+    [].slice.call(document.querySelectorAll('[data-hd-open]')).forEach(function (b) { b.onclick = function () { var d = hd.data, i = Number(b.dataset.i), row = b.dataset.hdOpen === 'p' ? d.people[i] : b.dataset.hdOpen === 'e' ? d.ents[i] : d.assets[i]; row.open = !row.open; drawEntities(); }; });
     [].slice.call(document.querySelectorAll('[data-hd-on]')).forEach(function (c) { c.onchange = function () { var d = hd.data, i = Number(c.dataset.i), row = c.dataset.hdOn === 'p' ? d.people[i] : c.dataset.hdOn === 'e' ? d.ents[i] : c.dataset.hdOn === 'a' ? d.assets[i] : d.matter; row.on = c.checked; drawEntities(); }; });
     [].slice.call(document.querySelectorAll('[data-hd-ekind]')).forEach(function (s) { s.onchange = function () { var e = hd.data.ents[Number(s.dataset.hdEkind)]; e.kind = s.value; e.guess = false; e.odd = ''; drawEntities(); }; });
     [].slice.call(document.querySelectorAll('[data-hd-kind]')).forEach(function (s) { s.onchange = function () { hd.data.assets[Number(s.dataset.hdKind)].goes = s.value; drawEntities(); }; });
@@ -1493,7 +1526,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '248';
+  var APP_VERSION = '249';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

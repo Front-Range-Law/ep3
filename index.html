@@ -1136,6 +1136,7 @@
       case 'custom': return { from: d.from || '', to: d.to || '' };
     } return { from: '', to: '' }; }
   function regFiltered() { var r = regRange(); return !!(reg.search || reg.status || r.from || r.to); }
+  function regGaps() { return !!(reg.search || reg.status); }   // a search or status filter drops entries from the middle, so the last column can only total what is shown; a date range alone keeps the true balance
   // Totals of everything the filters let through (not just the rows loaded), shown under the toolbar while a filter is on.
   async function regTotals() { var box = $('regTotals'); if (!box || !current) return;
     if (!regFiltered()) { if (box.style.display !== 'none') { box.style.display = 'none'; box.innerHTML = ''; stickLayout(); } return; }
@@ -1229,7 +1230,7 @@
       return '<th class="sortable' + (cls ? ' ' + cls : '') + '" data-sort="' + key + '" tabindex="0" role="button" aria-sort="' + (on ? (reg.dir === 'asc' ? 'ascending' : 'descending') : 'none') + '" title="Sort by ' + label.toLowerCase() + '">' + label + arrow + '</th>';
     };
     var allOn = reg.rows.length > 0 && reg.rows.every(function (r) { return reg.sel[r.txn_id]; });
-    var h = '<table><thead><tr><th style="width:30px"><input type="checkbox" id="selAll" aria-label="Select all entries shown"' + (allOn ? ' checked' : '') + '></th>' + th('date', 'Date') + th('number', 'Number') + th('payee', 'Payee') + th('other', 'Category or Transfer') + th('memo', 'Memo') + th('cleared', 'Clr') + (isProp ? '<th class="num sortable" data-sort="amount" tabindex="0" role="button" title="What was paid for the property, or taken out of it. Click to sort by amount.">Cost</th><th class="num sortable" data-sort="amount" tabindex="0" role="button" title="A change in value, entered with Update Value or booked to FMV Adjustment or Unrealized Gain. Click to sort by amount.">FMV Change</th>' : th('amount', 'Amount', 'num')) + '<th class="num sortable" data-sort="date" tabindex="0" role="button" title="' + (regFiltered() ? 'A running total of just the entries shown, oldest first. It ends at the Net in Filter Totals. Clear the filters to see the account balance at each entry.' : 'The balance follows date order.') + ' Click to sort by date.">' + (regFiltered() ? 'Running Total' : isProp ? 'FMV' : 'Balance') + '</th></tr></thead><tbody>';
+    var h = '<table><thead><tr><th style="width:30px"><input type="checkbox" id="selAll" aria-label="Select all entries shown"' + (allOn ? ' checked' : '') + '></th>' + th('date', 'Date') + th('number', 'Number') + th('payee', 'Payee') + th('other', 'Category or Transfer') + th('memo', 'Memo') + th('cleared', 'Clr') + (isProp ? '<th class="num sortable" data-sort="amount" tabindex="0" role="button" title="What was paid for the property, or taken out of it. Click to sort by amount.">Cost</th><th class="num sortable" data-sort="amount" tabindex="0" role="button" title="A change in value, entered with Update Value or booked to FMV Adjustment or Unrealized Gain. Click to sort by amount.">FMV Change</th>' : th('amount', 'Amount', 'num')) + '<th class="num sortable" data-sort="date" tabindex="0" role="button" title="' + (regGaps() ? 'A running total of just the entries shown, oldest first. It ends at the Net in Filter Totals. Clear the search and status filters to see the account balance at each entry.' : regFiltered() ? 'The account balance at each entry. The first entry shown starts from the balance carried in from before these dates.' : 'The balance follows date order.') + ' Click to sort by date.">' + (regGaps() ? 'Running Total' : isProp ? 'FMV' : 'Balance') + '</th></tr></thead><tbody>';
     reg.rows.forEach(function (r) {
       h += '<tr class="row' + (reg.sel[r.txn_id] ? ' picked' : '') + '" data-txn="' + esc(r.txn_id) + '"><td class="pickcell"><input type="checkbox" class="pick-txn" value="' + esc(r.txn_id) + '"' + (reg.sel[r.txn_id] ? ' checked' : '') + ' aria-label="Select this entry"></td><td>' + fmtDate(r.date) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.payee) + '</td><td>' + esc(r.other) + '</td><td class="muted">' + esc(r.memo) +
            '</td><td class="clr" title="' + (r.cleared === 'r' ? 'Reconciled' : r.cleared === 'c' ? 'Cleared' : 'Not cleared') + '">' + (r.cleared === 'r' ? 'R' : r.cleared === 'c' ? 'c' : '') + '</td>' + (isProp ? (isValueAdj(r) ? '<td></td>' + moneyCell(r.amount) : moneyCell(r.amount) + '<td></td>') : moneyCell(r.amount)) + moneyCell(r.balance) + '</tr>';
@@ -1492,7 +1493,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '247';
+  var APP_VERSION = '248';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

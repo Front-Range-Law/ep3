@@ -699,6 +699,10 @@
   // HotDocs relationship words to the app's relationship codes. Read as: this person is the [word] of the Client or Spouse.
   var HD_REL = { father: 'PRNT', mother: 'PRNT', 'father-in-law': 'PINL', 'mother-in-law': 'PINL', brother: 'SIBL', sister: 'SIBL', 'half-brother': 'SIBL', 'half-sister': 'SIBL', 'brother-in-law': 'SINL', 'sister-in-law': 'SINL', 'son-in-law': 'CINL', 'daughter-in-law': 'CINL',
     grandfather: 'GPRT', grandmother: 'GPRT', grandson: 'GCHD', granddaughter: 'GCHD', stepfather: 'STPR', stepmother: 'STPR', stepbrother: 'STSB', stepsister: 'STSB', aunt: 'RELV', uncle: 'RELV', niece: 'RELV', nephew: 'RELV', cousin: 'RELV' };
+  // The type an entity's own name points to, used when the answer file gives no type and to flag one that disagrees with the name.
+  function hdKindFromName(name) { var n = ' ' + String(name || '').toLowerCase().replace(/[.,]/g, '') + ' ';
+    return /\b(llc|limited liability company)\b/.test(n) ? 'llc' : /\b(llp|limited liability partnership)\b/.test(n) ? 'llp' : /\b(lp|limited partnership)\b/.test(n) ? 'lpshp' : /\b(inc|incorporated|corp|corporation|pc|pllc)\b/.test(n) ? (/\bpllc\b/.test(n) ? 'llc' : 'corporation') :
+      /\b(trust|trustee)\b/.test(n) ? 'trust' : /\bestate of\b/.test(n) ? 'estate' : /\bpartnership\b/.test(n) ? 'partnership' : /\b(county|city of|state of|department|district)\b/.test(n) ? 'govt' : /\b(association|church|club|society)\b/.test(n) ? 'unincorp' : ''; }
   function hdParse(text) {
     var doc = new DOMParser().parseFromString(text, 'application/xml'), root = doc.documentElement;
     if (!root || root.nodeName !== 'AnswerSet' || doc.getElementsByTagName('parsererror').length) throw new Error('That is not a HotDocs answer file. Choose a file ending in .anx.');
@@ -711,14 +715,19 @@
     var at = function (name, i) { var v = A[name]; return Array.isArray(v) && v[i] != null ? v[i] : null; }, one = function (v) { return Array.isArray(v) ? (v[0] == null ? null : v[0]) : v; };
     var clean = function (t) { return t == null ? null : String(t).replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim() || null; };   // an unanswered piece shows as [Variable Name]
     var st = function (t) { t = one(t); return t == null ? null : (String(t).length === 2 ? String(t).toUpperCase() : String(t)); };
-    var ids = Array.isArray(A['AllParty_ID_TE']) ? A['AllParty_ID_TE'] : [], people = [], ents = [], byId = {};
+    var ids = Array.isArray(A['AllParty_ID_TE']) ? A['AllParty_ID_TE'] : [], people = [], ents = [], byId = {}, oIds = Array.isArray(A['OtherParty_ID_TE']) ? A['OtherParty_ID_TE'] : [];
     ids.forEach(function (id, i) { var full = clean(at('MainParty_Name_Full_TE', i)) || clean(at('AllParty_Name_Full_TE', i)); if (!id || !full) return;
-      var nature = one(at('AllParty_Nature_MC', i)) || 'Indiv', p = { hid: id, name: full, nature: nature, rel: at('AllParty_Relationship_TE', i),
+      // the type is asked in more than one place; use whichever was answered, then fall back on what the name and relationship say
+      var oi = oIds.indexOf(id), rawNat = one(at('AllParty_Nature_MC', i)) || one(at('MainParty_Nature_MC', i)) || (oi >= 0 ? one(at('OtherParty_Nature_MC', oi)) : null), relW = String(at('AllParty_Relationship_TE', i) || (oi >= 0 ? one(at('OtherParty_Relationship_MC', oi)) : '') || '').toLowerCase();
+      var natKey = rawNat ? Object.keys(HD_KIND).concat(['Indiv']).filter(function (k) { return k.toLowerCase() === String(rawNat).toLowerCase(); })[0] || String(rawNat) : null, byName = hdKindFromName(full);
+      var orgLike = (oi >= 0 && one(at('OtherParty_Gender_MC', oi)) === 'Org') || /^(closelyheldentity|trust|law firm|accounting firm|bank|investment firm|charity|institutional trustee)$/.test(relW) || (!!byName && !at('AllParty_Name_First_TE', i) && !at('AllParty_Name_Last_TE', i));
+      var nature = natKey || (orgLike ? 'Org' : 'Indiv'), p = { hid: id, name: full, nature: nature, rel: at('AllParty_Relationship_TE', i),
         addr: { street1: at('AllParty_Address_Street1_TE', i), city: at('AllParty_Address_City_TE', i), state: st(at('AllParty_Address_State_MC', i)), zip: at('AllParty_Address_Zip_TE', i) }, leap: at('MainParty_LEAPID_TE', i) };
       if (!p.addr.street1 && !p.addr.city) p.addr = null; byId[id] = p;
       if (nature === 'Indiv') { p.first = at('AllParty_Name_First_TE', i); p.last = at('AllParty_Name_Last_TE', i); p.salutation = at('AllParty_Name_Salutation_TE', i); p.gender = one(at('AllParty_Gender_MC', i)); p.dob = at('AllParty_DOB_DT', i); p.dod = at('AllParty_DOD_DT', i);
         p.role = id === 'Client' ? 'Client' : id === 'Spouse' ? 'Spouse' : /^Child\d*$/.test(id) ? 'Child' : ''; p.on = true; people.push(p); }
-      else { p.kind = HD_KIND[nature] || 'other'; p.ein = at('AllParty_SSN_TE', i); p.orgState = st(at('MainParty_Busiorg_Org State_MC', i)); p.ledger = []; p.on = true; ents.push(p); } });
+      else { p.kind = HD_KIND[nature] || byName || (relW === 'trust' || relW === 'institutional trustee' ? 'trust' : 'other'); p.code = rawNat || ''; p.guess = !HD_KIND[nature];
+        p.odd = HD_KIND[nature] && byName && byName !== p.kind ? byName : ''; p.ein = at('AllParty_SSN_TE', i); p.orgState = st(at('MainParty_Busiorg_Org State_MC', i)); p.ledger = []; p.on = true; ents.push(p); } });
     if (A['Spouse_Address_Same as Client_TF'] === true && byId.Client && byId.Client.addr && byId.Spouse && !byId.Spouse.addr) byId.Spouse.addr = Object.assign({}, byId.Client.addr);   // answered once, for both
     // ownership ledgers sit with the Other Parties, one list of entries for each entity
     (Array.isArray(A['OtherParty_ID_TE']) ? A['OtherParty_ID_TE'] : []).forEach(function (id, j) { var e = id && byId[id]; if (!e || !e.ledger) return;
@@ -774,7 +783,8 @@
         '<td><select data-hd-role="' + i + '" aria-label="Household role for ' + esc(p.name) + '" style="width:auto"' + (p.member ? ' disabled' : '') + '><option value="">Contact Only</option>' + HH_ROLES.map(function (r) { return '<option' + (r === p.role ? ' selected' : '') + '>' + r + '</option>'; }).join('') + '</select></td>' +
         '<td class="muted">' + (p.member ? 'Already a Household Member' : p.contact ? (p.role ? 'Already a Contact; Will Join the Household' : 'Already a Contact') : 'New') + '</td></tr>'; }).join('') + '</tbody></table>';
     if (d.ents.length) h += '<div style="font-weight:600;margin:12px 0 4px">Entities</div><table id="hdEnts" style="width:auto"><thead><tr><th></th><th>Name</th><th>Type</th><th>State</th><th>Ownership Ledger</th><th>Status</th></tr></thead><tbody>' + d.ents.map(function (e, i) {
-      return '<tr><td>' + box('e', i, e.on, !!e.entity) + '</td><td>' + esc(e.name) + '</td><td>' + esc(HD_KIND_NAME[e.kind] || e.kind) + '</td><td>' + esc(e.orgState || '') + '</td>' +
+      return '<tr><td>' + box('e', i, e.on, !!e.entity) + '</td><td>' + esc(e.name) + '</td><td>' + (e.entity ? esc(KIND_NAMES[e.entity.kind] || e.entity.kind || '') : '<select data-hd-ekind="' + i + '" aria-label="Type of ' + esc(e.name) + '" style="width:auto">' + kindOptions(e.kind) + '</select>') +
+          (e.entity ? '' : e.guess ? '<div class="muted" style="max-width:260px">' + (e.code ? 'HotDocs type \u201C' + esc(e.code) + '\u201D is not one the app knows. ' : 'No type in the answer file. ') + 'Chosen from the name; change it if wrong.</div>' : e.odd ? '<div data-hd-warn style="color:#8a5a00;max-width:260px">Check: HotDocs says ' + esc(KIND_NAMES[HD_KIND[e.nature]] || e.nature) + ', but the name reads as ' + esc(KIND_NAMES[e.odd]) + '.</div>' : '') + '</td><td>' + esc(e.orgState || '') + '</td>' +
         '<td>' + (e.ledger.length ? e.ledger.map(function (r) { return esc(r.owner_name) + ': ' + Number(r.quantity).toLocaleString('en-US', { maximumFractionDigits: 4 }) + (e.basis === 'percent' ? '%' : '') + ', ' + fmtDate(r.txn_date); }).join('<br>') : '<span class="muted">None</span>') + '</td>' +
         '<td class="muted">' + (e.entity ? 'Already an Entity' : 'New') + '</td></tr>'; }).join('') + '</tbody></table>';
     if (d.matter) h += '<div style="font-weight:600;margin:12px 0 4px">Matter</div><table id="hdMatter" style="width:auto"><tbody><tr><td>' + box('m', 0, d.matter.on, d.matter.have) + '</td><td>' + esc([d.matter.client, d.matter.description].filter(Boolean).join(' - ') + ' (' + d.matter.number + ')') + '</td><td class="muted">' + (d.matter.have ? 'Already a Matter' : 'New') + '</td></tr></tbody></table>';
@@ -841,6 +851,7 @@
     if ($('hdClose')) $('hdClose').onclick = function () { hd.data = null; hd.msg = ''; hd.file = ''; drawEntities(); };
     if ($('hdAdd')) $('hdAdd').onclick = hdSave;
     [].slice.call(document.querySelectorAll('[data-hd-on]')).forEach(function (c) { c.onchange = function () { var d = hd.data, i = Number(c.dataset.i), row = c.dataset.hdOn === 'p' ? d.people[i] : c.dataset.hdOn === 'e' ? d.ents[i] : c.dataset.hdOn === 'a' ? d.assets[i] : d.matter; row.on = c.checked; drawEntities(); }; });
+    [].slice.call(document.querySelectorAll('[data-hd-ekind]')).forEach(function (s) { s.onchange = function () { var e = hd.data.ents[Number(s.dataset.hdEkind)]; e.kind = s.value; e.guess = false; e.odd = ''; drawEntities(); }; });
     [].slice.call(document.querySelectorAll('[data-hd-kind]')).forEach(function (s) { s.onchange = function () { hd.data.assets[Number(s.dataset.hdKind)].goes = s.value; drawEntities(); }; });
     [].slice.call(document.querySelectorAll('[data-hd-role]')).forEach(function (s) { s.onchange = function () { hd.data.people[Number(s.dataset.hdRole)].role = s.value; drawEntities(); }; });
   }
@@ -1481,7 +1492,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '245';
+  var APP_VERSION = '246';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

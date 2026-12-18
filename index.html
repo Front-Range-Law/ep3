@@ -298,7 +298,7 @@
   body.off-planning-inventory header nav button[data-view=inventory], body.off-planning-details #estBox, body.off-sync-hotdocs #hdOpen,
   body.off-ask #askBtn,
   #main.bal-only #regBar, #main.bal-only #dlBox, #main.bal-only #dlInvBox, #main.bal-only #regTable, #main.bal-only #regMore, #main.bal-only #batchBar, #main.bal-only #entry { display: none !important; }
-  #ftTable tr.ft-sub td:nth-child(2) { padding-left: 34px; } #ftTable tr.ft-grp td { background: #f6f8fa; } #ftTable tr.ft-grp td:nth-child(2) { white-space: nowrap; } #ftTable .ft-tw { cursor: pointer; display: inline-block; width: 18px; color: var(--muted); user-select: none; }
+  #ftTable tr.ft-sub td:nth-child(2) { padding-left: 34px; } #ftTable tr.ft-sub td:first-child { padding-left: 34px; } #ftTable tr.ft-grp td { background: #f6f8fa; } #ftTable tr.ft-grp td:nth-child(2) { white-space: nowrap; } #ftTable .ft-an { margin-left: 14px; font-size: 12px; font-weight: 400; } #ftTable .ft-an button { font-size: 12px; margin-left: 4px; } #ftTable .ft-tw { cursor: pointer; display: inline-block; width: 18px; color: var(--muted); user-select: none; }
 </style>
 </head>
 <body>
@@ -357,6 +357,7 @@
       <button data-view="ideas" title="Ideas, questions and problems saved for later">Updates &amp; Enhancements</button>
     </nav>
     <span class="spacer"></span>
+    <button class="ghost" id="updBtn" title="Checks for a newer version of the app now and loads it if there is one">Update</button>
     <button class="ghost" id="askBtn" title="Ask Claude a question about your books">Ask Claude</button>
     <select id="dbSel" aria-label="Database" title="The database that is open. Each database has its own sign-in." class="hidden"></select>
     <select id="ucSel" aria-label="Ultimate Client" title="The Ultimate Client whose books are open" class="hidden"></select>
@@ -402,9 +403,15 @@
   };
   var moneyCell = function (n) { return '<td class="num' + (Number(n) < -0.004 ? ' neg' : '') + '">' + money(n) + '</td>'; };
   var fmtDate = function (d) { if (!d) return ''; var p = String(d).split('-'); return Number(p[1]) + '/' + Number(p[2]) + '/' + p[0]; };
-  var store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-                set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
-                del: function (k) { try { localStorage.removeItem(k); } catch (e) {} } };
+  // Which database, Ultimate Client and entity are open belongs to the window: each window keeps its own, through a reload too,
+  // so two windows can stay on different books. The last choice made anywhere is only the starting point for a new window.
+  var STORE_WIN = { fa_url: 1, fa_key: 1, fa_uc: 1, fa_entity: 1, fa_plaidfn: 1 };
+  var store = { get: function (k) { if (STORE_WIN[k]) { try { var w = sessionStorage.getItem('w_' + k); if (w !== null) return w === '\u0000' ? null : w; } catch (e0) {} }
+                                    try { var v = localStorage.getItem(k); } catch (e) { return null; }
+                                    if (STORE_WIN[k]) { try { sessionStorage.setItem('w_' + k, v === null ? '\u0000' : v); } catch (e1) {} }   // a new window takes the last choice once, then keeps its own
+                                    return v; },
+                set: function (k, v) { if (STORE_WIN[k]) { try { sessionStorage.setItem('w_' + k, v); } catch (e0) {} } try { localStorage.setItem(k, v); } catch (e) {} },
+                del: function (k) { if (STORE_WIN[k]) { try { sessionStorage.setItem('w_' + k, '\u0000'); } catch (e0) {} } try { localStorage.removeItem(k); } catch (e) {} } };
 
   var sb = null, accounts = [], current = null, view = 'accounts', entities = [], entFilter = store.get('fa_entity') || '';
   var inEntity = function (a) { return !entFilter || (entFilter === 'none' ? !a.entity_id : entFilter === 'assigned' ? !!a.entity_id : a.entity_id === entFilter); };
@@ -659,6 +666,7 @@
     uc.cur = uc.list.some(function (x) { return x.id === saved; }) ? saved : (uc.list[0] ? uc.list[0].id : '');
     if (uc.cur !== saved) store.set('fa_uc', uc.cur);
     window.__faUc = uc.list.length > 1 ? uc.cur : '';
+    try { var dl = dbList(), dn = dl.length > 1 ? (dl.filter(function (d) { return d.url === store.get('fa_url'); })[0] || {}).name : ''; document.title = [uc.list.length > 1 ? ucName() : '', dn, 'Finance & Planning'].filter(Boolean).join(' - '); } catch (eT) {}
     var sel = $('ucSel'); if (!sel) return;
     sel.classList.toggle('hidden', uc.list.length < 2);
     sel.innerHTML = uc.list.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === uc.cur ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
@@ -1548,7 +1556,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '252';
+  var APP_VERSION = '254';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -1564,6 +1572,17 @@
       }; document.getElementById('updNo').onclick = function () { b.remove(); window.__faSnooze = Date.now() + 30 * 60000; }; };
     var check = function () { if (window.__faSnooze && Date.now() < window.__faSnooze) return; var old = document.getElementById('faVer'); if (old) old.remove(); var sc = document.createElement('script'); sc.id = 'faVer'; sc.src = 'version.js?t=' + Date.now(); sc.onerror = function () {}; document.head.appendChild(sc); };
     setInterval(check, 120000); window.addEventListener('focus', check); setTimeout(check, 5000);
+    // The Update button in the top bar: asks the server right now, without waiting for the notice
+    var say = function (t) { var o = document.getElementById('updBar'); if (o) o.remove(); var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status'); b.innerHTML = '<span></span><button type="button" id="updOk" style="padding:4px 10px;background:#fff;color:#1f2d3d;border-color:#fff">OK</button>'; b.querySelector('span').textContent = t; document.body.appendChild(b); document.getElementById('updOk').onclick = function () { b.remove(); }; };
+    var ub = document.getElementById('updBtn'); if (ub) ub.onclick = function () {
+      if (ub.disabled) return; ub.disabled = true; ub.textContent = 'Checking\u2026'; var done = function () { ub.disabled = false; ub.textContent = 'Update'; };
+      var page = location.href.split('#')[0].split('?')[0], num = function (re, t) { var m = re.exec(t || ''); return m ? Number(m[1]) : 0; };
+      Promise.all([fetch(page, { cache: 'reload' }).then(function (r) { return r.ok ? r.text() : ''; }), fetch('version.js?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).catch(function () { return ''; })]).then(function (r) {
+        var here = Number(APP_VERSION), got = num(/var APP_VERSION = '(\d+)'/, r[0]), told = num(/__faLatest\('(\d+)'\)/, r[1]);
+        if (got > here) { location.reload(); return; }
+        done(); say(told > here ? 'Version ' + told + ' is on its way but has not reached this computer yet. Try again in a few minutes.' : 'You have the latest version (' + APP_VERSION + ').');
+      }).catch(function () { done(); say('The check could not reach the server. Check your connection and try again.'); });
+    };
   })();
 
   // ---------- LEAP lookup: an index file built on this computer from LEAP Desktop's card list; it is read here and never uploaded ----------
@@ -4398,14 +4417,22 @@
     var row = function (f, grp) { var k = f[0], sub = !!grp, held = sub && (!!feat.off[grp[0]] || !!(FEAT_NEEDS[k] && feat.off[FEAT_NEEDS[k]])), on = !featOff(k);
       return '<tr class="' + (sub ? 'ft-sub' : 'ft-grp') + '" data-ft-row="' + k + '"' + (sub && feat.shut[grp[0]] ? ' style="display:none"' : '') + '><td><input type="checkbox" data-feat="' + k + '" id="ft_' + k.replace('.', '_') + '" style="width:auto"' + (on ? ' checked' : '') + (owner && !held ? '' : ' disabled') + ' aria-label="' + esc(f[1]) + '"></td>' +
         '<td>' + (sub ? '' : (f[3].length ? '<span class="ft-tw" data-ft-tw="' + k + '" role="button" tabindex="0" aria-expanded="' + (feat.shut[k] ? 'false' : 'true') + '" title="Show or hide the parts of this group">' + (feat.shut[k] ? '&#9656;' : '&#9662;') + '</span>' : '<span class="ft-tw"></span>')) +
-        '<label for="ft_' + k.replace('.', '_') + '" style="margin:0;font-weight:' + (sub ? '400' : '600') + '">' + esc(f[1]) + '</label></td><td class="muted">' + esc(f[2] || '') + (held ? (feat.off[grp[0]] ? ' <em>Off with its group.</em>' : ' <em>Off with Individual Transactions.</em>') : '') + '</td></tr>'; };
+        '<label for="ft_' + k.replace('.', '_') + '" style="margin:0;font-weight:' + (sub ? '400' : '600') + '">' + esc(f[1]) + '</label>' + (!sub && owner && f[3].length ? '<span class="ft-an"><button type="button" class="link" data-ft-set="all" data-ft-grp="' + k + '" title="Turns on this group and every part under it">All</button> <button type="button" class="link" data-ft-set="none" data-ft-grp="' + k + '" title="Turns off every part under this group">None</button></span>' : '') + '</td><td class="muted">' + esc(f[2] || '') + (held ? (feat.off[grp[0]] ? ' <em>Off with its group.</em>' : ' <em>Off with Individual Transactions.</em>') : '') + '</td></tr>'; };
     box.innerHTML = '<div class="sub" style="margin:0 0 10px">Turn off the parts of the app you do not use. Each group has parts that can be turned off one at a time; turning a group off turns off everything under it. A switch here applies to everyone who signs in to this database. Turning something off only hides it: nothing is deleted, and it all comes back when you turn it on again.' + (owner ? '' : ' <strong>Only an owner can change these.</strong>') + '</div>' + lst.msg +
-      '<div class="toolbar" style="margin:0 0 8px"><button type="button" id="ftFold">' + (FEATS.some(function (g) { return g[3].length && !feat.shut[g[0]]; }) ? 'Collapse All' : 'Expand All') + '</button></div>' +
+      '<div class="toolbar" style="margin:0 0 8px"><button type="button" id="ftFold">' + (FEATS.some(function (g) { return g[3].length && !feat.shut[g[0]]; }) ? 'Collapse All' : 'Expand All') + '</button>' + (owner ? '<button type="button" data-ft-set="all" data-help="Turns every feature on.">Select All</button><button type="button" data-ft-set="none" data-help="Turns every feature off. This list stays, so anything can be turned back on.">Select None</button>' : '') + '</div>' +
       '<table id="ftTable"><thead><tr><th style="width:90px">On</th><th>Feature</th><th>What It Covers</th></tr></thead><tbody>' +
       FEATS.map(function (g) { return row(g) + g[3].map(function (c) { return row(c, g); }).join(''); }).join('') + '</tbody></table>' +
       '<div class="muted" style="font-size:13px;margin-top:10px">These switches tidy the screen. They are not a security control: a person who can sign in can still reach the underlying data. To keep one account as a balance only, open the account and choose Switch to Balance Only.</div>';
     $('ftFold').onclick = function () { var shut = FEATS.some(function (g) { return g[3].length && !feat.shut[g[0]]; }); FEATS.forEach(function (g) { feat.shut[g[0]] = shut && g[3].length > 0; }); paintFeatures(); };
     [].slice.call(box.querySelectorAll('[data-ft-tw]')).forEach(function (t) { var flip = function () { feat.shut[t.dataset.ftTw] = !feat.shut[t.dataset.ftTw]; paintFeatures(); }; t.onclick = flip; t.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); flip(); } }; });
+    [].slice.call(box.querySelectorAll('[data-ft-set]')).forEach(function (b) { b.onclick = async function () {
+      var on = b.dataset.ftSet === 'all', g = FEATS.filter(function (x) { return x[0] === b.dataset.ftGrp; })[0], off = {}; FEAT_ALL.forEach(function (k) { if (feat.off[k]) off[k] = true; });
+      if (g) { if (on) delete off[g[0]]; g[3].forEach(function (c) { if (on) delete off[c[0]]; else off[c[0]] = true; }); }
+      else if (on) off = {}; else FEAT_ALL.forEach(function (k) { off[k] = true; });
+      [].slice.call(box.querySelectorAll('[data-feat], [data-ft-set]')).forEach(function (x) { x.disabled = true; });
+      try { var r = await rpc('app_features_set', { p_off: off }); if (Array.isArray(r)) r = r[0]; feat.off = featMoved((r && r.off) || off); lstMsg('Saved. ' + (on ? 'Turned on: ' : 'Turned off: ') + (g ? 'everything under ' + g[1] : 'every feature') + '.'); }
+      catch (e) { lstMsg(fail(e), true); }
+      featApply(); try { await refreshAccountsOnly(); } catch (e2) {} drawSidebar(); paintFeatures(); }; });
     [].slice.call(box.querySelectorAll('[data-feat]')).forEach(function (c) { c.onchange = async function () {
       var off = {}; FEAT_ALL.forEach(function (k) { if (feat.off[k]) off[k] = true; }); if (c.checked) delete off[c.dataset.feat]; else off[c.dataset.feat] = true;
       [].slice.call(box.querySelectorAll('[data-feat]')).forEach(function (x) { x.disabled = true; });

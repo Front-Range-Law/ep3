@@ -24,6 +24,9 @@
   button:hover { border-color: var(--accent); }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.link { border: 0; background: none; color: var(--accent); padding: 0; }
+  #histOv { position: fixed; inset: 0; background: rgba(20,30,40,.4); z-index: 80; display: flex; align-items: flex-start; justify-content: center; padding: 5vh 12px; overflow: auto; }
+  #histOv .hist-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; width: min(1000px, 100%); box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+  .hist-t td { vertical-align: top; } .hist-t td.hist-w { white-space: nowrap; } .hist-d { font-size: 13px; } .hist-d div { margin: 0 0 2px; } .hist-d s { color: var(--muted); }
   input, select { border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; background: #fff; }
   input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .hidden { display: none !important; }
@@ -285,17 +288,17 @@
   }
 
   /* feature switches: a group that is off is hidden everywhere; nothing is removed from the database */
-  body.off-txns-income header nav button[data-view=report], body.off-txns-review header nav button[data-view=review], body.off-txns-connections header nav button[data-view=connections], body.off-txns-connections #dlBox, body.off-txns-reconcile #recBtn,
+  body.off-txns-income header nav button[data-view=report], body.off-txns-review header nav button[data-view=review], body.off-sync-banks header nav button[data-view=connections], body.off-sync-banks #dlBox, body.off-txns-reconcile #recBtn,
   body.off-entities-tab header nav button[data-view=entities], body.off-entities-picker #entSel, body.off-entities-picker #acctEnt, body.off-entities-picker #rptEnt, body.off-entities-picker label[for=rptEnt], body.off-entities-owners #acctOwn, body.off-entities-owners #rptOwn,
   body.off-entities-picker[data-lists-tab=accounts] #lsTable tr > :nth-child(3), body.off-entities-picker[data-lists-tab=accounts] #lsTable tr > :nth-child(4),
   body.off-investments-holdings #holdings, body.off-investments-holdings #secNew, body.off-investments-holdings #secActBtn, body.off-investments-holdings #secEntry, body.off-investments-holdings #secAct, body.off-investments-list [data-lstab=securities],
-  body.off-contacts-tab header nav button[data-view=contacts], body.off-contacts-leap #leapOpen,
+  body.off-contacts-tab header nav button[data-view=contacts], body.off-sync-leap #leapOpen,
   body.off-property-insurance #acctIns, body.off-property-insurance [data-add-policy], body.off-property-organize a[data-organize], body.off-property-organize #acctSub,
   body.off-scheduled-tab header nav button[data-view=scheduled], body.off-txns header nav button[data-view=scheduled], body.off-scheduled-memorized [data-lstab=memorized], body.off-txns [data-lstab=memorized],
-  body.off-planning-inventory header nav button[data-view=inventory], body.off-planning-details #estBox, body.off-planning-hotdocs #hdOpen,
+  body.off-planning-inventory header nav button[data-view=inventory], body.off-planning-details #estBox, body.off-sync-hotdocs #hdOpen,
   body.off-ask #askBtn,
   #main.bal-only #regBar, #main.bal-only #dlBox, #main.bal-only #dlInvBox, #main.bal-only #regTable, #main.bal-only #regMore, #main.bal-only #batchBar, #main.bal-only #entry { display: none !important; }
-  #ftTable tr.ft-sub td:nth-child(2) { padding-left: 34px; } #ftTable tr.ft-grp td { background: #f6f8fa; } #ftTable .ft-tw { cursor: pointer; display: inline-block; width: 18px; color: var(--muted); user-select: none; }
+  #ftTable tr.ft-sub td:nth-child(2) { padding-left: 34px; } #ftTable tr.ft-grp td { background: #f6f8fa; } #ftTable tr.ft-grp td:nth-child(2) { white-space: nowrap; } #ftTable .ft-tw { cursor: pointer; display: inline-block; width: 18px; color: var(--muted); user-select: none; }
 </style>
 </head>
 <body>
@@ -928,7 +931,7 @@
       '<label for="hhRole" style="margin:0">Role</label><select id="hhRole" style="width:auto">' + HH_ROLES.map(function (r) { return '<option' + (r === uc.hDraft.role ? ' selected' : '') + '>' + r + '</option>'; }).join('') + '</select><button type="submit" class="primary">Add</button><button type="button" id="hhCancel">Cancel</button><span id="hhMsg" class="muted"></span></form>';
     h += '</div><div id="matBox" style="margin-top:14px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Matters</strong><button type="button" id="matAdd" data-help="Adds one of the firm\u2019s matters for this Ultimate Client. The client of a matter is one of its entities, or the Household itself.">Add Matter</button></div>' +
       (uc.matters.length ? '<table id="matTable" style="margin-top:6px"><thead><tr><th>Number</th><th>Client</th><th>Description</th><th>Status</th><th>Opened</th><th></th></tr></thead><tbody>' + uc.matters.map(function (m) {
-        return '<tr' + (m.status === 'Closed' ? ' class="muted"' : '') + ' title="' + esc(matterRef(m)) + '"><td>' + esc(m.number || '') + '</td><td>' + esc(ucClientName(m)) + '</td><td>' + esc(m.description) + '</td><td>' + esc(m.status) + '</td><td>' + (m.opened ? fmtDate(m.opened) : '') + '</td><td style="white-space:nowrap"><button type="button" data-mat-edit="' + esc(m.id) + '" style="padding:1px 8px;font-size:12px">Edit</button> <button type="button" data-mat-del="' + esc(m.id) + '" style="padding:1px 8px;font-size:12px">Delete</button></td></tr>'; }).join('') + '</tbody></table>'
+        return '<tr' + (m.status === 'Closed' ? ' class="muted"' : '') + ' title="' + esc(matterRef(m)) + '"><td>' + esc(m.number || '') + '</td><td>' + esc(ucClientName(m)) + '</td><td>' + esc(m.description) + '</td><td>' + esc(m.status) + '</td><td>' + (m.opened ? fmtDate(m.opened) : '') + '</td><td style="white-space:nowrap"><button type="button" data-mat-edit="' + esc(m.id) + '" style="padding:1px 8px;font-size:12px">Edit</button> <button type="button" data-mat-del="' + esc(m.id) + '" style="padding:1px 8px;font-size:12px">Delete</button> ' + histBtn('matter', m.id, matterRef(m), 'padding:1px 8px;font-size:12px') + '</td></tr>'; }).join('') + '</tbody></table>'
         : '<div class="muted" style="margin-top:4px">No matters yet.</div>');
     if (uc.mForm) { var m = uc.mForm;
       h += '<form id="matForm" class="toolbar" style="margin:8px 0 0;align-items:flex-end"><div><label for="matNum">Matter Number</label><input id="matNum" style="width:120px" autocomplete="off" value="' + esc(m.number || '') + '"></div>' +
@@ -1224,7 +1227,7 @@
       '<span id="regCustom" style="white-space:nowrap' + (reg.dates.preset === 'custom' ? '' : ';display:none') + '"><input type="date" id="regFrom" aria-label="From date" value="' + esc(reg.dates.from || '') + '" style="width:auto"> to <input type="date" id="regTo" aria-label="To date" value="' + esc(reg.dates.to || '') + '" style="width:auto"></span>' +
       '<button type="button" id="regDatesClear" data-help="Removes the date filter and shows all dates again. The search and Status filters are left as they are."' + (reg.dates.preset ? '' : ' style="display:none"') + '>Clear Dates</button>' +
       '<button type="button" class="calc-btn" data-calc data-help="Opens a small calculator that stays on screen while you work. Type a sum such as 1250 + 348.90 * 2, or use the buttons." aria-label="Calculator" title="Calculator"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="19" rx="2.2"/><rect x="7.5" y="5.5" width="9" height="4" rx=".8"/><path d="M8 13.2h.01M12 13.2h.01M16 13.2h.01M8 17.2h.01M12 17.2h.01M16 17.2h.01"/></svg>Calculator</button><span class="muted" id="regCount"></span><div id="regTotals" role="status" style="flex-basis:100%;display:none;font-size:13.5px;margin-top:2px"></div></div><div id="entry"></div><div id="batchBar"></div><div id="regTable"></div><div class="more" id="regMore"></div>';
-    var onlyBal = balOnly(a); $('main').classList.toggle('bal-only', onlyBal); txnModeDraw(a);
+    var onlyBal = balOnly(a); $('main').classList.toggle('bal-only', onlyBal); txnModeDraw(a); acctHistDraw(a);
     if ($('updBal')) $('updBal').onclick = function () { updateBalanceForm(); };
     $('regStatus').onchange = function () { reg.status = this.value; reg.rows = []; reg.sel = {}; loadRegister(); };
     $('regDatesClear').onclick = function () { reg.dates = { preset: '', from: '', to: '' }; $('regDates').value = ''; $('regFrom').value = ''; $('regTo').value = ''; $('regCustom').style.display = 'none'; this.style.display = 'none'; stickLayout(); reg.rows = []; reg.sel = {}; loadRegister(); $('regDates').focus(); };
@@ -1545,7 +1548,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '251';
+  var APP_VERSION = '252';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3397,7 +3400,7 @@
     }
     var out = d ? Number(d.amount) < 0 : (a.kind !== 'credit_card' ? true : true), sign = out ? -1 : 1;
     var lines = d ? d.lines.map(function (l) { return { id: l.id, target: l.target, amount: d.lines.length > 1 ? Number(l.amount) * sign : null, memo: l.memo, tags: l.tags, entity: l.entity }; }) : [{}];
-    box.innerHTML = '<form class="entry" id="entryForm" autocomplete="off"><h4>' + (d ? 'Edit Transaction' : 'New Transaction in ' + esc(a.name)) + '</h4><div class="grid">' +
+    box.innerHTML = '<form class="entry" id="entryForm" autocomplete="off"><h4>' + (d ? 'Edit Transaction <span style="font-weight:400;font-size:13px;margin-left:10px">' + histBtn('txn', txnId, 'Transaction').replace('<button type="button"', '<button type="button" class="link"') + '</span>' : 'New Transaction in ' + esc(a.name)) + '</h4><div class="grid">' +
       '<div><label for="eDate">Date</label><input type="date" id="eDate" required value="' + esc(d ? d.date : today()) + '"></div>' +
       '<div><label for="eNum">Number</label><input id="eNum" value="' + esc(d ? d.number : '') + '"></div>' +
       '<div><label for="ePayee">Payee</label><input id="ePayee" list="payees" value="' + esc(d ? d.payee : '') + '"></div>' +
@@ -4070,12 +4073,82 @@
   var lstLines = function (n) { return Number(n).toLocaleString('en-US') + (Number(n) === 1 ? ' transaction line' : ' transaction lines'); };
   var lstDate = function (d) { return d ? fmtDate(String(d).slice(0, 10)) : ''; };
   var lstBtn = function (act, id, label, extra) { return '<button type="button" data-ls="' + act + '" data-id="' + esc(id) + '" style="padding:2px 9px;font-size:13px"' + (extra || '') + '>' + label + '</button>'; };
+  // ---------- Activity log: who added, changed or deleted a record, when, and what it said before and after ----------
+  var HIST_T = { account: 'Account', account_estate: 'Estate Details', account_owner: 'Owned By', account_bank_detail: 'Bank Details', insurance_policy: 'Insurance Details', asset_value: 'Value', txn: 'Transaction', line: 'Transaction Line',
+    investment_txn: 'Securities Transaction', reconciliation: 'Reconciliation', scheduled_txn: 'Scheduled Transaction', memorized: 'Memorized Transaction', category: 'Category', tag: 'Tag', contact: 'Contact', contact_address: 'Address',
+    contact_relationship: 'Relationship', contact_alias: 'Other Name', entity: 'Entity', entity_owner: 'Principal', entity_owner_txn: 'Ownership Ledger Entry', household_member: 'Household Member', matter: 'Matter', ultimate_client: 'Ultimate Client',
+    app_member: 'Member', app_setting: 'Setting' };
+  var HIST_ACT = { add: 'Added', change: 'Changed', 'delete': 'Deleted' };
+  var HIST_SKIP = { id: 1, uc_id: 1, created_at: 1, updated_at: 1, created_date: 1, modified_date: 1, modified_by: 1, created_by: 1, updated_by: 1 };
+  var hist = { names: {}, got: false }, act = { rows: [], find: '', table: '', more: false, busy: false };
+  function histWhen(t) { var d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+  function histField(k) { return String(k).replace(/_id$/, '').replace(/_/g, ' ').replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }); }
+  function histVal(v) {
+    if (v == null || v === '') return '(Blank)'; if (v === true) return 'Yes'; if (v === false) return 'No';
+    if (typeof v === 'object') v = JSON.stringify(v); v = String(v);
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) return hist.names[v] || 'Another Record';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return fmtDate(v);
+    return v.length > 140 ? v.slice(0, 140) + '\u2026' : v; }
+  // names for the records a change points at: accounts and entities are already loaded; categories, securities and contacts are looked up once per list
+  async function histNames(rows) {
+    accounts.forEach(function (a) { hist.names[a.id] = a.name; }); entities.forEach(function (e) { hist.names[e.id] = e.name; });
+    if (!hist.got) { hist.got = true;
+      try { var c = await sb.from('category').select('id,name'); (c.data || []).forEach(function (x) { hist.names[x.id] = x.name; }); } catch (e) {}
+      try { var q = await sb.from('security').select('id,name'); (q.data || []).forEach(function (x) { hist.names[x.id] = x.name; }); } catch (e1) {} }
+    var want = {}; rows.forEach(function (r) { [r.before, r.after].forEach(function (o) { if (o) ['contact_id', 'contact_id_a', 'contact_id_b', 'owner_contact_id'].forEach(function (k) { if (o[k] && !hist.names[o[k]]) want[o[k]] = 1; }); }); });
+    var ids = Object.keys(want).slice(0, 200); if (!ids.length) return;
+    try { var p = await sb.from('contact').select('id,full_name').in('id', ids); (p.data || []).forEach(function (x) { hist.names[x.id] = x.full_name; }); } catch (e2) {}
+  }
+  function histDetail(r) {
+    var b = r.before || {}, a = r.after || {}, out = [];
+    if (r.table_name === 'ultimate_client' && r.action === 'delete' && a.removed !== undefined) return '<div>The client and everything recorded under it were deleted' + (a.contacts_deleted ? ', along with ' + Number(a.contacts_deleted) + (Number(a.contacts_deleted) === 1 ? ' contact' : ' contacts') : '') + '.</div>';
+    if (r.action === 'change') (r.changed || []).forEach(function (k) { if (!HIST_SKIP[k]) out.push('<div><strong>' + esc(histField(k)) + ':</strong> <s>' + esc(histVal(b[k])) + '</s> &rarr; ' + esc(histVal(a[k])) + '</div>'); });
+    else { var o = r.action === 'add' ? a : b; Object.keys(o).forEach(function (k) { if (HIST_SKIP[k] || o[k] == null || o[k] === '' || o[k] === false || (Array.isArray(o[k]) && !o[k].length)) return; out.push('<div><strong>' + esc(histField(k)) + ':</strong> ' + esc(histVal(o[k])) + '</div>'); }); }
+    if (!out.length) return '';
+    return out.length > 6 ? '<details><summary style="cursor:pointer">' + out.length + ' Fields</summary>' + out.join('') + '</details>' : out.join('');
+  }
+  function histTable(rows) {
+    return '<table class="hist-t"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead><tbody>' + rows.map(function (r) {
+      return '<tr data-hist-row="' + esc(r.id) + '"><td class="hist-w">' + esc(histWhen(r.at)) + '</td><td class="hist-w">' + esc(r.who || '') + '</td><td>' + esc((HIST_ACT[r.action] || r.action) + ' ' + (HIST_T[r.table_name] || histField(r.table_name))) + (r.label ? '<div class="muted" style="font-size:13px">' + esc(r.table_name === 'app_setting' && r.label === 'features_off' ? 'Feature Switches' : r.label) + '</div>' : '') + '</td><td class="hist-d">' + histDetail(r) + '</td></tr>'; }).join('') + '</tbody></table>';
+  }
+  function histMissing(e) { return /schema cache|Could not find the function|activity_list/i.test(String((e && (e.message || e.code)) || e || '')); }
+  var HIST_NOSTEP = 'History needs the Activity Log database step, which has not been run in this database yet.';
+  function histClose() { var o = $('histOv'); if (o) o.remove(); }
+  async function histOpen(table, id, title) {
+    histClose(); var o = document.createElement('div'); o.id = 'histOv';
+    o.innerHTML = '<div class="hist-card" role="dialog" aria-label="History"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h3 style="margin:0">History: ' + esc(title || HIST_T[table] || '') + '</h3><button type="button" id="histX">Close</button></div><div id="histBody" style="margin-top:10px"><div class="empty">Loading...</div></div></div>';
+    document.body.appendChild(o); $('histX').onclick = histClose; o.onclick = function (ev) { if (ev.target === o) histClose(); };
+    try { var rows = await rpc('activity_list', { p_table: table, p_row: id, p_limit: 300 }); await histNames(rows); if (!$('histBody')) return;
+      $('histBody').innerHTML = rows.length ? histTable(rows) + '<div class="muted" style="font-size:13px;margin-top:8px">Newest first. The log began when the Activity Log step was run; earlier changes are not in it. Bank account numbers and EINs show as (hidden).</div>'
+        : '<div class="empty">Nothing has been recorded for this yet. The log began when the Activity Log step was run; earlier changes are not in it.</div>'; }
+    catch (e) { if ($('histBody')) $('histBody').innerHTML = '<div class="notice">' + esc(histMissing(e) ? HIST_NOSTEP : fail(e)) + '</div>'; }
+  }
+  function histBtn(table, id, title, style) { return '<button type="button" data-hist="' + esc(table + '|' + id) + '" data-hist-title="' + esc(title || '') + '"' + (style ? ' style="' + style + '"' : '') + ' data-help="Shows who added, changed or deleted this, when, and what it said before and after.">History</button>'; }
+  document.addEventListener('click', function (ev) { var b = ev.target && ev.target.closest ? ev.target.closest('[data-hist]') : null; if (!b) return; ev.preventDefault(); var p = b.dataset.hist.split('|'); histOpen(p[0], p[1], b.dataset.histTitle); });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && $('histOv')) histClose(); });
+  // the History link under an account's totals
+  function acctHistDraw(a) { var head = $('acctStats'); if (!head) return; var old = $('acctHist'); if (old) old.remove(); var d = document.createElement('div'); d.id = 'acctHist'; d.className = 'noprint'; d.style.cssText = 'font-size:13px;margin:4px 0 0';
+    d.innerHTML = histBtn('account', a.id, a.name).replace('<button type="button"', '<button type="button" class="link"'); head.parentNode.insertBefore(d, head.nextSibling); }
+  // Lists, Activity: everything recorded in this database, for owners
+  async function actDraw(fresh) {
+    var box = $('lsBody'); if (!box) return; if (act.busy) return; act.busy = true;
+    if (fresh) { act.rows = []; box.innerHTML = '<div class="empty">Loading...</div>'; }
+    try { var last = act.rows.length ? act.rows[act.rows.length - 1].id : null, rows = await rpc('activity_list', { p_table: act.table || null, p_row: null, p_limit: 100, p_before: last, p_find: act.find || null });
+      await histNames(rows); act.rows = act.rows.concat(rows); act.more = rows.length === 100; act.busy = false; if (view !== 'lists' || lst.tab !== 'activity' || !$('lsBody')) return;
+      box.innerHTML = '<div class="sub" style="margin:0 0 10px">Every record added, changed or deleted in this database, newest first: who did it, when, and what it said before and after. Nothing here can be edited. The log began when the Activity Log step was run.</div>' +
+        '<div class="toolbar"><input id="actFind" placeholder="Search by Name or User" value="' + esc(act.find) + '" style="width:240px" aria-label="Search activity"><select id="actTable" style="width:auto" aria-label="Kind of record"><option value="">All Records</option>' + Object.keys(HIST_T).map(function (k) { return '<option value="' + k + '"' + (act.table === k ? ' selected' : '') + '>' + esc(HIST_T[k]) + '</option>'; }).join('') + '</select><button type="button" id="actGo">Search</button></div>' +
+        (act.rows.length ? histTable(act.rows) : '<div class="empty">Nothing recorded' + (act.find || act.table ? ' matches.' : ' yet.') + '</div>') + (act.more ? '<div style="margin-top:10px"><button type="button" id="actMore">Show More</button></div>' : '');
+      var go = function () { act.find = $('actFind').value.trim(); act.table = $('actTable').value; actDraw(true); };
+      $('actGo').onclick = go; $('actTable').onchange = go; $('actFind').onkeydown = function (ev) { if (ev.key === 'Enter') go(); }; if ($('actMore')) $('actMore').onclick = function () { actDraw(false); };
+    } catch (e) { act.busy = false; box.innerHTML = '<div class="notice">' + esc(histMissing(e) ? HIST_NOSTEP : fail(e)) + '</div>'; }
+  }
   async function drawLists() {
     $('main').innerHTML = '<h2>Lists</h2><div class="sub">The categories, tags, accounts, securities and memorized transactions used throughout your books. Changes here apply everywhere, including to memorized payees and scheduled transactions.</div>' +
-      '<div class="toolbar"><div class="seg" role="tablist">' + [['categories', 'Categories'], ['tags', 'Tags'], ['accounts', 'Accounts'], ['securities', 'Securities'], ['memorized', 'Memorized Transactions'], ['features', 'Select Features']].map(function (t) { return '<button type="button" role="tab" data-lstab="' + t[0] + '" class="' + (lst.tab === t[0] ? 'on' : '') + '" aria-selected="' + (lst.tab === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div></div><div id="lsBody"><div class="empty">Loading...</div></div>';
+      '<div class="toolbar"><div class="seg" role="tablist">' + [['categories', 'Categories'], ['tags', 'Tags'], ['accounts', 'Accounts'], ['securities', 'Securities'], ['memorized', 'Memorized Transactions'], ['features', 'Select Features']].concat(feat.role === 'owner' ? [['activity', 'Activity']] : []).map(function (t) { return '<button type="button" role="tab" data-lstab="' + t[0] + '" class="' + (lst.tab === t[0] ? 'on' : '') + '" aria-selected="' + (lst.tab === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div></div><div id="lsBody"><div class="empty">Loading...</div></div>';
     [].slice.call(document.querySelectorAll('[data-lstab]')).forEach(function (b) { b.onclick = function () { lst.tab = b.dataset.lstab; lst.q = ''; lstMsg(''); drawLists(); }; });
     document.body.dataset.listsTab = lst.tab;
     if (lst.tab === 'features') { paintFeatures(); return; }
+    if (lst.tab === 'activity') { if (feat.role !== 'owner') { lst.tab = 'categories'; drawLists(); return; } actDraw(true); return; }
     if (lst.tab === 'ideas') lst.tab = 'categories';
     if (lst.tab === 'memorized' && (featOff('scheduled.memorized') || featOff('txns'))) { lst.tab = 'categories'; drawLists(); return; }
     if (lst.tab === 'memorized') { drawMemorized($('lsBody')); return; }
@@ -4275,7 +4348,6 @@
     ['txns', 'Individual Transactions', 'Registers and everything that depends on them. With this off, every account shows only its balance, which you enter and update from time to time. Transactions already entered stay in the books and still count.', [
       ['txns.income', 'Income and Spending', 'The Income and Spending tab.'],
       ['txns.review', 'Review List', 'The Review List tab.'],
-      ['txns.connections', 'Bank Connections and Downloads', 'The Connections tab and the download box on each account.'],
       ['txns.reconcile', 'Reconcile', 'The Reconcile button on a register.']]],
     ['entities', 'Entities and Ownership', 'With all of this off, every account is shown together.', [
       ['entities.tab', 'Entities Tab', 'The Entities tab, with Ultimate Clients, Household and Matters.'],
@@ -4284,9 +4356,8 @@
     ['investments', 'Investments', 'Investment accounts and their totals still show.', [
       ['investments.holdings', 'Holdings and Securities Transactions', 'Holdings, New Securities Transaction and the securities activity on an investment account.'],
       ['investments.list', 'Securities List', 'The Securities list under Lists.']]],
-    ['contacts', 'Contacts and LEAP', '', [
-      ['contacts.tab', 'Contacts Tab', 'The Contacts tab, including duplicate checks.'],
-      ['contacts.leap', 'Add From LEAP', 'The Add From LEAP button on the Entities tab.']]],
+    ['contacts', 'Contacts', '', [
+      ['contacts.tab', 'Contacts Tab', 'The Contacts tab, including duplicate checks.']]],
     ['property', 'Property and Insurance Detail', '', [
       ['property.insurance', 'Insurance Details and Add Policy', 'Insurance details on an account and Add Policy.'],
       ['property.organize', 'Property Subgroups and Organize', 'Property types, subgroups and Organize.']]],
@@ -4295,13 +4366,19 @@
       ['scheduled.memorized', 'Memorized Transactions List', 'The Memorized Transactions list under Lists.']]],
     ['planning', 'Estate Planning', '', [
       ['planning.inventory', 'Inventory Tab', 'The Inventory tab.'],
-      ['planning.details', 'Estate Details on Accounts', 'The Estate Details box on an account: 706 schedule, ownership, beneficiaries.'],
-      ['planning.hotdocs', 'Import From HotDocs', 'The Import From HotDocs button on the Entities tab.']]],
+      ['planning.details', 'Estate Details on Accounts', 'The Estate Details box on an account: 706 schedule, ownership, beneficiaries.']]],
+    ['sync', 'Connections & Sync', 'Everything that brings information in from another system.', [
+      ['sync.banks', 'Bank Connections and Downloads', 'The Connections tab and the download box on each account. Also off when Individual Transactions is off.'],
+      ['sync.hotdocs', 'Import From HotDocs', 'The Import From HotDocs button on the Entities tab.'],
+      ['sync.leap', 'Sync With LEAP', 'The Add From LEAP button on the Entities tab.']]],
     ['ask', 'Ask Claude', 'The Ask Claude button.', []]];
   var FEAT_ALL = []; FEATS.forEach(function (g) { FEAT_ALL.push(g[0]); g[3].forEach(function (c) { FEAT_ALL.push(c[0]); }); });
-  var FEAT_VIEWS = { 'entities.tab': ['entities'], 'contacts.tab': ['contacts'], 'scheduled.tab': ['scheduled'], txns: ['scheduled'], 'txns.income': ['report'], 'txns.review': ['review'], 'txns.connections': ['connections'], 'planning.inventory': ['inventory'] };
+  var FEAT_VIEWS = { 'entities.tab': ['entities'], 'contacts.tab': ['contacts'], 'scheduled.tab': ['scheduled'], txns: ['scheduled'], 'txns.income': ['report'], 'txns.review': ['review'], 'sync.banks': ['connections'], 'planning.inventory': ['inventory'] };
   var feat = { off: {}, role: null, ready: false, missing: false, shut: {} };
-  function featOff(k) { return !!(feat.off[k] || feat.off[String(k).split('.')[0]]); }   // a part is off when it, or its group, is off
+  var FEAT_OLD = { 'txns.connections': 'sync.banks', 'contacts.leap': 'sync.leap', 'planning.hotdocs': 'sync.hotdocs' };   // where a switch saved under an earlier name lives now
+  var FEAT_NEEDS = { 'sync.banks': 'txns' };   // a part that cannot work while another group is off
+  function featMoved(off) { var o = {}; Object.keys(off || {}).forEach(function (k) { if (off[k]) o[FEAT_OLD[k] || k] = true; }); return o; }
+  function featOff(k) { return !!(feat.off[k] || feat.off[String(k).split('.')[0]] || (FEAT_NEEDS[k] && feat.off[FEAT_NEEDS[k]])); }   // a part is off when it, or its group, is off
   function featName(k) { var n = ''; FEATS.forEach(function (g) { if (g[0] === k) n = g[1]; g[3].forEach(function (c) { if (c[0] === k) n = g[1] + ': ' + c[1]; }); }); return n || k; }
   function featApply() {
     FEAT_ALL.forEach(function (k) { document.body.classList.toggle('off-' + k.replace('.', '-'), featOff(k)); });
@@ -4310,7 +4387,7 @@
     return gone;
   }
   async function featLoad() {
-    try { var r = await rpc('app_features'); if (Array.isArray(r)) r = r[0]; feat.off = (r && r.off) || {}; feat.role = r && r.role; feat.ready = true; feat.missing = false; try { dbPaint(); } catch (e0) {} }
+    try { var r = await rpc('app_features'); if (Array.isArray(r)) r = r[0]; feat.off = featMoved(r && r.off); feat.role = r && r.role; feat.ready = true; feat.missing = false; try { dbPaint(); } catch (e0) {} }
     catch (e) { feat.off = {}; feat.ready = false; feat.missing = /schema cache|Could not find the function/i.test(fail(e)); }
     featApply();
   }
@@ -4318,19 +4395,21 @@
     var box = $('lsBody'); if (!box) return;
     if (!feat.ready) { box.innerHTML = '<div class="notice">' + (feat.missing ? 'Feature switches need the Feature Switches database step, which has not been run yet. Until then every feature is on.' : 'The feature switches could not be read. Every feature is on.') + '</div>'; return; }
     var owner = feat.role === 'owner';
-    var row = function (f, grp) { var k = f[0], sub = !!grp, held = sub && !!feat.off[grp[0]], on = !featOff(k);
+    var row = function (f, grp) { var k = f[0], sub = !!grp, held = sub && (!!feat.off[grp[0]] || !!(FEAT_NEEDS[k] && feat.off[FEAT_NEEDS[k]])), on = !featOff(k);
       return '<tr class="' + (sub ? 'ft-sub' : 'ft-grp') + '" data-ft-row="' + k + '"' + (sub && feat.shut[grp[0]] ? ' style="display:none"' : '') + '><td><input type="checkbox" data-feat="' + k + '" id="ft_' + k.replace('.', '_') + '" style="width:auto"' + (on ? ' checked' : '') + (owner && !held ? '' : ' disabled') + ' aria-label="' + esc(f[1]) + '"></td>' +
         '<td>' + (sub ? '' : (f[3].length ? '<span class="ft-tw" data-ft-tw="' + k + '" role="button" tabindex="0" aria-expanded="' + (feat.shut[k] ? 'false' : 'true') + '" title="Show or hide the parts of this group">' + (feat.shut[k] ? '&#9656;' : '&#9662;') + '</span>' : '<span class="ft-tw"></span>')) +
-        '<label for="ft_' + k.replace('.', '_') + '" style="margin:0;font-weight:' + (sub ? '400' : '600') + '">' + esc(f[1]) + '</label></td><td class="muted">' + esc(f[2] || '') + (held ? ' <em>Off with its group.</em>' : '') + '</td></tr>'; };
+        '<label for="ft_' + k.replace('.', '_') + '" style="margin:0;font-weight:' + (sub ? '400' : '600') + '">' + esc(f[1]) + '</label></td><td class="muted">' + esc(f[2] || '') + (held ? (feat.off[grp[0]] ? ' <em>Off with its group.</em>' : ' <em>Off with Individual Transactions.</em>') : '') + '</td></tr>'; };
     box.innerHTML = '<div class="sub" style="margin:0 0 10px">Turn off the parts of the app you do not use. Each group has parts that can be turned off one at a time; turning a group off turns off everything under it. A switch here applies to everyone who signs in to this database. Turning something off only hides it: nothing is deleted, and it all comes back when you turn it on again.' + (owner ? '' : ' <strong>Only an owner can change these.</strong>') + '</div>' + lst.msg +
+      '<div class="toolbar" style="margin:0 0 8px"><button type="button" id="ftFold">' + (FEATS.some(function (g) { return g[3].length && !feat.shut[g[0]]; }) ? 'Collapse All' : 'Expand All') + '</button></div>' +
       '<table id="ftTable"><thead><tr><th style="width:90px">On</th><th>Feature</th><th>What It Covers</th></tr></thead><tbody>' +
       FEATS.map(function (g) { return row(g) + g[3].map(function (c) { return row(c, g); }).join(''); }).join('') + '</tbody></table>' +
       '<div class="muted" style="font-size:13px;margin-top:10px">These switches tidy the screen. They are not a security control: a person who can sign in can still reach the underlying data. To keep one account as a balance only, open the account and choose Switch to Balance Only.</div>';
+    $('ftFold').onclick = function () { var shut = FEATS.some(function (g) { return g[3].length && !feat.shut[g[0]]; }); FEATS.forEach(function (g) { feat.shut[g[0]] = shut && g[3].length > 0; }); paintFeatures(); };
     [].slice.call(box.querySelectorAll('[data-ft-tw]')).forEach(function (t) { var flip = function () { feat.shut[t.dataset.ftTw] = !feat.shut[t.dataset.ftTw]; paintFeatures(); }; t.onclick = flip; t.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); flip(); } }; });
     [].slice.call(box.querySelectorAll('[data-feat]')).forEach(function (c) { c.onchange = async function () {
       var off = {}; FEAT_ALL.forEach(function (k) { if (feat.off[k]) off[k] = true; }); if (c.checked) delete off[c.dataset.feat]; else off[c.dataset.feat] = true;
       [].slice.call(box.querySelectorAll('[data-feat]')).forEach(function (x) { x.disabled = true; });
-      try { var r = await rpc('app_features_set', { p_off: off }); if (Array.isArray(r)) r = r[0]; feat.off = (r && r.off) || off; lstMsg('Saved. ' + (c.checked ? 'Turned on: ' : 'Turned off: ') + featName(c.dataset.feat) + '.'); }
+      try { var r = await rpc('app_features_set', { p_off: off }); if (Array.isArray(r)) r = r[0]; feat.off = featMoved((r && r.off) || off); lstMsg('Saved. ' + (c.checked ? 'Turned on: ' : 'Turned off: ') + featName(c.dataset.feat) + '.'); }
       catch (e) { lstMsg(fail(e), true); }
       featApply(); if (/^entities/.test(c.dataset.feat)) { try { await refreshAccountsOnly(); } catch (e2) {} drawSidebar(); }
       paintFeatures(); }; });
@@ -4643,7 +4722,7 @@
       '<div class="ins-head" style="margin-top:12px"><button type="submit" class="primary" data-close="0">Save</button><button type="submit" data-close="1" id="cnSaveClose">Save &amp; Close</button><button type="button" id="cnCancel">Cancel</button><span class="muted" id="cnSaved" role="status"></span>' +
       '<label class="inline"><input type="checkbox" id="cnArch"' + (r.is_archived ? ' checked' : '') + ' style="width:auto"> Archived</label>' +
       (bankUrl(r.web_work) ? '<a href="' + esc(bankUrl(r.web_work)) + '" target="_blank" rel="noopener noreferrer">Open Website</a>' : '') + (r.entity_id ? '<span class="muted">This is the contact record for the entity ' + esc(linkLabel({ entity_id: r.entity_id })) + '.</span>' : '') + '<span style="flex:1"></span>' +
-      (e.isNew ? '' : '<button type="button" class="danger" id="cnDelete">Delete Contact</button>') + (e.isNew ? '' : '<button type="button" id="cnCopy">Copy Contact</button>') + '<span id="cnErr" style="color:var(--neg)"></span></div></div>' +
+      (e.isNew ? '' : '<button type="button" class="danger" id="cnDelete">Delete Contact</button>') + (e.isNew ? '' : '<button type="button" id="cnCopy">Copy Contact</button>') + (e.isNew ? '' : histBtn('contact', e.row.id, e.row.full_name)) + '<span id="cnErr" style="color:var(--neg)"></span></div></div>' +
       (e.isNew ? '' : devBox([['Database GUID (Contact)', r.id], ['LEAP Card GUID', r.leap_card_guid], ['LEAP Person GUID', r.leap_person_guid], ['Linked Entity GUID', r.entity_id], ['Source', [r.source_system, r.source_key].filter(Boolean).join(' / ')]], '')) + '</form>';
     box.innerHTML = h;
     // show the parts that fit the type of contact
@@ -5777,7 +5856,7 @@
       '<details class="con-sec" data-sec="bs"' + (bsInside ? ' open' : '') + '><summary>Balance Sheet</summary><div id="' + (bsInside ? 'bsPanel' : 'bsSlot') + '"></div></details>' +
       '<details class="con-sec" data-sec="own"' + (s.own ? ' open' : '') + '><summary>Principals (' + ownersOf(e.id).length + ')</summary><div id="ownPanel"></div></details>' +
       '<details class="con-sec" data-sec="led"' + (s.led ? ' open' : '') + '><summary>Ownership Ledger</summary><div id="olPanel"></div></details>' +
-      '<div class="con-sec" style="display:flex;gap:10px;align-items:center"><button type="button" class="danger" data-ent-del="' + esc(e.id) + '">Delete Entity</button><span class="muted" style="font-size:13px">Its accounts are kept and become not assigned.</span></div>' + devBox([['Database GUID (Entity)', e.id]], ' data-dev-ent="' + esc(e.id) + '"') + '</div>';
+      '<div class="con-sec" style="display:flex;gap:10px;align-items:center"><button type="button" class="danger" data-ent-del="' + esc(e.id) + '">Delete Entity</button>' + histBtn('entity', e.id, e.name) + '<span class="muted" style="font-size:13px">Its accounts are kept and become not assigned.</span></div>' + devBox([['Database GUID (Entity)', e.id]], ' data-dev-ent="' + esc(e.id) + '"') + '</div>';
   }
   // The balance sheet panel lives inside the open entity when it shows that entity, and below the list otherwise.
   function bsToHome() { if ($('bsHome')) { $('bsPanel').innerHTML = ''; $('bsPanel').id = 'bsSlot'; $('bsHome').id = 'bsPanel'; var d = document.querySelector('#entDetail details[data-sec="bs"]'); if (d) d.open = false; } }

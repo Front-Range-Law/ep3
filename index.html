@@ -1556,7 +1556,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '257';
+  var APP_VERSION = '258';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3830,7 +3830,7 @@
   }
 
   // ---------- contacts (same structure as the firm's FRLMaster contact tables) ----------
-  var con = { list: [], links: [], addrs: [], rels: [], aliases: [], codes: {}, ok: true, v2: true, q: '', role: '', edit: null, showOld: false, group: true, openFirms: {} };
+  var con = { list: [], links: [], addrs: [], rels: [], aliases: [], codes: {}, ok: true, v2: true, q: '', role: '', edit: null, showOld: false, group: true, openFirms: {}, mine: null, keep: {}, onlyMine: store.get('fa_conmine') !== '0' };
   var newId = function () { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) { var r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }); };
   var telLink = function (n) { return n ? '<a href="tel:' + esc(String(n).replace(/[^0-9+]/g, '')) + '">' + esc(n) + '</a>' : ''; };
   var mailLink = function (e) { return e && /^[^\s@<>"']+@[^\s@<>"']+$/.test(e) ? '<a href="mailto:' + esc(e) + '">' + esc(e) + '</a>' : esc(e || ''); };
@@ -4058,6 +4058,15 @@
     titleRefresh(r[0].data || []);
     con.list = (r[0].data || []).slice().sort(function (a, b) { return conLabel(a).localeCompare(conLabel(b), undefined, { sensitivity: 'base' }); }); con.links = (!r[1].error && r[1].data) || []; con.addrs = r[2].data || []; con.rels = (!r[3].error && r[3].data) || []; con.aliases = (!r[4].error && r[4].data) || [];
     con.codes = {}; (r[5].data || []).forEach(function (c) { if (c.is_active !== false) (con.codes[c.code_list] = con.codes[c.code_list] || []).push(c); });
+    // The contacts table is shared by every Ultimate Client. These are the ones that belong with the client that is open: its household,
+    // the contacts for its entities, anyone attached to one of its accounts or entities, anyone related to one of those, and the firm such a person works at.
+    con.mine = null;
+    if (uc.list.length > 1) { try { var hm = await sb.from('household_member').select('contact_id'); if (hm.error) throw hm.error;
+        var mine = {}, entIds = {}; entities.forEach(function (e) { entIds[e.id] = 1; });
+        (hm.data || []).forEach(function (h) { if (h.contact_id) mine[h.contact_id] = 1; }); con.links.forEach(function (l) { mine[l.contact_id] = 1; }); con.list.forEach(function (c) { if (c.entity_id && entIds[c.entity_id]) mine[c.id] = 1; });
+        var direct = Object.keys(mine); con.rels.forEach(function (x) { if (direct.indexOf(x.contact_id_a) >= 0) mine[x.contact_id_b] = 1; if (direct.indexOf(x.contact_id_b) >= 0) mine[x.contact_id_a] = 1; });
+        con.rels.forEach(function (x) { if (x.rel_type_code === 'EMPL' && x.is_current !== false && mine[x.contact_id_a]) mine[x.contact_id_b] = 1; });
+        con.mine = mine; } catch (eM) { con.mine = null; } }
   }
   async function drawContacts() {
     $('main').innerHTML = '<h2>Contacts</h2><div class="sub">The people and firms involved in your finances and planning. This list uses the same structure as the firm\'s contact database.</div><div id="conBody"><div class="empty">Loading...</div></div>';
@@ -4065,20 +4074,22 @@
     if (!con.v2) { $('conBody').innerHTML = '<div class="notice">Contacts need the Contacts version 2 database step, which has not been run yet.</div>'; return; }
     $('conBody').innerHTML = '<div class="toolbar"><button class="primary" id="conAdd">Add Contact</button><button type="button" id="conDupBtn">Find Duplicates</button>' + (leapCards().length ? '<button type="button" id="conLeapLink" data-help="Records the LEAP card ID, and the LEAP person ID where there is one, on each contact that matches a LEAP card. The link then survives a card being renamed and can be used to match contacts through a LEAP API later.">Link to LEAP Cards</button>' : '') + '<input type="search" id="conQ" placeholder="Find by any words, such as Nelson Valier" aria-label="Find a contact" title="Type any words in any order. A contact is listed when every word appears somewhere in its record: name, firm, role, title, phone, email, any address, or notes." value="' + esc(con.q) + '" style="width:290px">' +
       '<select id="conRole" aria-label="Role" style="width:auto"><option value="">All Roles</option>' + codeOpts('ContactRole', con.role, false) + '</select>' +
-      '<label class="inline"><input type="checkbox" id="conOld"' + (con.showOld ? ' checked' : '') + ' style="width:auto"> Show Archived Contacts</label><label class="inline"><input type="checkbox" id="conGroup"' + (con.group ? ' checked' : '') + ' style="width:auto"> List People Under Their Firm</label><button type="button" id="conFoldAll" style="padding:3px 10px;font-size:13px;display:none">Expand All Firms</button><span class="muted" id="conCount"></span></div><div id="conDups"></div><div id="conEdit"></div><div id="conTable"></div>';
+      '' + (con.mine ? '<label class="inline" data-help="The contacts list is shared by every Ultimate Client. With this ticked, only the contacts that belong with ' + esc(ucName()) + ' are listed: its household, its entities, anyone attached to its accounts or entities, and anyone related to them. Untick it to find a contact from the whole list, such as an accountant who works with several clients."><input type="checkbox" id="conMine"' + (con.onlyMine !== false ? ' checked' : '') + ' style="width:auto"> Only Contacts for ' + esc(ucName()) + '</label>' : '') + '<label class="inline"><input type="checkbox" id="conOld"' + (con.showOld ? ' checked' : '') + ' style="width:auto"> Show Archived Contacts</label><label class="inline"><input type="checkbox" id="conGroup"' + (con.group ? ' checked' : '') + ' style="width:auto"> List People Under Their Firm</label><button type="button" id="conFoldAll" style="padding:3px 10px;font-size:13px;display:none">Expand All Firms</button><span class="muted" id="conCount"></span></div><div id="conDups"></div><div id="conEdit"></div><div id="conTable"></div>';
     $('conDupBtn').onclick = function () { con.dupsOpen = !con.dupsOpen; paintDups(); }; paintDups();
     if ($('conLeapLink')) $('conLeapLink').onclick = function () { con.dupsOpen = false; paintDups(); leapLinkAll(); };
     var t; $('conQ').oninput = function () { clearTimeout(t); var v = this.value.trim().toLowerCase(); t = setTimeout(function () { con.q = v; paintContacts(); }, 150); };
     $('conRole').onchange = function () { con.role = this.value; paintContacts(); };
     $('conOld').onchange = function () { con.showOld = this.checked; paintContacts(); };
+    if ($('conMine')) $('conMine').onchange = function () { con.onlyMine = this.checked; store.set('fa_conmine', this.checked ? '1' : '0'); paintContacts(); };
     $('conGroup').onchange = function () { con.group = this.checked; paintContacts(); };
     $('conAdd').onclick = function () { openContact(null); };
     $('conTable').onclick = function (ev) { var tg = ev.target.closest('[data-tog]'); if (tg) { if (con.openFirms[tg.dataset.tog]) delete con.openFirms[tg.dataset.tog]; else con.openFirms[tg.dataset.tog] = 1; paintContacts(); var again = document.querySelector('#conTable [data-tog="' + tg.dataset.tog + '"]'); if (again) again.focus(); return; } if (ev.target.closest('a')) return; var tr = ev.target.closest('tr[data-con]'); if (tr) { openContact(tr.dataset.con); $('conEdit').scrollIntoView({ block: 'start' }); } };
     paintContactForm(); paintContacts();
   }
   function openContact(id, atFirm) {
+    if (id) (con.keep = con.keep || {})[id] = 1;   // a contact opened in this sitting stays on the list, even one found in the whole list
     var copy = function (o) { return Object.assign({}, o); };
-    if (!id) { var nid = newId(); con.edit = { isNew: true, row: { id: nid, contact_nature: 'Indiv', contact_role: atFirm ? staffRole(atFirm.contact_role) : (con.role || null), company_name: atFirm ? atFirm.full_name : null, is_archived: false }, links: [], addrs: [],
+    if (!id) { var nid = newId(); (con.keep = con.keep || {})[nid] = 1; con.edit = { isNew: true, row: { id: nid, contact_nature: 'Indiv', contact_role: atFirm ? staffRole(atFirm.contact_role) : (con.role || null), company_name: atFirm ? atFirm.full_name : null, is_archived: false }, links: [], addrs: [],
       rels: atFirm ? [{ id: newId(), isNew: true, contact_id_a: nid, contact_id_b: atFirm.id, rel_type_code: 'EMPL', is_current: true }] : [], aliases: [] }; }
     else { var c = con.list.filter(function (x) { return x.id === id; })[0]; if (!c) return;
       con.edit = { isNew: false, row: copy(c), links: con.links.filter(function (l) { return l.contact_id === id; }).map(function (l) { return { account_id: l.account_id, entity_id: l.entity_id }; }),
@@ -4278,7 +4289,7 @@
       'The item:\nType: ' + kind + '\nTitle: ' + title + '\nDetails: ' + (details || '(none given)') + '\n\n' +
       'The prompt you write should: state the goal in one or two sentences; give the background from the details in the owner\'s terms, keeping his examples; say what should change in the app and, where you can tell from the database layout, which tables or records are involved; list the questions Claude should settle with the owner before building, if any are open; ask for an implementation plan first when the change is large or alters how existing records relate, and for the build directly when it is small; and say how to confirm it worked.\n\n' +
       'Reply with the prompt text only: no introduction, no closing remarks, no code fence. Plain text with short paragraphs and simple lists. Put any headings in Initial Caps.';
-    var r = await sb.functions.invoke('ask-claude', { body: { messages: [{ role: 'user', content: ask1 }], context: { today: today() } } });
+    var r = await sb.functions.invoke('ask-claude', { body: { messages: [{ role: 'user', content: ask1 }], context: { today: today() }, uc: window.__faUc || '' } });
     if (r.error) { var m = r.error.message || String(r.error), status = r.error.context && r.error.context.status;
       try { if (r.error.context && r.error.context.json) { var j = await r.error.context.json(); if (j && j.error) m = j.error; else if (j && j.message) m = j.message; } } catch (e2) { /* keep m */ }
       if (status === 404 || /not found|failed to send a request/i.test(m)) m = 'Ask Claude is not set up yet. The ask-claude Edge Function has to be created in Supabase first.';
@@ -4689,7 +4700,9 @@
     if (!$('conTable')) return;
     var by = {}, ad = {}; con.links.forEach(function (l) { (by[l.contact_id] = by[l.contact_id] || []).push(l); });
     con.addrs.forEach(function (a) { if (a.is_active !== false && (!ad[a.contact_id] || a.is_primary)) ad[a.contact_id] = a; });
+    var only = con.mine && con.onlyMine !== false, keep = con.keep || {};
     var rows = con.list.filter(function (c) {
+      if (only && !con.mine[c.id] && !keep[c.id] && !(con.edit && con.edit.row.id === c.id)) return false;
       if (!con.showOld && c.is_archived) return false;
       if (con.role && c.contact_role !== con.role) return false;
       if (!con.q) return true;
@@ -5243,6 +5256,7 @@
       var parts = [], payload = { messages: ask.msgs.filter(function (m) { return !m.failed && !m.notSent; }).map(function (m) { if (m.proposal) return { role: m.role, content: m.content + '\n\n[Note from the app: the proposal you made here ' + (m.proposal.state === 'applied' ? 'was APPLIED by the owner (' + (m.proposal.note || '') + ').' : m.proposal.state === 'discarded' ? 'was DISCARDED by the owner; nothing was changed.' : 'has NOT been applied yet; nothing has changed.') + ']' };
         return m.files && m.files.length ? { role: m.role, content: m.content, files: m.files.map(function (f) { return f.kind === 'text' ? { name: f.name, kind: 'text', text: f.text } : (f.file_id ? { name: f.name, kind: f.kind, type: f.type, file_id: f.file_id } : (parts.push(f), { name: f.name, kind: f.kind, type: f.type, ref: 'f' + (parts.length - 1) })); }) } : { role: m.role, content: m.content }; }), context: askContext() }, body = payload;
       // new PDFs and pictures travel as plain files beside the question; the function hands them to Claude's file storage once
+      payload.uc = window.__faUc || '';   // the Ultimate Client that is open, so Claude's lookups stay inside it
       if (parts.length) { body = new FormData(); body.append('payload', JSON.stringify(payload)); parts.forEach(function (f, n) { body.append('f' + n, f.blob, f.name); }); }
       var r = await sb.functions.invoke('ask-claude', { body: body });
       if (r.data && r.data.file_ids) parts.forEach(function (f, n) { var id = r.data.file_ids['f' + n]; if (id) { f.file_id = id; delete f.blob; } });

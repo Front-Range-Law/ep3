@@ -285,13 +285,17 @@
   }
 
   /* feature switches: a group that is off is hidden everywhere; nothing is removed from the database */
-  body.off-entities header nav button[data-view=entities], body.off-entities #entSel, body.off-entities #acctEnt, body.off-entities #acctOwn, body.off-entities #rptOwn, body.off-entities #rptEnt, body.off-entities label[for=rptEnt],
-  body.off-entities[data-lists-tab=accounts] #lsTable tr > :nth-child(3), body.off-entities[data-lists-tab=accounts] #lsTable tr > :nth-child(4),
-  body.off-investments #holdings, body.off-investments #secNew, body.off-investments #secActBtn, body.off-investments #secEntry, body.off-investments #secAct, body.off-investments [data-lstab=securities],
-  body.off-contacts header nav button[data-view=contacts],
-  body.off-property #acctIns, body.off-property [data-add-policy], body.off-property a[data-organize], body.off-property #acctSub,
-  body.off-scheduled header nav button[data-view=scheduled], body.off-scheduled [data-lstab=memorized],
-  body.off-ask #askBtn { display: none !important; }
+  body.off-txns-income header nav button[data-view=report], body.off-txns-review header nav button[data-view=review], body.off-txns-connections header nav button[data-view=connections], body.off-txns-connections #dlBox, body.off-txns-reconcile #recBtn,
+  body.off-entities-tab header nav button[data-view=entities], body.off-entities-picker #entSel, body.off-entities-picker #acctEnt, body.off-entities-picker #rptEnt, body.off-entities-picker label[for=rptEnt], body.off-entities-owners #acctOwn, body.off-entities-owners #rptOwn,
+  body.off-entities-picker[data-lists-tab=accounts] #lsTable tr > :nth-child(3), body.off-entities-picker[data-lists-tab=accounts] #lsTable tr > :nth-child(4),
+  body.off-investments-holdings #holdings, body.off-investments-holdings #secNew, body.off-investments-holdings #secActBtn, body.off-investments-holdings #secEntry, body.off-investments-holdings #secAct, body.off-investments-list [data-lstab=securities],
+  body.off-contacts-tab header nav button[data-view=contacts], body.off-contacts-leap #leapOpen,
+  body.off-property-insurance #acctIns, body.off-property-insurance [data-add-policy], body.off-property-organize a[data-organize], body.off-property-organize #acctSub,
+  body.off-scheduled-tab header nav button[data-view=scheduled], body.off-txns header nav button[data-view=scheduled], body.off-scheduled-memorized [data-lstab=memorized], body.off-txns [data-lstab=memorized],
+  body.off-planning-inventory header nav button[data-view=inventory], body.off-planning-details #estBox, body.off-planning-hotdocs #hdOpen,
+  body.off-ask #askBtn,
+  #main.bal-only #regBar, #main.bal-only #dlBox, #main.bal-only #dlInvBox, #main.bal-only #regTable, #main.bal-only #regMore, #main.bal-only #batchBar, #main.bal-only #entry { display: none !important; }
+  #ftTable tr.ft-sub td:nth-child(2) { padding-left: 34px; } #ftTable tr.ft-grp td { background: #f6f8fa; } #ftTable .ft-tw { cursor: pointer; display: inline-block; width: 18px; color: var(--muted); user-select: none; }
 </style>
 </head>
 <body>
@@ -1220,6 +1224,7 @@
       '<span id="regCustom" style="white-space:nowrap' + (reg.dates.preset === 'custom' ? '' : ';display:none') + '"><input type="date" id="regFrom" aria-label="From date" value="' + esc(reg.dates.from || '') + '" style="width:auto"> to <input type="date" id="regTo" aria-label="To date" value="' + esc(reg.dates.to || '') + '" style="width:auto"></span>' +
       '<button type="button" id="regDatesClear" data-help="Removes the date filter and shows all dates again. The search and Status filters are left as they are."' + (reg.dates.preset ? '' : ' style="display:none"') + '>Clear Dates</button>' +
       '<button type="button" class="calc-btn" data-calc data-help="Opens a small calculator that stays on screen while you work. Type a sum such as 1250 + 348.90 * 2, or use the buttons." aria-label="Calculator" title="Calculator"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="19" rx="2.2"/><rect x="7.5" y="5.5" width="9" height="4" rx=".8"/><path d="M8 13.2h.01M12 13.2h.01M16 13.2h.01M8 17.2h.01M12 17.2h.01M16 17.2h.01"/></svg>Calculator</button><span class="muted" id="regCount"></span><div id="regTotals" role="status" style="flex-basis:100%;display:none;font-size:13.5px;margin-top:2px"></div></div><div id="entry"></div><div id="batchBar"></div><div id="regTable"></div><div class="more" id="regMore"></div>';
+    var onlyBal = balOnly(a); $('main').classList.toggle('bal-only', onlyBal); txnModeDraw(a);
     if ($('updBal')) $('updBal').onclick = function () { updateBalanceForm(); };
     $('regStatus').onchange = function () { reg.status = this.value; reg.rows = []; reg.sel = {}; loadRegister(); };
     $('regDatesClear').onclick = function () { reg.dates = { preset: '', from: '', to: '' }; $('regDates').value = ''; $('regFrom').value = ''; $('regTo').value = ''; $('regCustom').style.display = 'none'; this.style.display = 'none'; stickLayout(); reg.rows = []; reg.sel = {}; loadRegister(); $('regDates').focus(); };
@@ -1236,6 +1241,7 @@
     if (inv) { dliLoad(); var cashFlip = function () { var on = store.get('fa_cashshut') !== '1'; store.set('fa_cashshut', on ? '1' : '0'); $('cashHead').classList.toggle('shut', on); $('cashTog').setAttribute('aria-expanded', on ? 'false' : 'true'); $('cashTog').querySelector('.tw').innerHTML = on ? '&#9656;' : '&#9662;'; stickLayout(); };
       $('cashTog').onclick = cashFlip; $('cashTog').onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); cashFlip(); } };
       loadHoldings(a); $('secNew').onclick = function () { secForm(); }; secActivity(); }
+    if (onlyBal) { await balView(a); return; }   // a balance-only account has no register to load
     await loadRegister();
   }
   // a property's balance split into what was paid for it (cost) and changes in value since; the balance is its fair market value
@@ -1539,7 +1545,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '250';
+  var APP_VERSION = '251';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3703,7 +3709,7 @@
   function rptEntName() { if (rpt.ent === 'all') return 'All Entities and Owners'; if (rpt.ent === 'assigned') return 'All Entities'; if (rpt.ent === 'none') return 'Accounts Not Assigned to an Entity'; var e = entities.filter(function (x) { return x.id === rpt.ent; })[0]; return e ? e.name : 'All Entities and Owners'; }
   function drawReports() {
     if (!rpt.ent) rpt.ent = entMode();
-    if (feat.off.entities) { rpt.ent = 'all'; if (rpt.which === 'own') rpt.which = 'bs'; }
+    if (featOff('entities.picker')) rpt.ent = 'all'; if (featOff('entities.owners') && rpt.which === 'own') rpt.which = 'bs';
     if (rpt.ent !== 'all' && rpt.ent !== 'none' && rpt.ent !== 'assigned' && !entities.some(function (e) { return e.id === rpt.ent; })) rpt.ent = 'all';
     if (!rpt.from) { var r = rptRange(rpt.range); rpt.from = r[0]; rpt.to = r[1]; }
     $('main').innerHTML = '<h2 class="noprint">Reports</h2>' +
@@ -4071,9 +4077,9 @@
     document.body.dataset.listsTab = lst.tab;
     if (lst.tab === 'features') { paintFeatures(); return; }
     if (lst.tab === 'ideas') lst.tab = 'categories';
-    if (lst.tab === 'memorized' && feat.off.scheduled) { lst.tab = 'categories'; drawLists(); return; }
+    if (lst.tab === 'memorized' && (featOff('scheduled.memorized') || featOff('txns'))) { lst.tab = 'categories'; drawLists(); return; }
     if (lst.tab === 'memorized') { drawMemorized($('lsBody')); return; }
-    if (lst.tab === 'securities' && feat.off.investments) { lst.tab = 'categories'; drawLists(); return; }
+    if (lst.tab === 'securities' && featOff('investments.list')) { lst.tab = 'categories'; drawLists(); return; }
     try {
       if (lst.tab === 'categories') { lst.cats = await rpc('category_list'); if (view === 'lists' && lst.tab === 'categories') paintCats(); }
       else if (lst.tab === 'tags') { lst.tags = await rpc('tag_list'); if (view === 'lists' && lst.tab === 'tags') paintTags(); }
@@ -4263,20 +4269,44 @@
       if (b.dataset.ls === 'del') { if (!window.confirm('Delete this item?\n\n' + x.title + '\n\nThis cannot be undone. To keep a record, set its status to Done or Dropped instead.')) return; var r = await ideaDb().from('app_idea').delete().eq('id', x.id); if (r.error) { note(fail(r.error), true); ideasPaint(); } else { note('Item deleted.'); ideasLoad(); } } };
   }
   // ---------- feature switches (saved for the whole database; only an owner can change them) ----------
+  // Feature switches, as an outline: each group has parts that can be turned off one at a time. A group that is off turns off every part under it.
+  // Keys are stored as given ('txns', 'txns.review'); a part's key starts with its group's key.
   var FEATS = [
-    ['entities', 'Entities and Ownership', 'The Entities tab, the entity picker at the top, Assign to an Entity, Owned By, and the Balance Sheet by Owner. With this off, every account is shown together.'],
-    ['investments', 'Investments', 'Holdings, Update Prices, securities transactions and the Securities list. Investment accounts and their totals still show.'],
-    ['contacts', 'Contacts and LEAP', 'The Contacts tab, including LEAP lookups and duplicate checks.'],
-    ['property', 'Property and Insurance Detail', 'Insurance details and Add Policy, property subgroups and Organize.'],
-    ['scheduled', 'Scheduled and Memorized', 'The Scheduled tab and the Memorized Transactions list. Payees you have already memorized still fill in when you enter a transaction.'],
-    ['ask', 'Ask Claude', 'The Ask Claude button.'],
-    ['estate', 'Estate Planning', 'Reserved for the estate planning and HotDocs fields. None are built yet, so this switch does not hide anything today.']];
-  var FEAT_VIEWS = { entities: ['entities'], contacts: ['contacts'], scheduled: ['scheduled'] };
-  var feat = { off: {}, role: null, ready: false, missing: false };
+    ['txns', 'Individual Transactions', 'Registers and everything that depends on them. With this off, every account shows only its balance, which you enter and update from time to time. Transactions already entered stay in the books and still count.', [
+      ['txns.income', 'Income and Spending', 'The Income and Spending tab.'],
+      ['txns.review', 'Review List', 'The Review List tab.'],
+      ['txns.connections', 'Bank Connections and Downloads', 'The Connections tab and the download box on each account.'],
+      ['txns.reconcile', 'Reconcile', 'The Reconcile button on a register.']]],
+    ['entities', 'Entities and Ownership', 'With all of this off, every account is shown together.', [
+      ['entities.tab', 'Entities Tab', 'The Entities tab, with Ultimate Clients, Household and Matters.'],
+      ['entities.picker', 'Entity Picker and Assign to an Entity', 'The entity picker at the top, Assign to an Entity on an account, and the entity choice on reports.'],
+      ['entities.owners', 'Owned By and Balance Sheet by Owner', 'The Owned By line on an account and the Balance Sheet by Owner.']]],
+    ['investments', 'Investments', 'Investment accounts and their totals still show.', [
+      ['investments.holdings', 'Holdings and Securities Transactions', 'Holdings, New Securities Transaction and the securities activity on an investment account.'],
+      ['investments.list', 'Securities List', 'The Securities list under Lists.']]],
+    ['contacts', 'Contacts and LEAP', '', [
+      ['contacts.tab', 'Contacts Tab', 'The Contacts tab, including duplicate checks.'],
+      ['contacts.leap', 'Add From LEAP', 'The Add From LEAP button on the Entities tab.']]],
+    ['property', 'Property and Insurance Detail', '', [
+      ['property.insurance', 'Insurance Details and Add Policy', 'Insurance details on an account and Add Policy.'],
+      ['property.organize', 'Property Subgroups and Organize', 'Property types, subgroups and Organize.']]],
+    ['scheduled', 'Scheduled and Memorized', 'Payees you have already memorized still fill in when you enter a transaction.', [
+      ['scheduled.tab', 'Scheduled Tab', 'The Scheduled tab.'],
+      ['scheduled.memorized', 'Memorized Transactions List', 'The Memorized Transactions list under Lists.']]],
+    ['planning', 'Estate Planning', '', [
+      ['planning.inventory', 'Inventory Tab', 'The Inventory tab.'],
+      ['planning.details', 'Estate Details on Accounts', 'The Estate Details box on an account: 706 schedule, ownership, beneficiaries.'],
+      ['planning.hotdocs', 'Import From HotDocs', 'The Import From HotDocs button on the Entities tab.']]],
+    ['ask', 'Ask Claude', 'The Ask Claude button.', []]];
+  var FEAT_ALL = []; FEATS.forEach(function (g) { FEAT_ALL.push(g[0]); g[3].forEach(function (c) { FEAT_ALL.push(c[0]); }); });
+  var FEAT_VIEWS = { 'entities.tab': ['entities'], 'contacts.tab': ['contacts'], 'scheduled.tab': ['scheduled'], txns: ['scheduled'], 'txns.income': ['report'], 'txns.review': ['review'], 'txns.connections': ['connections'], 'planning.inventory': ['inventory'] };
+  var feat = { off: {}, role: null, ready: false, missing: false, shut: {} };
+  function featOff(k) { return !!(feat.off[k] || feat.off[String(k).split('.')[0]]); }   // a part is off when it, or its group, is off
+  function featName(k) { var n = ''; FEATS.forEach(function (g) { if (g[0] === k) n = g[1]; g[3].forEach(function (c) { if (c[0] === k) n = g[1] + ': ' + c[1]; }); }); return n || k; }
   function featApply() {
-    FEATS.forEach(function (f) { document.body.classList.toggle('off-' + f[0], !!feat.off[f[0]]); });
-    if (feat.off.entities && entFilter) { entFilter = ''; if ($('entSel')) $('entSel').value = ''; }
-    var gone = false; Object.keys(FEAT_VIEWS).forEach(function (k) { if (feat.off[k] && FEAT_VIEWS[k].indexOf(view) >= 0) gone = true; });
+    FEAT_ALL.forEach(function (k) { document.body.classList.toggle('off-' + k.replace('.', '-'), featOff(k)); });
+    if (featOff('entities.picker') && entFilter) { entFilter = ''; if ($('entSel')) $('entSel').value = ''; }
+    var gone = false; Object.keys(FEAT_VIEWS).forEach(function (k) { if (featOff(k) && FEAT_VIEWS[k].indexOf(view) >= 0) gone = true; });
     return gone;
   }
   async function featLoad() {
@@ -4288,17 +4318,58 @@
     var box = $('lsBody'); if (!box) return;
     if (!feat.ready) { box.innerHTML = '<div class="notice">' + (feat.missing ? 'Feature switches need the Feature Switches database step, which has not been run yet. Until then every feature is on.' : 'The feature switches could not be read. Every feature is on.') + '</div>'; return; }
     var owner = feat.role === 'owner';
-    box.innerHTML = '<div class="sub" style="margin:0 0 10px">Turn off the parts of the app you do not use. A switch here applies to everyone who signs in to this database. Turning a group off only hides it: nothing is deleted, and it all comes back when you turn the group on again.' + (owner ? '' : ' <strong>Only an owner can change these.</strong>') + '</div>' + lst.msg +
-      '<table id="ftTable"><thead><tr><th style="width:90px">On</th><th>Feature Group</th><th>What It Covers</th></tr></thead><tbody>' +
-      FEATS.map(function (f) { return '<tr><td><input type="checkbox" data-feat="' + f[0] + '" id="ft_' + f[0] + '" style="width:auto"' + (feat.off[f[0]] ? '' : ' checked') + (owner ? '' : ' disabled') + ' aria-label="' + esc(f[1]) + '"></td><td><label for="ft_' + f[0] + '" style="margin:0;font-weight:600">' + esc(f[1]) + '</label></td><td class="muted">' + esc(f[2]) + '</td></tr>'; }).join('') + '</tbody></table>' +
-      '<div class="muted" style="font-size:13px;margin-top:10px">These switches tidy the screen. They are not a security control: a person who can sign in can still reach the underlying data.</div>';
+    var row = function (f, grp) { var k = f[0], sub = !!grp, held = sub && !!feat.off[grp[0]], on = !featOff(k);
+      return '<tr class="' + (sub ? 'ft-sub' : 'ft-grp') + '" data-ft-row="' + k + '"' + (sub && feat.shut[grp[0]] ? ' style="display:none"' : '') + '><td><input type="checkbox" data-feat="' + k + '" id="ft_' + k.replace('.', '_') + '" style="width:auto"' + (on ? ' checked' : '') + (owner && !held ? '' : ' disabled') + ' aria-label="' + esc(f[1]) + '"></td>' +
+        '<td>' + (sub ? '' : (f[3].length ? '<span class="ft-tw" data-ft-tw="' + k + '" role="button" tabindex="0" aria-expanded="' + (feat.shut[k] ? 'false' : 'true') + '" title="Show or hide the parts of this group">' + (feat.shut[k] ? '&#9656;' : '&#9662;') + '</span>' : '<span class="ft-tw"></span>')) +
+        '<label for="ft_' + k.replace('.', '_') + '" style="margin:0;font-weight:' + (sub ? '400' : '600') + '">' + esc(f[1]) + '</label></td><td class="muted">' + esc(f[2] || '') + (held ? ' <em>Off with its group.</em>' : '') + '</td></tr>'; };
+    box.innerHTML = '<div class="sub" style="margin:0 0 10px">Turn off the parts of the app you do not use. Each group has parts that can be turned off one at a time; turning a group off turns off everything under it. A switch here applies to everyone who signs in to this database. Turning something off only hides it: nothing is deleted, and it all comes back when you turn it on again.' + (owner ? '' : ' <strong>Only an owner can change these.</strong>') + '</div>' + lst.msg +
+      '<table id="ftTable"><thead><tr><th style="width:90px">On</th><th>Feature</th><th>What It Covers</th></tr></thead><tbody>' +
+      FEATS.map(function (g) { return row(g) + g[3].map(function (c) { return row(c, g); }).join(''); }).join('') + '</tbody></table>' +
+      '<div class="muted" style="font-size:13px;margin-top:10px">These switches tidy the screen. They are not a security control: a person who can sign in can still reach the underlying data. To keep one account as a balance only, open the account and choose Switch to Balance Only.</div>';
+    [].slice.call(box.querySelectorAll('[data-ft-tw]')).forEach(function (t) { var flip = function () { feat.shut[t.dataset.ftTw] = !feat.shut[t.dataset.ftTw]; paintFeatures(); }; t.onclick = flip; t.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); flip(); } }; });
     [].slice.call(box.querySelectorAll('[data-feat]')).forEach(function (c) { c.onchange = async function () {
-      var off = {}; [].slice.call(box.querySelectorAll('[data-feat]')).forEach(function (x) { if (!x.checked) off[x.dataset.feat] = true; });
+      var off = {}; FEAT_ALL.forEach(function (k) { if (feat.off[k]) off[k] = true; }); if (c.checked) delete off[c.dataset.feat]; else off[c.dataset.feat] = true;
       [].slice.call(box.querySelectorAll('[data-feat]')).forEach(function (x) { x.disabled = true; });
-      try { var r = await rpc('app_features_set', { p_off: off }); if (Array.isArray(r)) r = r[0]; feat.off = (r && r.off) || off; lstMsg('Saved. ' + (c.checked ? 'Turned on: ' : 'Turned off: ') + FEATS.filter(function (f) { return f[0] === c.dataset.feat; })[0][1] + '.'); }
+      try { var r = await rpc('app_features_set', { p_off: off }); if (Array.isArray(r)) r = r[0]; feat.off = (r && r.off) || off; lstMsg('Saved. ' + (c.checked ? 'Turned on: ' : 'Turned off: ') + featName(c.dataset.feat) + '.'); }
       catch (e) { lstMsg(fail(e), true); }
-      featApply(); if (c.dataset.feat === 'entities') { try { await refreshAccountsOnly(); } catch (e2) {} drawSidebar(); }
+      featApply(); if (/^entities/.test(c.dataset.feat)) { try { await refreshAccountsOnly(); } catch (e2) {} drawSidebar(); }
       paintFeatures(); }; });
+  }
+  // ---------- An account kept as a balance only: no register, just a balance that is entered and updated from time to time ----------
+  function balOnly(a) { return !!a && a.kind !== 'insurance' && !(a.kind === 'investment' && (Number(a.securities_cost) || Number(a.market_value))) && (featOff('txns') || a.txn_detail === false); }
+  function txnModeDraw(a) {
+    var head = $('acctStats'); if (!head || a.kind === 'insurance' || a.txn_detail === undefined) return; var old = $('txnMode'); if (old) old.remove();
+    var held = a.kind === 'investment' && (Number(a.securities_cost) || Number(a.market_value)), all = featOff('txns'), d = document.createElement('div'); d.id = 'txnMode'; d.className = 'noprint'; d.style.cssText = 'font-size:13px;margin:4px 0 0';
+    if (held) { if (!all && a.txn_detail !== false) return; d.innerHTML = '<span class="muted">This account holds securities, so it keeps its register: its value comes from its holdings and their prices.</span>'; }
+    else if (all) d.innerHTML = '<span class="muted">Balance only. Individual Transactions is turned off for every account under Lists, Select Features.</span>';
+    else if (a.txn_detail === false) d.innerHTML = '<span class="muted">Balance only.</span> <button type="button" class="link" id="txnModeBtn" data-on="1" data-help="Shows this account\u2019s register again, with every transaction that was entered before and each balance update.">Keep Individual Transactions</button>';
+    else d.innerHTML = '<button type="button" class="link" id="txnModeBtn" data-on="0" data-help="Keeps this account as a balance that you enter and update from time to time, with no register. Transactions already entered stay in the books, still count toward the balance, and come back if you switch again.">Switch to Balance Only</button>';
+    head.parentNode.insertBefore(d, head.nextSibling);
+    if ($('txnModeBtn')) $('txnModeBtn').onclick = async function () { var on = this.dataset.on === '1'; this.disabled = true;
+      try { await rpc('account_set_txn_detail', { p_account: a.id, p_on: on }); await refreshAccountsOnly(); await openAccount(a.id); } catch (e) { this.disabled = false; d.insertAdjacentHTML('beforeend', ' <span style="color:var(--neg)">' + esc(fail(e)) + '</span>'); } };
+    stickLayout();
+  }
+  async function balView(a) {
+    var debt = !!INV_DEBT[a.kind], box = document.createElement('div'); box.id = 'balBox'; box.style.cssText = 'margin-top:12px'; var word = debt ? 'Amount Owed' : a.kind === 'asset' ? 'Value' : 'Balance';
+    box.innerHTML = '<form class="entry" id="balForm" style="display:block"><h4>Update ' + word + '</h4><div style="display:flex;flex-wrap:wrap;gap:12px 14px;align-items:flex-end">' +
+      '<div><label for="balDate">As of Date</label><input type="date" id="balDate" required value="' + today() + '" style="width:auto"></div>' +
+      '<div><label for="balAmt"' + (debt ? ' data-help="What is owed, as a positive number."' : '') + '>' + word + '</label><input type="text" id="balAmt" inputmode="decimal" required style="width:150px" placeholder="0.00"></div>' +
+      '<div><label for="balSrc" data-help="Where the figure came from, such as a statement or an appraisal.">Source</label><input type="text" id="balSrc" style="width:200px"></div>' +
+      '<div style="flex:1;min-width:200px"><label for="balNote">Note</label><input type="text" id="balNote"></div>' +
+      '<div><button type="submit" class="primary" id="balSave">Update</button></div></div><div id="balMsg" role="status" style="margin-top:6px"></div></form>' +
+      '<h3 style="margin:16px 0 6px;font-size:15px">' + word + ' History</h3><div id="balHist" class="muted">Loading\u2026</div>';
+    $('main').appendChild(box);
+    $('balForm').onsubmit = async function (ev) { ev.preventDefault(); var v = parseAmt($('balAmt').value);
+      if (v == null || !isFinite(v)) { $('balMsg').innerHTML = '<span style="color:var(--neg)">Enter the ' + word.toLowerCase() + ' as a number.</span>'; $('balAmt').focus(); return; }
+      $('balSave').disabled = true;
+      try { await rpc('inventory_set_value', { p_account: a.id, p_balance: debt ? -Math.abs(v) : v, p_as_of: $('balDate').value || today(), p_source: $('balSrc').value.trim(), p_note: $('balNote').value.trim() }); await refreshAccountsOnly(); await openAccount(a.id); }
+      catch (e) { $('balSave').disabled = false; $('balMsg').innerHTML = '<span style="color:var(--neg)">' + esc(fail(e)) + '</span>'; } };
+    try { var r = await sb.from('asset_value').select('as_of,value,source,note').eq('account_id', a.id).order('as_of', { ascending: false }); if (r.error) throw r.error; if (!current || current.id !== a.id || !$('balHist')) return;
+      var rows = r.data || [], extra = (Number(a.line_count) || 0) - rows.length;
+      $('balHist').className = ''; $('balHist').innerHTML = (rows.length ? '<table id="balTable" style="width:auto"><thead><tr><th>As of Date</th><th class="num">' + word + '</th><th>Source</th><th>Note</th></tr></thead><tbody>' + rows.map(function (x) { var val = debt ? -Number(x.value) : Number(x.value);
+          return '<tr><td>' + fmtDate(x.as_of) + '</td><td class="num' + (val < -0.004 ? ' neg' : '') + '">' + money(val) + '</td><td>' + esc(x.source || '') + '</td><td>' + esc(x.note || '') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="muted">No ' + word.toLowerCase() + ' has been entered yet.</div>') +
+        (extra > 0 ? '<div class="muted" style="margin-top:8px;max-width:760px">This account also has ' + extra + (extra === 1 ? ' entry' : ' entries') + ' in its register. They still count toward the balance and are shown again if individual transactions are turned back on.</div>' : '');
+    } catch (e) { if ($('balHist')) $('balHist').innerHTML = '<span style="color:var(--neg)">' + esc(fail(e)) + '</span>'; }
   }
   var SEC_KIND_LIST = ['Stock', 'Mutual Fund', 'Bond', 'Cash Equivalent', 'Insurance', 'Other', 'Market Index'];
   function paintSecList() {

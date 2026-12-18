@@ -1556,7 +1556,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '256';
+  var APP_VERSION = '257';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -1564,10 +1564,10 @@
       document.getElementById('updGo').onclick = function () {   // asks the server for a fresh copy first, so the reload cannot land on the copy the browser saved
         var go = this, say = b.querySelector('span'); if (go.disabled) return; go.disabled = true; say.textContent = 'Getting the newer version…';
         var page = location.href.split('#')[0].split('?')[0];
-        fetch(page, { cache: 'reload' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+        fetch(page + '?v=' + v, { cache: 'reload' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {   // asked for by version number, so no saved copy along the way can answer for it
           var m = /var APP_VERSION = '(\d+)'/.exec(t || '');
           if (m && Number(m[1]) < Number(v)) { say.textContent = 'Version ' + v + ' is still on its way. Try again in a few minutes.'; go.textContent = 'Try Again'; go.disabled = false; return; }
-          location.reload();
+          location.replace(page + '?v=' + v);
         }).catch(function () { location.reload(); });
       }; document.getElementById('updNo').onclick = function () { b.remove(); window.__faSnooze = Date.now() + 30 * 60000; }; };
     var check = function () { if (window.__faSnooze && Date.now() < window.__faSnooze) return; var old = document.getElementById('faVer'); if (old) old.remove(); var sc = document.createElement('script'); sc.id = 'faVer'; sc.src = 'version.js?t=' + Date.now(); sc.onerror = function () {}; document.head.appendChild(sc); };
@@ -1577,10 +1577,12 @@
     var ub = document.getElementById('updBtn'); if (ub) ub.onclick = function () {
       if (ub.disabled) return; ub.disabled = true; ub.textContent = 'Checking\u2026'; var done = function () { ub.disabled = false; ub.textContent = 'Update'; };
       var page = location.href.split('#')[0].split('?')[0], num = function (re, t) { var m = re.exec(t || ''); return m ? Number(m[1]) : 0; };
-      Promise.all([fetch(page, { cache: 'reload' }).then(function (r) { return r.ok ? r.text() : ''; }), fetch('version.js?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).catch(function () { return ''; })]).then(function (r) {
+      // Both are asked for under a one-time address, so neither the browser nor the server's delivery network can answer with a copy it saved earlier.
+      var stamp = Date.now();
+      Promise.all([fetch(page + '?t=' + stamp, { cache: 'reload' }).then(function (r) { return r.ok ? r.text() : ''; }), fetch('version.js?t=' + stamp, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).catch(function () { return ''; })]).then(function (r) {
         var here = Number(APP_VERSION), got = num(/var APP_VERSION = '(\d+)'/, r[0]), told = num(/__faLatest\('(\d+)'\)/, r[1]);
-        if (got > here) { location.reload(); return; }
-        done(); say(told > here ? 'Version ' + told + ' is on its way but has not reached this computer yet. Try again in a few minutes.' : 'You have the latest version (' + APP_VERSION + ').');
+        if (got > here) { location.replace(page + '?v=' + got); return; }
+        done(); say(told > here ? 'Version ' + told + ' is on its way but has not reached this computer yet. Try again in a few minutes.' : 'This is the newest version the server has (' + APP_VERSION + '). A version merged in the last few minutes can take a few more to be published; try again shortly.');
       }).catch(function () { done(); say('The check could not reach the server. Check your connection and try again.'); });
     };
   })();

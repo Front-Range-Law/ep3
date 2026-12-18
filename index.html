@@ -298,7 +298,7 @@
   body.off-planning-inventory header nav button[data-view=inventory], body.off-planning-details #estBox, body.off-sync-hotdocs #hdOpen,
   body.off-ask #askBtn,
   #main.bal-only #regBar, #main.bal-only #dlBox, #main.bal-only #dlInvBox, #main.bal-only #regTable, #main.bal-only #regMore, #main.bal-only #batchBar, #main.bal-only #entry { display: none !important; }
-  #ftTable tr.ft-sub td:nth-child(2) { padding-left: 34px; } #ftTable tr.ft-sub td:first-child { padding-left: 34px; } #ftTable tr.ft-grp td { background: #f6f8fa; } #ftTable tr.ft-grp td:nth-child(2) { white-space: nowrap; } #ftTable .ft-an { margin-left: 14px; font-size: 12px; font-weight: 400; } #ftTable .ft-an button { font-size: 12px; margin-left: 4px; } #ftTable .ft-tw { cursor: pointer; display: inline-block; width: 18px; color: var(--muted); user-select: none; }
+  #ftTable tr.ft-sub td:nth-child(2) { padding-left: 28px; white-space: nowrap; } #ftTable tr.ft-sub td:nth-child(2) input { margin: 0 8px 0 0; vertical-align: middle; } #ftTable tr.ft-grp td { background: #f6f8fa; } #ftTable tr.ft-grp td:nth-child(2) { white-space: nowrap; } #ftTable .ft-an { margin-left: 14px; font-size: 12px; font-weight: 400; } #ftTable .ft-an button { font-size: 12px; margin-left: 4px; } #ftTable .ft-tw { cursor: pointer; display: inline-block; width: 18px; color: var(--muted); user-select: none; }
 </style>
 </head>
 <body>
@@ -1556,7 +1556,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '254';
+  var APP_VERSION = '256';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -4287,39 +4287,48 @@
   function drawIdeas() { $('main').innerHTML = '<h2>Updates &amp; Enhancements</h2><div id="ideaBody"></div>'; ideasLoad(); }
   // One list for every database. It is kept in one of them (its home): the database named Firm when there is one, otherwise
   // the first one saved on this computer. Whichever database is open, the list is read from and saved to its home.
-  var ideaHome = { db: null, client: null, ready: false, local: [] };
-  function ideaHomeDb() { var l = dbList(), pick = store.get('fa_ideashome') || ''; return l.filter(function (d) { return d.url === pick; })[0] || l.filter(function (d) { return /firm/i.test(d.name); })[0] || l[0] || null; }
-  function ideaDb() { return ideaHome.client || sb; }
-  async function ideaHomeOpen() {
-    var h = ideaHomeDb(), cur = store.get('fa_url'); ideaHome.db = h; ideaHome.client = null; ideaHome.ready = true; ideaHome.local = [];
-    if (!h || h.url === cur) return true;
-    if (!ideaHome.cache || ideaHome.cache.url !== h.url) ideaHome.cache = { url: h.url, client: window.supabase.createClient(h.url, h.key) };
-    var s = await ideaHome.cache.client.auth.getSession(); if (!(s.data && s.data.session)) { ideaHome.ready = false; return false; }
-    ideaHome.client = ideaHome.cache.client;
-    try { var loc = await sb.from('app_idea').select('*').order('created_at'); ideaHome.local = (!loc.error && loc.data) || []; } catch (e) { ideaHome.local = []; }   // anything still saved only in the database that is open
-    return true;
+  // Updates & Enhancements is one list everywhere. Every database keeps a full copy, and the copies are brought into line whenever this
+  // computer is signed in to more than one of them: an item missing on one side is added there, and where both have it the later change wins.
+  // A deleted item is kept as a hidden marker, so the deletion carries across too instead of the item coming back from the other copy.
+  var ideaLink = { on: [], off: [], cache: {}, err: '' };
+  var IDEA_COLS = ['title', 'details', 'kind', 'status', 'claude_prompt', 'created_at', 'updated_at'];
+  function ideaDb() { return sb; }
+  function ideaRow(x) { var r = {}; IDEA_COLS.forEach(function (k) { if (x[k] !== undefined) r[k] = x[k]; }); if (x.deleted_at) r.deleted_at = x.deleted_at; return r; }
+  async function ideaOthers() {
+    var cur = store.get('fa_url'), l = dbList().filter(function (d) { return d.url !== cur; }), on = [], off = [];
+    for (var i = 0; i < l.length; i++) { var d = l[i];
+      try { var c = ideaLink.cache[d.url] || (ideaLink.cache[d.url] = window.supabase.createClient(d.url, d.key)), g = await c.auth.getSession(); if (g.data && g.data.session) on.push({ name: d.name, client: c }); else off.push(d.name); }
+      catch (e) { off.push(d.name); } }
+    ideaLink.on = on; ideaLink.off = off;
   }
-  function ideaHomeNote() { var l = dbList(), h = ideaHome.db; if (l.length < 2 || !h) return '';
-    var cur = l.filter(function (d) { return d.url === store.get('fa_url'); })[0], n = ideaHome.local.length;
-    return '<div class="ins-panel" id="ideaHomeBox" style="margin:0 0 12px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>This is one list for every database. It is kept in <strong>' + esc(h.name) + '</strong>.</span>' +
-      '<label for="ideaHomeSel" class="muted" style="margin:0">Keep It In</label><select id="ideaHomeSel" style="width:auto">' + l.map(function (d) { return '<option value="' + esc(d.url) + '"' + (d.url === h.url ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select></div>' +
-      (n ? '<div style="margin-top:8px">' + n + (n === 1 ? ' item is' : ' items are') + ' still saved only in ' + esc(cur ? cur.name : 'this database') + '. <button type="button" id="ideaMove" class="primary" style="padding:2px 10px;font-size:13px">Move ' + (n === 1 ? 'It' : 'Them') + ' to the Shared List</button> <span id="ideaMoveMsg" class="muted"></span></div>' : '') + '</div>'; }
-  function ideaHomeWire() {
-    if ($('ideaHomeSel')) $('ideaHomeSel').onchange = function () { store.set('fa_ideashome', this.value); ideasLoad(); };
-    if ($('ideaMove')) $('ideaMove').onclick = async function () { this.disabled = true; var moved = 0;
-      try { for (var i = 0; i < ideaHome.local.length; i++) { var x = ideaHome.local[i], row = { title: x.title, details: x.details, kind: x.kind, status: x.status, created_at: x.created_at, updated_at: x.updated_at }; if (x.claude_prompt != null) row.claude_prompt = x.claude_prompt;
-          var a = await ideaHome.client.from('app_idea').insert(row); if (a.error) throw a.error; var d = await sb.from('app_idea').delete().eq('id', x.id); if (d.error) throw d.error; moved++; }
-        ideasLoad(); }
-      catch (e) { $('ideaMoveMsg').textContent = (moved ? moved + ' moved, then: ' : '') + fail(e); this.disabled = false; } };
+  async function ideaSync() {
+    ideaLink.err = ''; try { await ideaOthers(); } catch (e0) { return; } if (!ideaLink.on.length) return;
+    var mine = await sb.from('app_idea').select('*'); if (mine.error) return; var A = {}; (mine.data || []).forEach(function (x) { A[x.id] = x; });
+    var must = function (r) { if (r && r.error) throw r.error; };
+    for (var i = 0; i < ideaLink.on.length; i++) { var o = ideaLink.on[i];
+      try { var theirs = await o.client.from('app_idea').select('*'); must(theirs); var B = {}; (theirs.data || []).forEach(function (x) { B[x.id] = x; });
+        var ids = Object.keys(A).concat(Object.keys(B).filter(function (k) { return !A[k]; }));
+        for (var j = 0; j < ids.length; j++) { var id = ids[j], a = A[id], b = B[id];
+          if (a && !b) must(await o.client.from('app_idea').insert(Object.assign({ id: id }, ideaRow(a))));
+          else if (!a && b) { must(await sb.from('app_idea').insert(Object.assign({ id: id }, ideaRow(b)))); A[id] = b; }
+          else { var ta = Date.parse(a.updated_at) || 0, tb = Date.parse(b.updated_at) || 0;
+            if (ta > tb) must(await o.client.from('app_idea').update(ideaRow(a)).eq('id', id));
+            else if (tb > ta) { must(await sb.from('app_idea').update(ideaRow(b)).eq('id', id)); A[id] = b; } } } }
+      catch (e) { ideaLink.err = 'Could not bring ' + o.name + ' into line: ' + fail(e); } }
   }
+  function ideaHomeNote() { if (dbList().length < 2) return '';
+    return '<div class="ins-panel" id="ideaHomeBox" style="margin:0 0 12px">This is one list for every database and every Ultimate Client.' +
+      (ideaLink.on.length ? ' In step with <strong>' + ideaLink.on.map(function (o) { return esc(o.name); }).join(', ') + '</strong>.' : '') +
+      (ideaLink.off.length ? ' This computer is not signed in to <strong>' + ideaLink.off.map(esc).join(', ') + '</strong>, so that copy catches up the next time it is opened and signed in here.' : '') +
+      (ideaLink.err ? '<div style="color:var(--neg);margin-top:6px">' + esc(ideaLink.err) + '</div>' : '') + '</div>'; }
+  function ideaHomeWire() {}
   async function ideasLoad() {
     var box = $('ideaBody'); if (!box) return; box.innerHTML = '<div class="empty">Loading...</div>';
-    if (!(await ideaHomeOpen())) { if (view !== 'ideas' || !$('ideaBody')) return;
-      $('ideaBody').innerHTML = ideaHomeNote() + '<div class="notice">This list is kept in the <strong>' + esc(ideaHome.db.name) + '</strong> database, and this computer is not signed in to it. Use the Database selector at the top to open ' + esc(ideaHome.db.name) + ' and sign in once; after that the list shows here whichever database is open.</div>'; ideaHomeWire(); return; }
+    try { await ideaSync(); } catch (e) {}
     var r = await ideaDb().from('app_idea').select('*').order('created_at', { ascending: false });
     if (view !== 'ideas' || !$('ideaBody')) return;
     if (r.error) { $('ideaBody').innerHTML = '<div class="notice">' + (/app_idea|schema cache|does not exist|relation/i.test(fail(r.error)) ? 'This list needs the Updates and Enhancements database step, which has not been run yet.' : 'Could not load the list: ' + esc(fail(r.error))) + '</div>'; return; }
-    ideas.list = r.data || []; ideas.hasPrompt = ideas.list.length ? ('claude_prompt' in ideas.list[0]) : !(await ideaDb().from('app_idea').select('claude_prompt').limit(1)).error; ideasPaint();
+    ideas.list = (r.data || []).filter(function (x) { return !x.deleted_at; }); ideas.hasPrompt = ideas.list.length ? ('claude_prompt' in ideas.list[0]) : !(await ideaDb().from('app_idea').select('claude_prompt').limit(1)).error; ideasPaint();
   }
   function ideasPaint() {
     var box = $('ideaBody'); if (!box) return; var all = ideas.list, closed = function (x) { return x.status === 'Done' || x.status === 'Dropped'; }, nDone = all.filter(closed).length;
@@ -4355,10 +4364,10 @@
     ideaHomeWire();
     $('idAdd').onclick = function () { form(null); };
     [].slice.call(box.querySelectorAll('[data-id-status]')).forEach(function (sel) { sel.onchange = async function () { var x = lstFind(ideas.list, sel.dataset.idStatus); if (!x) return; var r = await ideaDb().from('app_idea').update({ status: sel.value, updated_at: new Date().toISOString() }).eq('id', x.id);
-      if (r.error) { note(fail(r.error), true); } else { x.status = sel.value; note(''); } ideasPaint(); }; });
+      if (r.error) { note(fail(r.error), true); } else { x.status = sel.value; note(''); ideaSync().catch(function () {}); } ideasPaint(); }; });
     $('idTable').onclick = async function (ev) { var b = ev.target.closest('[data-ls]'); if (!b) return; var x = lstFind(ideas.list, b.dataset.id); if (!x) return;
       if (b.dataset.ls === 'edit') { form(x); $('idEdit').scrollIntoView({ block: 'nearest' }); }
-      if (b.dataset.ls === 'del') { if (!window.confirm('Delete this item?\n\n' + x.title + '\n\nThis cannot be undone. To keep a record, set its status to Done or Dropped instead.')) return; var r = await ideaDb().from('app_idea').delete().eq('id', x.id); if (r.error) { note(fail(r.error), true); ideasPaint(); } else { note('Item deleted.'); ideasLoad(); } } };
+      if (b.dataset.ls === 'del') { if (!window.confirm('Delete this item?\n\n' + x.title + '\n\nThis cannot be undone. To keep a record, set its status to Done or Dropped instead.')) return; var now = new Date().toISOString(), r = await sb.from('app_idea').update({ deleted_at: now, updated_at: now }).eq('id', x.id); if (r.error && /deleted_at/.test(fail(r.error))) r = await sb.from('app_idea').delete().eq('id', x.id); if (r.error) { note(fail(r.error), true); ideasPaint(); } else { note('Item deleted.'); ideasLoad(); } } };
   }
   // ---------- feature switches (saved for the whole database; only an owner can change them) ----------
   // Feature switches, as an outline: each group has parts that can be turned off one at a time. A group that is off turns off every part under it.
@@ -4415,8 +4424,9 @@
     if (!feat.ready) { box.innerHTML = '<div class="notice">' + (feat.missing ? 'Feature switches need the Feature Switches database step, which has not been run yet. Until then every feature is on.' : 'The feature switches could not be read. Every feature is on.') + '</div>'; return; }
     var owner = feat.role === 'owner';
     var row = function (f, grp) { var k = f[0], sub = !!grp, held = sub && (!!feat.off[grp[0]] || !!(FEAT_NEEDS[k] && feat.off[FEAT_NEEDS[k]])), on = !featOff(k);
-      return '<tr class="' + (sub ? 'ft-sub' : 'ft-grp') + '" data-ft-row="' + k + '"' + (sub && feat.shut[grp[0]] ? ' style="display:none"' : '') + '><td><input type="checkbox" data-feat="' + k + '" id="ft_' + k.replace('.', '_') + '" style="width:auto"' + (on ? ' checked' : '') + (owner && !held ? '' : ' disabled') + ' aria-label="' + esc(f[1]) + '"></td>' +
-        '<td>' + (sub ? '' : (f[3].length ? '<span class="ft-tw" data-ft-tw="' + k + '" role="button" tabindex="0" aria-expanded="' + (feat.shut[k] ? 'false' : 'true') + '" title="Show or hide the parts of this group">' + (feat.shut[k] ? '&#9656;' : '&#9662;') + '</span>' : '<span class="ft-tw"></span>')) +
+      var box = '<input type="checkbox" data-feat="' + k + '" id="ft_' + k.replace('.', '_') + '" style="width:auto"' + (on ? ' checked' : '') + (owner && !held ? '' : ' disabled') + ' aria-label="' + esc(f[1]) + '">';
+      return '<tr class="' + (sub ? 'ft-sub' : 'ft-grp') + '" data-ft-row="' + k + '"' + (sub && feat.shut[grp[0]] ? ' style="display:none"' : '') + '><td>' + (sub ? '' : box) + '</td>' +
+        '<td>' + (sub ? box : (f[3].length ? '<span class="ft-tw" data-ft-tw="' + k + '" role="button" tabindex="0" aria-expanded="' + (feat.shut[k] ? 'false' : 'true') + '" title="Show or hide the parts of this group">' + (feat.shut[k] ? '&#9656;' : '&#9662;') + '</span>' : '<span class="ft-tw"></span>')) +
         '<label for="ft_' + k.replace('.', '_') + '" style="margin:0;font-weight:' + (sub ? '400' : '600') + '">' + esc(f[1]) + '</label>' + (!sub && owner && f[3].length ? '<span class="ft-an"><button type="button" class="link" data-ft-set="all" data-ft-grp="' + k + '" title="Turns on this group and every part under it">All</button> <button type="button" class="link" data-ft-set="none" data-ft-grp="' + k + '" title="Turns off every part under this group">None</button></span>' : '') + '</td><td class="muted">' + esc(f[2] || '') + (held ? (feat.off[grp[0]] ? ' <em>Off with its group.</em>' : ' <em>Off with Individual Transactions.</em>') : '') + '</td></tr>'; };
     box.innerHTML = '<div class="sub" style="margin:0 0 10px">Turn off the parts of the app you do not use. Each group has parts that can be turned off one at a time; turning a group off turns off everything under it. A switch here applies to everyone who signs in to this database. Turning something off only hides it: nothing is deleted, and it all comes back when you turn it on again.' + (owner ? '' : ' <strong>Only an owner can change these.</strong>') + '</div>' + lst.msg +
       '<div class="toolbar" style="margin:0 0 8px"><button type="button" id="ftFold">' + (FEATS.some(function (g) { return g[3].length && !feat.shut[g[0]]; }) ? 'Collapse All' : 'Expand All') + '</button>' + (owner ? '<button type="button" data-ft-set="all" data-help="Turns every feature on.">Select All</button><button type="button" data-ft-set="none" data-help="Turns every feature off. This list stays, so anything can be turned back on.">Select None</button>' : '') + '</div>' +

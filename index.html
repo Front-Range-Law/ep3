@@ -51,13 +51,48 @@
   header #ucSel { max-width: 230px; font-weight: 600; }
   header #dbSel { max-width: 150px; }
   header .who { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  @media (max-width: 1500px) { header .who { display: none; } }
   header .brand { font-weight: 700; font-size: 16px; margin-right: 8px; }
   header nav { display: flex; flex-wrap: wrap; gap: 4px; }
   header nav button { background: none; border: 0; color: #c9d3dd; padding: 6px 10px; border-radius: 6px; }
   header nav button.on { background: rgba(255,255,255,.14); color: #fff; }
   header .spacer { flex: 1; }
-  header .who { color: #c9d3dd; font-size: 13px; }
+  header { min-width: 0; max-width: 100vw; box-sizing: border-box; }
+  #navGroups { display: flex; flex-wrap: wrap; gap: 4px; }
+  #navGroups button { background: none; border: 0; color: #c9d3dd; padding: 7px 14px; border-radius: 6px; font-size: 15px; }
+  #navGroups button.on { background: rgba(255,255,255,.16); color: #fff; font-weight: 600; }
+  #navBurger { display: none; font-size: 18px; padding: 4px 11px; }
+  .user-menu { position: relative; }
+  #userBtn { width: 34px; height: 34px; border-radius: 50%; border: 0; background: #3a4a5a; color: #fff; font-weight: 600; font-size: 13px; padding: 0; }
+  #userPop { position: absolute; right: 0; top: 40px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 12px; z-index: 70; min-width: 220px; display: grid; gap: 10px; white-space: normal; }
+  #userPop.hidden { display: none; }
+  #userPop .who { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  #ctxBar { flex: none; width: calc(100% + 32px); box-sizing: border-box; margin: 2px -16px -6px; padding: 6px 16px; background: #174a6d; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  #ctxBar.hidden { display: none; }
+  #ctxBar .ctx-label { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #cfe2ef; }
+  #ctxBar #ucSel { font-size: 15px; max-width: 340px; }
+  header #subNav { flex: none; width: calc(100% + 32px); box-sizing: border-box; margin: 0 -16px -8px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); gap: 2px; align-items: center; }
+  header #subNav button { color: var(--muted); border-radius: 0; padding: 10px 13px 7px; border-bottom: 3px solid transparent; }
+  header #subNav button.on { background: none; color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+  header #subNav button.grp-off { display: none !important; }
+  header #subNav select { background: var(--panel); color: var(--ink); border-color: var(--line); margin: 4px 0; }
+  #rptBar > .seg:first-child { display: none; }   /* the three reports are chosen in the row under the top bar */
+  body[data-view=client] #main > :not(h2):not(.sub):not(#ucPanel):not(#ucOff):not(.notice) { display: none; }
+  body[data-view=entities] #ucPanel, body[data-view=entities] #ucOff { display: none; }
+  #sideFilt summary { cursor: pointer; color: var(--accent); font-size: 13px; } #sideFilt summary span { color: var(--muted); } #sideFilt[open] summary { margin-bottom: 8px; } #sideFilt > label { margin-bottom: 8px; }
+  #acctSetup { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); } #acctSetup.hidden { display: none; }
+  @media (max-width: 1100px) { header .brand #appVer { display: none; } #navGroups button { padding: 7px 9px; } header #dbSel { max-width: 120px; } }
+  @media (max-width: 760px) {
+    #navBurger { display: inline-block; }
+    header:not(.nav-open) #dbSel, header:not(.nav-open) #updBtn { display: none; }
+    header.nav-open #dbSel, header.nav-open #updBtn { order: 5; flex-basis: 100%; max-width: none; text-align: left; }
+    header .spacer { order: 1; } header #askBtn { order: 2; } header .user-menu { order: 3; }
+    #navGroups { display: none; flex-basis: 100%; flex-direction: column; order: 5; }
+    header.nav-open #navGroups { display: flex; }
+    #navGroups button { text-align: left; padding: 12px 14px; }
+    header #subNav { flex-wrap: nowrap; overflow-x: auto; order: 7; } #ctxBar { order: 6; }
+    header #subNav button { white-space: nowrap; padding: 12px 11px 9px; }
+    header .brand { font-size: 15px; margin-right: 0; } header .brand #appVer { display: none; }
+  }
   header select { background: rgba(255,255,255,.1); color: #fff; border-color: rgba(255,255,255,.35); max-width: 240px; }
   header select option { color: var(--ink); }
   header .ghost { background: none; color: #fff; border-color: rgba(255,255,255,.35); }
@@ -292,7 +327,7 @@
   body.off-entities-tab header nav button[data-view=entities], body.off-entities-picker #entSel, body.off-entities-picker #acctEnt, body.off-entities-picker #rptEnt, body.off-entities-picker label[for=rptEnt], body.off-entities-owners #acctOwn, body.off-entities-owners #rptOwn,
   body.off-entities-picker[data-lists-tab=accounts] #lsTable tr > :nth-child(3), body.off-entities-picker[data-lists-tab=accounts] #lsTable tr > :nth-child(4),
   body.off-investments-holdings #holdings, body.off-investments-holdings #secNew, body.off-investments-holdings #secActBtn, body.off-investments-holdings #secEntry, body.off-investments-holdings #secAct, body.off-investments-list [data-lstab=securities],
-  body.off-contacts-tab header nav button[data-view=contacts], body.off-sync-leap #leapOpen,
+  body.off-contacts-tab header nav button[data-view=contacts], body.off-sync-leap #leapOpen, body.off-sync-leap #syncLeap, body.off-sync-hotdocs #syncHd,
   body.off-property-insurance #acctIns, body.off-property-insurance [data-add-policy], body.off-property-organize a[data-organize], body.off-property-organize #acctSub,
   body.off-scheduled-tab header nav button[data-view=scheduled], body.off-txns header nav button[data-view=scheduled], body.off-scheduled-memorized [data-lstab=memorized], body.off-txns [data-lstab=memorized],
   body.off-scheduled-bills header nav button[data-view=bills], body.off-txns header nav button[data-view=bills],
@@ -343,29 +378,44 @@
 <datalist id="ownerNames"></datalist>
 <div id="app" class="hidden">
   <header>
+    <button type="button" class="ghost" id="navBurger" aria-label="Menu" aria-expanded="false">&#9776;</button>
     <span class="brand">Finance &amp; Planning <span id="appVer" style="font-size:11px;font-weight:normal;opacity:.7;margin-left:4px" title="The version of the app that is open now"></span></span>
-    <nav>
-      <button data-view="accounts" class="on">Accounts</button>
-      <button data-view="reports">Reports</button>
-      <button data-view="report">Income and Spending</button>
-      <button data-view="review">Review List</button>
-      <button data-view="entities">Entities</button>
-      <button data-view="contacts">Contacts</button>
-      <button data-view="scheduled" id="navSched">Scheduled</button>
-      <button data-view="bills" id="navBills" title="Bills waiting to be paid at Wells Fargo or First Interstate">Bills To Pay</button>
-      <button data-view="lists">Lists</button>
-      <button data-view="inventory" title="Every asset and obligation with its value, date and source. Add an item or change a value here without keeping a register.">Inventory</button>
-      <button data-view="connections" title="Connect your banks and download transactions automatically">Connections</button>
-      <button data-view="ideas" title="Ideas, questions and problems saved for later">Updates &amp; Enhancements</button>
-    </nav>
+    <div id="navGroups" role="navigation" aria-label="Main">
+      <button type="button" data-grp="accounts" class="on">Accounts</button>
+      <button type="button" data-grp="reports">Reports</button>
+      <button type="button" data-grp="planning">Planning</button>
+      <button type="button" data-grp="contacts">Contacts</button>
+      <button type="button" data-grp="setup">Setup</button>
+    </div>
     <span class="spacer"></span>
-    <button class="ghost" id="updBtn" title="Checks for a newer version of the app now and loads it if there is one">Update</button>
-    <button class="ghost" id="askBtn" title="Ask Claude a question about your books">Ask Claude</button>
     <select id="dbSel" aria-label="Database" title="The database that is open. Each database has its own sign-in." class="hidden"></select>
-    <select id="ucSel" aria-label="Ultimate Client" title="The Ultimate Client whose books are open" class="hidden"></select>
-    <select id="entSel" aria-label="Show one entity" title="Show one entity" class="hidden"></select>
-    <span class="who" id="who"></span>
-    <button class="ghost" id="signOut">Sign Out</button>
+    <button class="ghost" id="askBtn" title="Ask Claude a question about your books">Ask Claude</button>
+    <button class="ghost" id="updBtn" title="Checks for a newer version of the app now and loads it if there is one">Update</button>
+    <div class="user-menu">
+      <button type="button" id="userBtn" aria-haspopup="true" aria-expanded="false" aria-label="Your sign-in and Sign Out" title="Your sign-in and Sign Out"></button>
+      <div id="userPop" class="hidden"><div class="who" id="who"></div><button type="button" id="signOut">Sign Out</button></div>
+    </div>
+    <div id="ctxBar" class="hidden"><span class="ctx-label" id="ctxLabel">Client</span><select id="ucSel" aria-label="Ultimate Client" title="The Ultimate Client whose books are open" class="hidden"></select><span class="spacer"></span><span id="ctxEnt"></span></div>
+    <nav id="subNav" aria-label="Section">
+      <button data-view="accounts" data-g="accounts" class="on">Registers</button>
+      <button data-view="review" data-g="accounts">Review List</button>
+      <button data-view="scheduled" data-g="accounts" id="navSched">Scheduled</button>
+      <button data-view="bills" data-g="accounts" id="navBills" title="Bills waiting to be paid at Wells Fargo or First Interstate">Bills To Pay</button>
+      <button data-view="reports" data-g="reports" data-rw="bs">Balance Sheet</button>
+      <button data-view="reports" data-g="reports" data-rw="own">Balance Sheet by Owner</button>
+      <button data-view="reports" data-g="reports" data-rw="pl">Profit and Loss</button>
+      <button data-view="report" data-g="reports">Income and Spending</button>
+      <button data-view="client" data-g="planning" title="The Ultimate Client whose books are open, its household members and its matters">Client &amp; Household</button>
+      <button data-view="entities" data-g="planning">Entities</button>
+      <button data-view="inventory" data-g="planning" title="Every asset and obligation with its value, date and source. Add an item or change a value here without keeping a register.">Inventory</button>
+      <button data-view="contacts" data-g="contacts">Contacts</button>
+      <button data-view="lists" data-g="setup">Lists</button>
+      <button data-view="features" data-g="setup" title="Turn parts of the app on or off for everyone who uses this database">Features</button>
+      <button data-view="connections" data-g="setup" title="Connect your banks and download transactions automatically, and bring information in from HotDocs and LEAP">Connections &amp; Sync</button>
+      <button data-view="activity" data-g="setup" title="Who added, changed or deleted what, and when">Activity</button>
+      <button data-view="ideas" data-g="setup" title="Ideas, questions and problems saved for later">Updates &amp; Enhancements</button>
+      <span class="spacer"></span><span id="subEnt"><select id="entSel" aria-label="Show one entity" title="Show one entity" class="hidden"></select></span>
+    </nav>
   </header>
   <aside id="askPanel" class="hidden noprint" aria-label="Ask Claude"></aside>
   <div class="body">
@@ -380,11 +430,13 @@
       <div class="side-tools">
         <form id="sideSearch" role="search" style="margin:0 0 8px"><input type="search" id="sideQ" placeholder="Search Everything" aria-label="Search every account for a payee, memo, check number or amount" data-help="Looks in every account for a payee, memo, check number or amount. Type what you are looking for and press Enter."></form>
         <input type="search" id="acctFilter" placeholder="Find an Account" aria-label="Find an account">
+        <details id="sideFilt"><summary>Filters <span id="sideFiltSum"></span></summary>
         <label><input type="checkbox" id="hideZero" checked> Hide Accounts with a Zero Balance</label>
         <label data-help="Shows only the bank, investment, credit card and loan accounts that do not carry a reconciled check mark, meaning they have not been reconciled in the last 45 days. Property and insurance are left out because they are not reconciled."><input type="checkbox" id="onlyUnrec"> Only Unreconciled Accounts</label>
         <label data-help="Groups bank, investment, credit card and loan accounts under the firm that holds them, with a total for each firm. Click a firm to fold or unfold it. The firm is the Institution in Account Details; when that is blank, accounts whose names begin the same way are grouped together."><input type="checkbox" id="byFirm"> Group Accounts by Firm</label>
-        <label data-help="Accounts marked Closed or Hidden on the Lists tab are left out of this list unless this is ticked. Their balances count in the totals either way."><input type="checkbox" id="showShut"> Show Closed and Hidden Accounts</label>
+        <label data-help="Accounts marked Closed or Hidden under Setup, Lists are left out of this list unless this is ticked. Their balances count in the totals either way."><input type="checkbox" id="showShut"> Show Closed and Hidden Accounts</label>
         <label data-help="Folds every section of the account list down to its heading and total. Untick it to open every section and group again. You can still click any one heading to open or fold just that section."><input type="checkbox" id="foldAll"> Collapse All</label>
+        </details>
       </div>
       <div id="acctList"></div>
     </aside>
@@ -508,7 +560,7 @@
       accounts = r.data || [];
       if (!accounts.length) { $('main').innerHTML = uc.list.length > 1 ? '<div class="notice">' + esc(ucName()) + ' has no accounts yet. Use Add Account in the list at the left to start.</div>' : '<div class="notice">You are signed in, but no accounts are visible. This login may not be on the member list yet.</div>'; }
       await featLoad();
-      await loadEntities(); drawSidebar(); setView(uc.land ? 'entities' : 'accounts'); uc.land = false; dlCounts(); recMarksLoad(); askStore.resume(); loadFirms(); loadLists(); loadMemorized(); loadScheduled(); loadBills().then(billFromLink, billFromLink); titleLoad();
+      await loadEntities(); drawSidebar(); setView(uc.land ? 'client' : 'accounts'); uc.land = false; dlCounts(); recMarksLoad(); askStore.resume(); loadFirms(); loadLists(); loadMemorized(); loadScheduled(); loadBills().then(billFromLink, billFromLink); titleLoad();
     } catch (e) { $('main').innerHTML = '<div class="notice">Could not load accounts: ' + esc(fail(e)) + '</div>'; }
   }
 
@@ -899,7 +951,7 @@
     } catch (e1) { hd.ok = false; hd.msg = 'Stopped part way: ' + esc(fail(e1)) + ' Anything listed as Already Here below was saved before the stop.'; }
     hd.busy = false;
     await ucLoad2(); try { var ra = await sb.from('account_list').select('*').order('name'); if (!ra.error && ra.data) accounts = ra.data; } catch (e3) {}
-    await reloadEntities(); if (view === 'entities') drawEntities();
+    await reloadEntities(); if (entView()) drawEntities();
   }
   function hdWire() {
     var pick = function () { if ($('hdFile')) { $('hdFile').value = ''; $('hdFile').click(); } };
@@ -1069,7 +1121,7 @@
       var label = m[0].t.slice(0, n).join(' '); m.forEach(function (x) { out[x.a.id] = label; }); });
     return out;
   }
-  function drawSidebar() {
+  function drawSidebar() { sideFiltSum();
     var q = $('acctFilter').value.trim().toLowerCase(), hide = $('hideZero').checked, unrec = $('onlyUnrec').checked, html = '', assets = 0, debts = 0;
     var mine = accounts.filter(inEntity);
     var dlB = function (list) { var n = 0, c = (dl && dl.counts) || {}; list.forEach(function (a) { n += Number(c[a.id] || 0); }); return n ? '<span class="dlb" title="' + n + (n === 1 ? ' downloaded transaction is' : ' downloaded transactions are') + ' waiting for review">' + n + '</span>' : ''; };
@@ -1144,7 +1196,7 @@
       if (!list.length) html += '<div class="acct muted" style="cursor:default"><span class="name">' + (q ? 'No match' : (k[0] === 'insurance' && !all.length ? 'No policies yet' : all.length + ' with a zero balance')) + '</span></div>';
       html += '</div>';
     });
-    if (entFilter === 'assigned' && !mine.length) html = '<div class="acct muted" style="cursor:default;white-space:normal"><span class="name" style="white-space:normal">No accounts are assigned to an entity yet. Open an account and use Assign to an Entity, or use the Entities tab.</span></div>' + html;
+    if (entFilter === 'assigned' && !mine.length) html = '<div class="acct muted" style="cursor:default;white-space:normal"><span class="name" style="white-space:normal">No accounts are assigned to an entity yet. Open an account and use Assign to an Entity, or use Planning, Entities.</span></div>' + html;
     $('acctList').innerHTML = html;
   }
   $('acctFilter').oninput = drawSidebar; if (store.get('fa_hidezero') === '0') $('hideZero').checked = false;   // remembered, so accounts shown once stay shown next time
@@ -1163,10 +1215,44 @@
   $('acctList').onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { if (ev.target.closest('[data-add-acct]')) { ev.preventDefault(); addAccount(ev.target.closest('[data-add-acct]').dataset.addAcct); return; } if (ev.target.closest('[data-arch]')) { ev.preventDefault(); store.set('fa_insarch', store.get('fa_insarch') === '1' ? '0' : '1'); drawSidebar(); return; } if (ev.target.closest('[data-add-policy]')) { ev.preventDefault(); addPolicy(); return; } if (ev.target.closest('[data-organize]')) { ev.preventDefault(); setView('assets'); return; } var hd = ev.target.closest('[data-kind]'); if (hd) { ev.preventDefault(); toggleGroup(hd.dataset.kind); return; } } if (ev.key === 'Enter') { var el = ev.target.closest('.acct[data-id]'); if (el) openAccount(el.dataset.id); } };
 
   // ---------- navigation ----------
-  document.querySelector('header nav').onclick = function (ev) { var b = ev.target.closest('button[data-view]'); if (b) setView(b.dataset.view); };
+  // Five groups across the top; the row under them holds the pages of the group that is open.
+  var NAV_GRP = { search: 'accounts', assets: 'accounts', memorized: 'setup' }, navLast = {};
+  function navGroupOf(v) { var b = document.querySelector('#subNav button[data-view="' + v + '"]'); return (b && b.dataset.g) || NAV_GRP[v] || 'accounts'; }
+  function navOpen(b) { return getComputedStyle(b).display !== 'none'; }   // not switched off under Features
+  function navPaint() {
+    var g = navGroupOf(view), subs = [].slice.call(document.querySelectorAll('#subNav button[data-view]')), has = {};
+    document.body.dataset.view = view; navLast[g] = view;
+    subs.forEach(function (b) { b.classList.remove('grp-off'); if (b.dataset.view === 'activity') b.classList.toggle('hidden', feat.role !== 'owner'); if (b.dataset.rw === 'own') b.classList.toggle('hidden', featOff('entities.owners')); });
+    subs.forEach(function (b) { if (navOpen(b)) has[b.dataset.g] = 1; });
+    subs.forEach(function (b) { b.classList.toggle('grp-off', b.dataset.g !== g); b.classList.toggle('on', b.dataset.view === view && (!b.dataset.rw || b.dataset.rw === rpt.which)); });
+    [].slice.call(document.querySelectorAll('#navGroups button')).forEach(function (b) { b.classList.toggle('on', b.dataset.grp === g); b.classList.toggle('hidden', !has[b.dataset.grp]); });
+    var em = ($('who').textContent || '').trim(), nm = em.split('@')[0].split(/[._-]+/).filter(Boolean); $('userBtn').textContent = ((nm[0] || '?').charAt(0) + (nm[1] ? nm[1].charAt(0) : (nm[0] || '').charAt(1))).toUpperCase();
+    ctxPlace();
+  }
+  // The open client is named in a colored strip when the database holds more than one; the entity selector sits in the strip then, and beside the page row otherwise.
+  function ctxPlace() { var many = uc.list.length > 1, bar = $('ctxBar'), home = many ? $('ctxEnt') : $('subEnt'), sel = $('entSel'); if (!bar || !sel) return;
+    bar.classList.toggle('hidden', !many); if (sel.parentNode !== home) home.appendChild(sel);
+    var dl = dbList(), dn = dl.length > 1 ? (dl.filter(function (d) { return d.url === store.get('fa_url'); })[0] || {}).name : ''; $('ctxLabel').textContent = (dn ? dn + ' Database \u00b7 ' : '') + 'Client'; }
+  $('subNav').onclick = function (ev) { var b = ev.target.closest('button[data-view]'); if (!b) return; if (b.dataset.rw) rpt.which = b.dataset.rw; setView(b.dataset.view); };
+  $('navGroups').onclick = function (ev) { var b = ev.target.closest('button[data-grp]'); if (!b) return; var g = b.dataset.grp; document.querySelector('header').classList.remove('nav-open'); $('navBurger').setAttribute('aria-expanded', 'false');
+    var subs = [].slice.call(document.querySelectorAll('#subNav button[data-g="' + g + '"]')); subs.forEach(function (x) { x.classList.remove('grp-off'); });
+    var open = subs.filter(navOpen), last = open.filter(function (x) { return x.dataset.view === navLast[g]; })[0], go = last || open[0]; if (!go) { navPaint(); return; }
+    setView(go.dataset.view); };
+  $('navBurger').onclick = function () { var h = document.querySelector('header'), on = !h.classList.contains('nav-open'); h.classList.toggle('nav-open', on); this.setAttribute('aria-expanded', String(on)); };
+  $('userBtn').onclick = function (ev) { ev.stopPropagation(); var p = $('userPop'), on = p.classList.contains('hidden'); p.classList.toggle('hidden', !on); this.setAttribute('aria-expanded', String(on)); };
+  document.addEventListener('click', function (ev) { if (!$('userPop').classList.contains('hidden') && !ev.target.closest('.user-menu')) { $('userPop').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); } });
+  // Connections & Sync: the HotDocs and LEAP imports open on the Client & Household page, where what they add belongs
+  document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('#syncHd, #syncLeap'); if (!b) return; var id = b.id === 'syncHd' ? 'hdOpen' : 'leapOpen'; setView('client'); var n = 0, iv = setInterval(function () { if (view !== 'client' || ++n > 40) { clearInterval(iv); return; } if ($(id)) { clearInterval(iv); $(id).click(); $(id).scrollIntoView({ block: 'center' }); } }, 100); });
+  // the sidebar's filters fold into one line that says how many are on
+  function sideFiltSum() { var d = $('sideFilt'); if (!d) return; var on = [].slice.call(d.querySelectorAll('input[type=checkbox]')).filter(function (c) { return c.checked; }).length; $('sideFiltSum').textContent = on ? '(' + on + ' On)' : ''; }
+  (function () { var d = $('sideFilt'); d.open = store.get('fa_sidefilt') === '1'; d.addEventListener('toggle', function () { store.set('fa_sidefilt', d.open ? '1' : '0'); }); d.addEventListener('change', function () { setTimeout(sideFiltSum, 0); }); })();
+  function inLists() { return view === 'lists' || view === 'features' || view === 'activity'; }
+  function entView() { return view === 'entities' || view === 'client'; }
   function setView(v) {
     view = v;
-    document.querySelectorAll('header nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.view === v); });
+    if (v === 'client') drawEntities();
+    if (v === 'features' || v === 'activity') { lst.tab = v; drawLists(); }
+    if (v === 'lists' && (lst.tab === 'features' || lst.tab === 'activity')) lst.tab = 'categories';
     if (v === 'accounts') { if (current) openAccount(current.id); else $('main').innerHTML = '<div class="empty">Choose an account on the left to see its register.</div>'; }
     if (v === 'report') drawReport();
     if (v === 'reports') drawReports();
@@ -1182,6 +1268,7 @@
     if (v === 'assets') drawAssets();
     if (v === 'connections') drawConnections(); else if (conn.timer && !conn.pending) connStop();
     if (v === 'inventory') invLoad();
+    navPaint();
   }
 
   // ---------- register ----------
@@ -1218,7 +1305,7 @@
     current = accounts.filter(function (a) { return a.id === id; })[0]; if (!current) return;
     acctHistAdd(id);
     view = 'accounts';
-    document.querySelectorAll('header nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.view === 'accounts'); });
+    navPaint();
     var sameAcct = reg.acct === id; drawSidebar(); reg = { rows: [], total: 0, search: '', busy: false, sort: sameAcct ? reg.sort : 'date', dir: sameAcct ? reg.dir : 'desc', sel: sameAcct ? reg.sel : {}, status: sameAcct ? (reg.status || '') : '', dates: sameAcct && reg.dates ? reg.dates : { preset: '', from: '', to: '' }, acct: id };
     var a = current, inv = a.kind === 'investment';
     // The trail of collateral links followed from one account to the next. Opening any other account drops the trail.
@@ -1231,8 +1318,7 @@
       : stat(a.kind === 'insurance' && a.policy_cash_value != null ? 'Cash Value' : 'Balance', a.balance);
     $('main').innerHTML = '<div class="stick" id="acctHead">' + (function () { var last = acctBack && acctBack.acct === a.id && acctBackFrom() ? '<button type="button" id="acctBackBtn" style="padding:3px 12px;font-size:13px" title="Return to the account you were just on">&larr; Back to ' + esc(acctBackFrom().name) + '</button>' : '',
         home = bsBack ? '<button type="button" id="bsBackBtn" style="padding:3px 12px;font-size:13px" title="Return to the balance sheet you started from">' + (last ? '&#8676;' : '&larr;') + ' Back to ' + (bsBack.view === 'inventory' ? 'Inventory' : 'Balance Sheet') + '</button>' : '';
-        return last || home ? '<div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">' + last + home + '</div>' : ''; })() + '<h2 style="display:flex;align-items:center;gap:6px">' + acctArrows() + '<span id="acctName">' + esc(a.name) + '</span></h2><div class="sub" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>' + esc(labelFor(a.kind)) + (a.last_date ? ' &middot; Last Activity ' + fmtDate(a.last_date) : '') + '</span>' + (a.kind !== 'insurance' ? '<span id="acctKind"><button type="button" id="kindBtn" style="padding:3px 10px;font-size:13px" data-help="Moves this account to a different section of the account list, for example from Credit Cards to Loans & Other Obligations. Its transactions and balance are not changed.">Change Account Type</button></span>' : '') + '<span id="acctOwn"></span><span id="acctEnt"></span><span id="acctSub"></span><span id="acctRet"></span><span id="acctIns"></span>' + ((a.kind === 'asset' || a.kind === 'cash') ? '<span><button id="toInsBtn" style="padding:3px 10px;font-size:13px" title="List this account under Insurance instead">Move to Insurance</button></span>' : '') + '</div>' +
-      '<div class="stats" id="acctStats">' + stats + '</div><div id="bankBox"></div><div id="collBox"></div><div id="insBox"></div><div id="estBox"></div></div>' + (inv ? '<div class="toolbar" style="margin-top:10px"><button class="primary" id="secNew" data-help="Records a purchase, sale, dividend, reinvestment, shares added or removed, stock split or return of capital. Holdings and cost basis are updated for you.">New Securities Transaction</button></div><div id="secEntry"></div><div id="dlInvBox"></div><div id="holdings"></div><div id="secAct"></div><h4 id="cashHead"' + (store.get('fa_cashshut') === '1' ? ' class="shut"' : '') + '><span id="cashTog" role="button" tabindex="0" aria-expanded="' + (store.get('fa_cashshut') === '1' ? 'false' : 'true') + '" title="Show or hide the cash entries in this account" style="cursor:pointer;user-select:none"><span class="tw" style="display:inline-block;width:16px">' + (store.get('fa_cashshut') === '1' ? '&#9656;' : '&#9662;') + '</span>Cash Activity</span></h4>' : '') +
+        return last || home ? '<div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">' + last + home + '</div>' : ''; })() + '<h2 style="display:flex;align-items:center;gap:6px">' + acctArrows() + '<span id="acctName">' + esc(a.name) + '</span></h2><div class="sub" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>' + esc(labelFor(a.kind)) + (a.last_date ? ' &middot; Last Activity ' + fmtDate(a.last_date) : '') + '</span><button type="button" id="acctSetBtn" class="noprint" aria-expanded="' + (store.get('fa_acctset') === '1') + '" aria-controls="acctSetup" style="padding:3px 10px;font-size:13px" data-help="Shows or hides this account\u2019s setup: its type, owners, entity, retirement type, account details, estate details, history and whether it keeps a register.">Account Settings <span id="acctSetTw">' + (store.get('fa_acctset') === '1' ? '&#9652;' : '&#9662;') + '</span></button></div><div class="stats" id="acctStats">' + stats + '</div><div id="acctSetup" class="' + (store.get('fa_acctset') === '1' ? '' : 'hidden') + '"><div class="sub" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0">' + (a.kind !== 'insurance' ? '<span id="acctKind"><button type="button" id="kindBtn" style="padding:3px 10px;font-size:13px" data-help="Moves this account to a different section of the account list, for example from Credit Cards to Loans & Other Obligations. Its transactions and balance are not changed.">Change Account Type</button></span>' : '') + '<span id="acctOwn"></span><span id="acctEnt"></span><span id="acctSub"></span><span id="acctRet"></span><span id="acctIns"></span>' + ((a.kind === 'asset' || a.kind === 'cash') ? '<span><button id="toInsBtn" style="padding:3px 10px;font-size:13px" title="List this account under Insurance instead">Move to Insurance</button></span>' : '') + '</div><div id="acctSetTop"></div><div id="bankBox"></div><div id="collBox"></div><div id="estBox"></div></div><div id="insBox"></div></div>' + (inv ? '<div class="toolbar" style="margin-top:10px"><button class="primary" id="secNew" data-help="Records a purchase, sale, dividend, reinvestment, shares added or removed, stock split or return of capital. Holdings and cost basis are updated for you.">New Securities Transaction</button></div><div id="secEntry"></div><div id="dlInvBox"></div><div id="holdings"></div><div id="secAct"></div><h4 id="cashHead"' + (store.get('fa_cashshut') === '1' ? ' class="shut"' : '') + '><span id="cashTog" role="button" tabindex="0" aria-expanded="' + (store.get('fa_cashshut') === '1' ? 'false' : 'true') + '" title="Show or hide the cash entries in this account" style="cursor:pointer;user-select:none"><span class="tw" style="display:inline-block;width:16px">' + (store.get('fa_cashshut') === '1' ? '&#9656;' : '&#9662;') + '</span>Cash Activity</span></h4>' : '') +
       (a.kind === 'bank' || a.kind === 'credit_card' || a.kind === 'cash' || a.kind === 'liability' ? '<div id="dlBox"></div>' : '') +
       '<div class="toolbar stick" id="regBar"><button class="primary" id="newTxn">New Transaction</button><button id="recBtn">Reconcile</button>' + (a.kind === 'liability' || a.kind === 'credit_card' ? '<button type="button" id="updBal" data-help="Sets this account to the balance on your statement by entering one transaction for the difference. You choose the category for it, such as interest.">Update Balance</button>' : '') + (a.kind === 'bank' || a.kind === 'credit_card' || a.kind === 'cash' || a.kind === 'liability' ? '<button type="button" id="dlBtn" data-help="Reads files you downloaded from your bank or card company (Quicken Web Connect .qfx, .ofx, .qbo, or a .csv). You can pick several files at once, for different accounts; each one is sent to the account it belongs to. The transactions go to a review list first. Nothing is entered in the register until you accept it.">Import Downloaded Transactions</button><input type="file" id="dlFile" accept=".qfx,.ofx,.qbo,.csv,.txt" multiple style="display:none" aria-hidden="true" tabindex="-1">' : '') + '<input type="search" id="regSearch" placeholder="Search Payee, Memo, Category, Number or Amount" aria-label="Search this account"><label for="regStatus" class="inline" style="font-weight:normal;margin:0 0 0 4px;white-space:nowrap" data-help="Shows only the entries with the status you pick. Not Reconciled means everything that has not been through Reconcile yet, cleared or not. While a filter is on, the last column becomes a running total of just the entries shown.">Status <select id="regStatus" style="width:auto;margin-left:4px">' + [['', 'All'], ['n', 'Not Cleared'], ['c', 'Cleared'], ['open', 'Not Reconciled'], ['r', 'Reconciled']].map(function (o) { return '<option value="' + o[0] + '"' + (reg.status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
       '<label for="regDates" class="inline" style="font-weight:normal;margin:0 0 0 4px;white-space:nowrap" data-help="Shows only the entries dated in the range you pick. Choose Custom Dates to type a From date, a To date, or both. While a filter is on, the last column becomes a running total of just the entries shown.">Dates <select id="regDates" style="width:auto;margin-left:4px">' + REG_DATES.map(function (o) { return '<option value="' + o[0] + '"' + (reg.dates.preset === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
@@ -1240,6 +1326,11 @@
       '<button type="button" id="regDatesClear" data-help="Removes the date filter and shows all dates again. The search and Status filters are left as they are."' + (reg.dates.preset ? '' : ' style="display:none"') + '>Clear Dates</button>' +
       '<button type="button" class="calc-btn" data-calc data-help="Opens a small calculator that stays on screen while you work. Type a sum such as 1250 + 348.90 * 2, or use the buttons." aria-label="Calculator" title="Calculator"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="19" rx="2.2"/><rect x="7.5" y="5.5" width="9" height="4" rx=".8"/><path d="M8 13.2h.01M12 13.2h.01M16 13.2h.01M8 17.2h.01M12 17.2h.01M16 17.2h.01"/></svg>Calculator</button><span class="muted" id="regCount"></span><div id="regTotals" role="status" style="flex-basis:100%;display:none;font-size:13.5px;margin-top:2px"></div></div><div id="entry"></div><div id="batchBar"></div><div id="regTable"></div><div class="more" id="regMore"></div>';
     var onlyBal = balOnly(a); $('main').classList.toggle('bal-only', onlyBal); txnModeDraw(a); acctHistDraw(a);
+    (function () { var box = $('acctSetup'), btn = $('acctSetBtn'); if (!box || !btn) return;
+      var set = function (on, keep) { box.classList.toggle('hidden', !on); btn.setAttribute('aria-expanded', String(on)); $('acctSetTw').innerHTML = on ? '&#9652;' : '&#9662;'; if (keep) store.set('fa_acctset', on ? '1' : '0'); stickLayout(); };
+      btn.onclick = function () { set(box.classList.contains('hidden'), true); };
+      // a form that opens inside the folded settings (from a link elsewhere, say) must never open out of sight
+      if (window.MutationObserver) new MutationObserver(function (ms) { if (!box.classList.contains('hidden')) return; for (var i = 0; i < ms.length; i++) for (var j = 0; j < ms[i].addedNodes.length; j++) { var el = ms[i].addedNodes[j]; if (el.nodeType === 1 && (el.matches('form, .entry') || el.querySelector('form, input:not([type=checkbox]):not([type=hidden]), select, textarea'))) { set(true, false); return; } } }).observe(box, { childList: true, subtree: true }); })();
     if ($('updBal')) $('updBal').onclick = function () { updateBalanceForm(); };
     $('regStatus').onchange = function () { reg.status = this.value; reg.rows = []; reg.sel = {}; loadRegister(); };
     $('regDatesClear').onclick = function () { reg.dates = { preset: '', from: '', to: '' }; $('regDates').value = ''; $('regFrom').value = ''; $('regTo').value = ''; $('regCustom').style.display = 'none'; this.style.display = 'none'; stickLayout(); reg.rows = []; reg.sel = {}; loadRegister(); $('regDates').focus(); };
@@ -1560,7 +1651,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '260';
+  var APP_VERSION = '261';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -2528,7 +2619,7 @@
   function connPaint() {
     var main = $('main'); if (view !== 'connections' || !main) return;
     var st = conn.status || {}, ready = conn.ok && !st.error && st.configured, byId = {}; accounts.forEach(function (x) { byId[x.id] = x; });
-    var h = '<h2>Bank Connections</h2><div class="muted" style="max-width:860px;margin-bottom:12px">Connect a bank, card company, lender or investment firm through Plaid, choose which of your accounts each connected account feeds, and download. Downloads go to each account’s review list, exactly like an imported file: nothing is entered in a register until you accept it there. You sign in on Plaid’s own page; your bank passwords never come into this app.</div>';
+    var h = '<h2>Connections &amp; Sync</h2><div class="ins-panel" style="margin:0 0 14px;max-width:860px"><strong>From HotDocs and LEAP</strong><div class="muted" style="margin:4px 0 8px">Both start on the Client &amp; Household page, under Planning, because what they add belongs to the client that is open.</div><div class="toolbar" style="margin:0"><button type="button" id="syncHd">Import From HotDocs</button><button type="button" id="syncLeap">Add From LEAP</button></div></div><h3 style="margin:0 0 6px">Bank Connections</h3><div class="muted" style="max-width:860px;margin-bottom:12px">Connect a bank, card company, lender or investment firm through Plaid, choose which of your accounts each connected account feeds, and download. Downloads go to each account’s review list, exactly like an imported file: nothing is entered in a register until you accept it there. You sign in on Plaid’s own page; your bank passwords never come into this app.</div>';
     if (!conn.ok) h += '<div class="notice">Bank connections need the Bank Connections database step, which has not been run yet.</div>';
     else if (st.error) h += '<div class="notice">' + esc(st.error) + '</div>';
     else if (!st.configured) h += '<div class="notice">The plaid function is in place but has no keys yet. Add PLAID_CLIENT_ID and PLAID_SECRET to its secrets in Supabase, then reload this page.</div>';
@@ -4164,13 +4255,13 @@
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && $('histOv')) histClose(); });
   // the History link under an account's totals
   function acctHistDraw(a) { var head = $('acctStats'); if (!head) return; var old = $('acctHist'); if (old) old.remove(); var d = document.createElement('div'); d.id = 'acctHist'; d.className = 'noprint'; d.style.cssText = 'font-size:13px;margin:4px 0 0';
-    d.innerHTML = histBtn('account', a.id, a.name).replace('<button type="button"', '<button type="button" class="link"'); head.parentNode.insertBefore(d, head.nextSibling); }
+    d.innerHTML = histBtn('account', a.id, a.name).replace('<button type="button"', '<button type="button" class="link"'); if ($('acctSetTop')) $('acctSetTop').appendChild(d); else head.parentNode.insertBefore(d, head.nextSibling); }
   // Lists, Activity: everything recorded in this database, for owners
   async function actDraw(fresh) {
     var box = $('lsBody'); if (!box) return; if (act.busy) return; act.busy = true;
     if (fresh) { act.rows = []; box.innerHTML = '<div class="empty">Loading...</div>'; }
     try { var last = act.rows.length ? act.rows[act.rows.length - 1].id : null, rows = await rpc('activity_list', { p_table: act.table || null, p_row: null, p_limit: 100, p_before: last, p_find: act.find || null });
-      await histNames(rows); act.rows = act.rows.concat(rows); act.more = rows.length === 100; act.busy = false; if (view !== 'lists' || lst.tab !== 'activity' || !$('lsBody')) return;
+      await histNames(rows); act.rows = act.rows.concat(rows); act.more = rows.length === 100; act.busy = false; if (!inLists() || lst.tab !== 'activity' || !$('lsBody')) return;
       box.innerHTML = '<div class="sub" style="margin:0 0 10px">Every record added, changed or deleted in this database, newest first: who did it, when, and what it said before and after. Nothing here can be edited. The log began when the Activity Log step was run.</div>' +
         '<div class="toolbar"><input id="actFind" placeholder="Search by Name or User" value="' + esc(act.find) + '" style="width:240px" aria-label="Search activity"><select id="actTable" style="width:auto" aria-label="Kind of record"><option value="">All Records</option>' + Object.keys(HIST_T).map(function (k) { return '<option value="' + k + '"' + (act.table === k ? ' selected' : '') + '>' + esc(HIST_T[k]) + '</option>'; }).join('') + '</select><button type="button" id="actGo">Search</button></div>' +
         (act.rows.length ? histTable(act.rows) : '<div class="empty">Nothing recorded' + (act.find || act.table ? ' matches.' : ' yet.') + '</div>') + (act.more ? '<div style="margin-top:10px"><button type="button" id="actMore">Show More</button></div>' : '');
@@ -4179,21 +4270,22 @@
     } catch (e) { act.busy = false; box.innerHTML = '<div class="notice">' + esc(histMissing(e) ? HIST_NOSTEP : fail(e)) + '</div>'; }
   }
   async function drawLists() {
-    $('main').innerHTML = '<h2>Lists</h2><div class="sub">The categories, tags, accounts, securities and memorized transactions used throughout your books. Changes here apply everywhere, including to memorized payees and scheduled transactions.</div>' +
-      '<div class="toolbar"><div class="seg" role="tablist">' + [['categories', 'Categories'], ['tags', 'Tags'], ['accounts', 'Accounts'], ['securities', 'Securities'], ['memorized', 'Memorized Transactions'], ['features', 'Select Features']].concat(feat.role === 'owner' ? [['activity', 'Activity']] : []).map(function (t) { return '<button type="button" role="tab" data-lstab="' + t[0] + '" class="' + (lst.tab === t[0] ? 'on' : '') + '" aria-selected="' + (lst.tab === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div></div><div id="lsBody"><div class="empty">Loading...</div></div>';
+    var solo = view === 'features' || view === 'activity';
+    $('main').innerHTML = (solo ? '<h2>' + (view === 'features' ? 'Features' : 'Activity') + '</h2>' : '<h2>Lists</h2><div class="sub">The categories, tags, accounts, securities and memorized transactions used throughout your books. Changes here apply everywhere, including to memorized payees and scheduled transactions.</div>') +
+      '<div class="toolbar"' + (solo ? ' style="display:none"' : '') + '><div class="seg" role="tablist">' + [['categories', 'Categories'], ['tags', 'Tags'], ['accounts', 'Accounts'], ['securities', 'Securities'], ['memorized', 'Memorized Transactions']].map(function (t) { return '<button type="button" role="tab" data-lstab="' + t[0] + '" class="' + (lst.tab === t[0] ? 'on' : '') + '" aria-selected="' + (lst.tab === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div></div><div id="lsBody"><div class="empty">Loading...</div></div>';
     [].slice.call(document.querySelectorAll('[data-lstab]')).forEach(function (b) { b.onclick = function () { lst.tab = b.dataset.lstab; lst.q = ''; lstMsg(''); drawLists(); }; });
     document.body.dataset.listsTab = lst.tab;
     if (lst.tab === 'features') { paintFeatures(); return; }
-    if (lst.tab === 'activity') { if (feat.role !== 'owner') { lst.tab = 'categories'; drawLists(); return; } actDraw(true); return; }
+    if (lst.tab === 'activity') { if (feat.role !== 'owner') { lst.tab = 'categories'; setView('lists'); return; } actDraw(true); return; }
     if (lst.tab === 'ideas') lst.tab = 'categories';
     if (lst.tab === 'memorized' && (featOff('scheduled.memorized') || featOff('txns'))) { lst.tab = 'categories'; drawLists(); return; }
     if (lst.tab === 'memorized') { drawMemorized($('lsBody')); return; }
     if (lst.tab === 'securities' && featOff('investments.list')) { lst.tab = 'categories'; drawLists(); return; }
     try {
-      if (lst.tab === 'categories') { lst.cats = await rpc('category_list'); if (view === 'lists' && lst.tab === 'categories') paintCats(); }
-      else if (lst.tab === 'tags') { lst.tags = await rpc('tag_list'); if (view === 'lists' && lst.tab === 'tags') paintTags(); }
-      else if (lst.tab === 'securities') { var sl = await rpc('security_list'); lst.secs = Array.isArray(sl) ? sl : (sl ? [sl] : []); if (view === 'lists' && lst.tab === 'securities') paintSecList(); }
-      else { await refreshAccountsOnly(); drawSidebar(); if (view === 'lists' && lst.tab === 'accounts') paintAcctList(); }
+      if (lst.tab === 'categories') { lst.cats = await rpc('category_list'); if (inLists() && lst.tab === 'categories') paintCats(); }
+      else if (lst.tab === 'tags') { lst.tags = await rpc('tag_list'); if (inLists() && lst.tab === 'tags') paintTags(); }
+      else if (lst.tab === 'securities') { var sl = await rpc('security_list'); lst.secs = Array.isArray(sl) ? sl : (sl ? [sl] : []); if (inLists() && lst.tab === 'securities') paintSecList(); }
+      else { await refreshAccountsOnly(); drawSidebar(); if (inLists() && lst.tab === 'accounts') paintAcctList(); }
     } catch (e) { if ($('lsBody')) $('lsBody').innerHTML = lstMissing(e) ? (lst.tab === 'securities' ? '<div class="notice">The Securities list needs the Securities Transactions database step (version 2), which has not been run yet.</div>' : LST_STEP) : '<div class="notice">' + esc(fail(e)) + '</div>'; }
   }
   var lstFind = function (list, id) { return list.filter(function (x) { return x.id === id; })[0]; };
@@ -4395,7 +4487,7 @@
       ['txns.review', 'Review List', 'The Review List tab.'],
       ['txns.reconcile', 'Reconcile', 'The Reconcile button on a register.']]],
     ['entities', 'Entities and Ownership', 'With all of this off, every account is shown together.', [
-      ['entities.tab', 'Entities Tab', 'The Entities tab, with Ultimate Clients, Household and Matters.'],
+      ['entities.tab', 'Entities Tab', 'The Entities page under Planning. The Client & Household page stays, with the Ultimate Client, household members and matters.'],
       ['entities.picker', 'Entity Picker and Assign to an Entity', 'The entity picker at the top, Assign to an Entity on an account, and the entity choice on reports.'],
       ['entities.owners', 'Owned By and Balance Sheet by Owner', 'The Owned By line on an account and the Balance Sheet by Owner.']]],
     ['investments', 'Investments', 'Investment accounts and their totals still show.', [
@@ -4415,8 +4507,8 @@
       ['planning.details', 'Estate Details on Accounts', 'The Estate Details box on an account: 706 schedule, ownership, beneficiaries.']]],
     ['sync', 'Connections & Sync', 'Everything that brings information in from another system.', [
       ['sync.banks', 'Bank Connections and Downloads', 'The Connections tab and the download box on each account. Also off when Individual Transactions is off.'],
-      ['sync.hotdocs', 'Import From HotDocs', 'The Import From HotDocs button on the Entities tab.'],
-      ['sync.leap', 'Sync With LEAP', 'The Add From LEAP button on the Entities tab.']]],
+      ['sync.hotdocs', 'Import From HotDocs', 'The Import From HotDocs button on the Client & Household page.'],
+      ['sync.leap', 'Sync With LEAP', 'The Add From LEAP button on the Client & Household page.']]],
     ['ask', 'Ask Claude', 'The Ask Claude button.', []]];
   var FEAT_ALL = []; FEATS.forEach(function (g) { FEAT_ALL.push(g[0]); g[3].forEach(function (c) { FEAT_ALL.push(c[0]); }); });
   var FEAT_VIEWS = { 'entities.tab': ['entities'], 'contacts.tab': ['contacts'], 'scheduled.tab': ['scheduled'], 'scheduled.bills': ['bills'], txns: ['scheduled', 'bills'], 'txns.income': ['report'], 'txns.review': ['review'], 'sync.banks': ['connections'], 'planning.inventory': ['inventory'] };
@@ -4475,10 +4567,10 @@
     var head = $('acctStats'); if (!head || a.kind === 'insurance' || a.txn_detail === undefined) return; var old = $('txnMode'); if (old) old.remove();
     var held = a.kind === 'investment' && (Number(a.securities_cost) || Number(a.market_value)), all = featOff('txns'), d = document.createElement('div'); d.id = 'txnMode'; d.className = 'noprint'; d.style.cssText = 'font-size:13px;margin:4px 0 0';
     if (held) { if (!all && a.txn_detail !== false) return; d.innerHTML = '<span class="muted">This account holds securities, so it keeps its register: its value comes from its holdings and their prices.</span>'; }
-    else if (all) d.innerHTML = '<span class="muted">Balance only. Individual Transactions is turned off for every account under Lists, Select Features.</span>';
+    else if (all) d.innerHTML = '<span class="muted">Balance only. Individual Transactions is turned off for every account under Setup, Features.</span>';
     else if (a.txn_detail === false) d.innerHTML = '<span class="muted">Balance only.</span> <button type="button" class="link" id="txnModeBtn" data-on="1" data-help="Shows this account\u2019s register again, with every transaction that was entered before and each balance update.">Keep Individual Transactions</button>';
     else d.innerHTML = '<button type="button" class="link" id="txnModeBtn" data-on="0" data-help="Keeps this account as a balance that you enter and update from time to time, with no register. Transactions already entered stay in the books, still count toward the balance, and come back if you switch again.">Switch to Balance Only</button>';
-    head.parentNode.insertBefore(d, head.nextSibling);
+    if ($('acctSetTop') && a.txn_detail !== false && !all) $('acctSetTop').appendChild(d); else head.parentNode.insertBefore(d, head.nextSibling);   // a balance-only account says so in plain view
     if ($('txnModeBtn')) $('txnModeBtn').onclick = async function () { var on = this.dataset.on === '1'; this.disabled = true;
       try { await rpc('account_set_txn_detail', { p_account: a.id, p_on: on }); await refreshAccountsOnly(); await openAccount(a.id); } catch (e) { this.disabled = false; d.insertAdjacentHTML('beforeend', ' <span style="color:var(--neg)">' + esc(fail(e)) + '</span>'); } };
     stickLayout();
@@ -5467,7 +5559,7 @@
     if (r.error) { window.alert(fail(r.error)); return; } await reloadEntities();
   });
   $('main').addEventListener('click', async function (ev) {
-    var o = view === 'entities' && !ev.target.closest('button, select, input, a, details') ? ev.target.closest('tr[data-ent-open]') : null, d = ev.target.closest('button[data-own-del]');
+    var o = entView() && !ev.target.closest('button, select, input, a, details') ? ev.target.closest('tr[data-ent-open]') : null, d = ev.target.closest('button[data-own-del]');
     if (o) { if (bs.open === ent.open) bs.open = null; ent.open = ent.open === o.dataset.entOpen ? null : o.dataset.entOpen; drawEntities(); if ($('entDetail')) { $('main').scrollTop = 0; $('edName').focus(); } }
     if (d) { if (!window.confirm('Remove this principal from the entity?')) return; var r = await sb.from('entity_owner').delete().eq('id', d.dataset.ownDel); if (r.error) { window.alert(fail(r.error)); return; } await reloadEntities(); }
   });
@@ -5816,7 +5908,7 @@
     openBalanceSheet(b.dataset.entBs).then(function () { if ($('bsPanel')) $('bsPanel').scrollIntoView({ block: 'start', behavior: 'smooth' }); });
   });
 
-  $('main').addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && view === 'entities' && ev.target.matches && ev.target.matches('tr[data-ent-open]')) ev.target.click(); });
+  $('main').addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && entView() && ev.target.matches && ev.target.matches('tr[data-ent-open]')) ev.target.click(); });
   // Entity types follow the party natures in HotDocs EPMain (OtherParty_Nature_MC), in the same order and with the same wording.
   // KIND_HOTDOCS gives the HotDocs code for each. Business and Other are older types, kept only for entities that already have them.
   var KIND_NAMES = { corporation: 'Corporation', estate: 'Estate', govt: 'Governmental Entity', indiv: 'Individual', indivfid: 'Individual By Fiduciary', llc: 'Limited Liability Company', llp: 'Limited Liability Partnership', lpshp: 'Limited Partnership', household: 'Married Couple', partnership: 'General Partnership', trust: 'Trust', unincorp: 'Unincorporated Association', business: 'Business', other: 'Other' };
@@ -5838,7 +5930,7 @@
         var r = c ? await sb.from('contact').update({ entity_id: e.id, modified_date: new Date().toISOString() }).eq('id', c.id) : await sb.from('contact').insert({ id: newId(), full_name: e.name, contact_nature: kindContactNature(e.kind), entity_id: e.id, is_archived: false });
         if (r.error) { ent.failed[e.id] = 1; continue; } if (c) { used[c.id] = 1; linked++; } else made++; }
       if (made || linked) { await loadContacts(); await loadEntities(); ent.note = (made ? made + (made === 1 ? ' entity was' : ' entities were') + ' added to Contacts' : '') + (made && linked ? ' and ' : '') + (linked ? linked + (linked === 1 ? ' entity was' : ' entities were') + ' tied to the contact of the same name' : '') + ', so every entity now has a contact.'; }
-      if ((first || made || linked) && view === 'entities') { var top = $('main').scrollTop; ent.syncing = false; drawEntities(); $('main').scrollTop = top; }
+      if ((first || made || linked) && entView()) { var top = $('main').scrollTop; ent.syncing = false; drawEntities(); $('main').scrollTop = top; }
     } catch (e2) { /* the entities screen works without this */ } finally { ent.syncing = false; }
   }
   // ---------- ownership ledger for an entity: issues, surrenders and starting balances, as in HotDocs Busiorg_OwnrshpTrans_DI ----------
@@ -5979,7 +6071,8 @@
 
   function drawEntities() {
     var cur = entities.filter(function (e) { return e.id === ent.open; })[0]; if (!cur) ent.open = null; own.open = ent.open; var bsIn = !!cur && bs.open === cur.id;
-    var h = '<h2>Entities</h2><div class="sub">The household, LLCs and businesses that own your accounts and property. Click an entity to see and change its details, principals, accounts and balance sheet. Use the selector at the top right to see one entity at a time.</div>' + (ent.note ? '<div class="notice" id="entNote">' + esc(ent.note) + '</div>' : '') + ucPanel() + (cur ? entDetailHtml(cur, bsIn) : ''); ent.note = '';
+    var h = (view === 'client' ? '<h2>Client &amp; Household</h2><div class="sub">The Ultimate Client whose books are open, the members of its household and its matters. Imports from HotDocs and LEAP start here.</div>'
+      : '<h2>Entities</h2><div class="sub">The household, LLCs and businesses that own your accounts and property. Click an entity to see and change its details, principals, accounts and balance sheet. Use the entity selector to see one entity at a time.</div>') + (ent.note ? '<div class="notice" id="entNote">' + esc(ent.note) + '</div>' : '') + ucPanel() + (cur ? entDetailHtml(cur, bsIn) : ''); ent.note = '';
     h += '<table class="ent-table"><thead><tr><th>Entity</th><th>Type</th><th>Principals</th><th class="num">Accounts</th><th class="num">Assets</th><th class="num">Debts</th><th class="num">Net</th></tr></thead><tbody>';
     entities.forEach(function (e) {
       h += '<tr class="row' + (ent.open === e.id ? ' on' : '') + '" data-ent-open="' + esc(e.id) + '" tabindex="0" title="Open the details for ' + esc(e.name) + '"><td><strong>' + esc(e.name) + '</strong></td><td>' + esc(KIND_NAMES[e.kind] || '') + '</td><td>' + ownerSummary(e) + '</td><td class="num">' + Number(e.account_count) + '</td>' + moneyCell(e.assets) + moneyCell(e.debts) + moneyCell(Number(e.assets) + Number(e.debts)) +
@@ -6141,7 +6234,7 @@
       if (current && current.id === id) { current = accounts.filter(function (x) { return x.id === id; })[0] || current; drawAcctEntity(false); }
     };
   }
-  async function reloadEntities() { var top = $('main').scrollTop; await loadEntities(); drawSidebar(); if (view === 'entities') { drawEntities(); $('main').scrollTop = top; } }
+  async function reloadEntities() { var top = $('main').scrollTop; await loadEntities(); drawSidebar(); if (entView()) { drawEntities(); $('main').scrollTop = top; } }
   $('main').addEventListener('change', function (ev) { var s = ev.target.closest('#entAccts select.one'); if (s) assign([s.dataset.id], s.value || null); });
   $('main').addEventListener('click', async function (ev) {
     var rn = ev.target.closest('button[data-ent-rename]'), dl = ev.target.closest('button[data-ent-del]');

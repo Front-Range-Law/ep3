@@ -295,6 +295,7 @@
   body.off-contacts-tab header nav button[data-view=contacts], body.off-sync-leap #leapOpen,
   body.off-property-insurance #acctIns, body.off-property-insurance [data-add-policy], body.off-property-organize a[data-organize], body.off-property-organize #acctSub,
   body.off-scheduled-tab header nav button[data-view=scheduled], body.off-txns header nav button[data-view=scheduled], body.off-scheduled-memorized [data-lstab=memorized], body.off-txns [data-lstab=memorized],
+  body.off-scheduled-bills header nav button[data-view=bills], body.off-txns header nav button[data-view=bills],
   body.off-planning-inventory header nav button[data-view=inventory], body.off-planning-details #estBox, body.off-sync-hotdocs #hdOpen,
   body.off-ask #askBtn,
   #main.bal-only #regBar, #main.bal-only #dlBox, #main.bal-only #dlInvBox, #main.bal-only #regTable, #main.bal-only #regMore, #main.bal-only #batchBar, #main.bal-only #entry { display: none !important; }
@@ -351,6 +352,7 @@
       <button data-view="entities">Entities</button>
       <button data-view="contacts">Contacts</button>
       <button data-view="scheduled" id="navSched">Scheduled</button>
+      <button data-view="bills" id="navBills" title="Bills waiting to be paid at Wells Fargo or First Interstate">Bills To Pay</button>
       <button data-view="lists">Lists</button>
       <button data-view="inventory" title="Every asset and obligation with its value, date and source. Add an item or change a value here without keeping a register.">Inventory</button>
       <button data-view="connections" title="Connect your banks and download transactions automatically">Connections</button>
@@ -506,7 +508,7 @@
       accounts = r.data || [];
       if (!accounts.length) { $('main').innerHTML = uc.list.length > 1 ? '<div class="notice">' + esc(ucName()) + ' has no accounts yet. Use Add Account in the list at the left to start.</div>' : '<div class="notice">You are signed in, but no accounts are visible. This login may not be on the member list yet.</div>'; }
       await featLoad();
-      await loadEntities(); drawSidebar(); setView(uc.land ? 'entities' : 'accounts'); uc.land = false; dlCounts(); recMarksLoad(); askStore.resume(); loadFirms(); loadLists(); loadMemorized(); loadScheduled(); titleLoad();
+      await loadEntities(); drawSidebar(); setView(uc.land ? 'entities' : 'accounts'); uc.land = false; dlCounts(); recMarksLoad(); askStore.resume(); loadFirms(); loadLists(); loadMemorized(); loadScheduled(); loadBills().then(billFromLink, billFromLink); titleLoad();
     } catch (e) { $('main').innerHTML = '<div class="notice">Could not load accounts: ' + esc(fail(e)) + '</div>'; }
   }
 
@@ -1176,6 +1178,7 @@
     if (v === 'ideas') drawIdeas();
     if (v === 'lists') drawLists();
     if (v === 'scheduled') drawScheduled();
+    if (v === 'bills') drawBills();
     if (v === 'assets') drawAssets();
     if (v === 'connections') drawConnections(); else if (conn.timer && !conn.pending) connStop();
     if (v === 'inventory') invLoad();
@@ -1295,7 +1298,7 @@
     var allOn = reg.rows.length > 0 && reg.rows.every(function (r) { return reg.sel[r.txn_id]; });
     var h = '<table><thead><tr><th style="width:30px"><input type="checkbox" id="selAll" aria-label="Select all entries shown"' + (allOn ? ' checked' : '') + '></th>' + th('date', 'Date') + th('number', 'Number') + th('payee', 'Payee') + th('other', 'Category or Transfer') + th('memo', 'Memo') + th('cleared', 'Clr') + (isProp ? '<th class="num sortable" data-sort="amount" tabindex="0" role="button" title="What was paid for the property, or taken out of it. Click to sort by amount.">Cost</th><th class="num sortable" data-sort="amount" tabindex="0" role="button" title="A change in value, entered with Update Value or booked to FMV Adjustment or Unrealized Gain. Click to sort by amount.">FMV Change</th>' : th('amount', 'Amount', 'num')) + '<th class="num sortable" data-sort="date" tabindex="0" role="button" title="' + (regGaps() ? 'A running total of just the entries shown, oldest first. It ends at the Net in Filter Totals. Clear the search and status filters to see the account balance at each entry.' : regFiltered() ? 'The account balance at each entry. The first entry shown starts from the balance carried in from before these dates.' : 'The balance follows date order.') + ' Click to sort by date.">' + (regGaps() ? 'Running Total' : isProp ? 'FMV' : 'Balance') + '</th></tr></thead><tbody>';
     reg.rows.forEach(function (r) {
-      h += '<tr class="row' + (reg.sel[r.txn_id] ? ' picked' : '') + '" data-txn="' + esc(r.txn_id) + '"><td class="pickcell"><input type="checkbox" class="pick-txn" value="' + esc(r.txn_id) + '"' + (reg.sel[r.txn_id] ? ' checked' : '') + ' aria-label="Select this entry"></td><td>' + fmtDate(r.date) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.payee) + '</td><td>' + esc(r.other) + '</td><td class="muted">' + esc(r.memo) +
+      h += '<tr class="row' + (reg.sel[r.txn_id] ? ' picked' : '') + '" data-txn="' + esc(r.txn_id) + '"><td class="pickcell"><input type="checkbox" class="pick-txn" value="' + esc(r.txn_id) + '"' + (reg.sel[r.txn_id] ? ' checked' : '') + ' aria-label="Select this entry"></td><td>' + fmtDate(r.date) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.payee) + '</td><td>' + esc(r.other) + goXfer(r) + '</td><td class="muted">' + esc(r.memo) +
            '</td><td class="clr" title="' + (r.cleared === 'r' ? 'Reconciled' : r.cleared === 'c' ? 'Cleared' : 'Not cleared') + '">' + (r.cleared === 'r' ? 'R' : r.cleared === 'c' ? 'c' : '') + '</td>' + (isProp ? (isValueAdj(r) ? '<td></td>' + moneyCell(r.amount) : moneyCell(r.amount) + '<td></td>') : moneyCell(r.amount)) + moneyCell(r.balance) + '</tr>';
     });
     $('regTable').innerHTML = h + '</tbody></table>';
@@ -1556,7 +1559,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '258';
+  var APP_VERSION = '259';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -2370,7 +2373,7 @@
 
   // click a row to see every line of the transaction
   $('main').addEventListener('click', async function (ev) {
-    if (ev.target.closest('.pickcell')) return;
+    if (ev.target.closest('.pickcell, a.go-xfer')) return;
     var tr = ev.target.closest('tr.row[data-txn]'); if (!tr) return;
     var next = tr.nextElementSibling;
     if (next && next.classList.contains('detail')) { next.remove(); return; }
@@ -4404,7 +4407,8 @@
       ['property.organize', 'Property Subgroups and Organize', 'Property types, subgroups and Organize.']]],
     ['scheduled', 'Scheduled and Memorized', 'Payees you have already memorized still fill in when you enter a transaction.', [
       ['scheduled.tab', 'Scheduled Tab', 'The Scheduled tab.'],
-      ['scheduled.memorized', 'Memorized Transactions List', 'The Memorized Transactions list under Lists.']]],
+      ['scheduled.memorized', 'Memorized Transactions List', 'The Memorized Transactions list under Lists.'],
+      ['scheduled.bills', 'Bills To Pay Tab', 'The Bills To Pay tab and its Pay At bank buttons.']]],
     ['planning', 'Estate Planning', '', [
       ['planning.inventory', 'Inventory Tab', 'The Inventory tab.'],
       ['planning.details', 'Estate Details on Accounts', 'The Estate Details box on an account: 706 schedule, ownership, beneficiaries.']]],
@@ -4414,7 +4418,7 @@
       ['sync.leap', 'Sync With LEAP', 'The Add From LEAP button on the Entities tab.']]],
     ['ask', 'Ask Claude', 'The Ask Claude button.', []]];
   var FEAT_ALL = []; FEATS.forEach(function (g) { FEAT_ALL.push(g[0]); g[3].forEach(function (c) { FEAT_ALL.push(c[0]); }); });
-  var FEAT_VIEWS = { 'entities.tab': ['entities'], 'contacts.tab': ['contacts'], 'scheduled.tab': ['scheduled'], txns: ['scheduled'], 'txns.income': ['report'], 'txns.review': ['review'], 'sync.banks': ['connections'], 'planning.inventory': ['inventory'] };
+  var FEAT_VIEWS = { 'entities.tab': ['entities'], 'contacts.tab': ['contacts'], 'scheduled.tab': ['scheduled'], 'scheduled.bills': ['bills'], txns: ['scheduled', 'bills'], 'txns.income': ['report'], 'txns.review': ['review'], 'sync.banks': ['connections'], 'planning.inventory': ['inventory'] };
   var feat = { off: {}, role: null, ready: false, missing: false, shut: {} };
   var FEAT_OLD = { 'txns.connections': 'sync.banks', 'contacts.leap': 'sync.leap', 'planning.hotdocs': 'sync.hotdocs' };   // where a switch saved under an earlier name lives now
   var FEAT_NEEDS = { 'sync.banks': 'txns' };   // a part that cannot work while another group is off
@@ -6215,6 +6219,153 @@
     else if (b.dataset.schEdit) { sch.open = null; sch.edit = sch.edit === id ? null : id; paintScheduled(); }
     else if (b.dataset.schSkip) { if (!window.confirm('Skip ' + (x.payee || 'this entry') + ' for ' + fmtDate(x.next_date) + ' without entering it?')) return; var r = await sb.rpc('scheduled_skip', { p_id: id }); if (r.error) { window.alert(fail(r.error)); return; } await schAfter(); }
     else { if (!window.confirm('Delete the schedule for ' + (x.payee || 'this entry') + '? Transactions already entered stay in the register.')) return; var r2 = await sb.from('scheduled_txn').delete().eq('id', id); if (r2.error) { window.alert(fail(r2.error)); return; } await schAfter(); }
+  });
+  // ---------- bills to pay ----------
+  // A list of bills waiting to be paid at the bank. The app never pays a bill or moves money:
+  // Pay At opens the bank's own sign-in page, you pay there, then mark the bill Initiated here.
+  var BILL_BANKS = [
+    { name: 'Wells Fargo', match: /wells\s*fargo|\bwf\b/i, url: 'https://www.wellsfargo.com/' },
+    { name: 'First Interstate', match: /first\s*interstate|\bfib\b/i, url: 'https://www.firstinterstatebank.com/login' }];
+  var BILL_STATUS = { to_initiate: 'To Initiate', initiated: 'Initiated', cleared: 'Cleared', cancelled: 'Cancelled' };
+  var bill = { list: [], accts: [], sites: {}, ok: true, all: false, allAccts: false, form: null, open: null };
+  var billBank = function (inst, name) { var t = (inst || '') + ' ' + (name || ''); return BILL_BANKS.filter(function (k) { return k.match.test(t); })[0] || null; };
+  var billLoc = function (a) { return a && (a.kind === 'liability' || a.kind === 'credit_card'); };
+  // The bank site for an account: the website saved in its bank details, or the sign-in page of Wells Fargo or First Interstate when the account is at one of them.
+  function bankSite(acctId) { var a = bill.accts.filter(function (x) { return x.id === acctId; })[0], d = bill.sites[acctId] || {}, k = a ? billBank(d.institution || a.institution, a.name) : null;
+    var u = bankUrl(d.website); return u ? { url: u, name: k ? k.name : (d.institution || (a && a.institution) || 'the Bank') } : k ? { url: k.url, name: k.name } : null; }
+  // Go Transfer on a register entry that moves money between two accounts and has not cleared: opens the bank of the account the money leaves,
+  // so the transfer can be made there. The app does not make the transfer.
+  function goXfer(r) {
+    if (!current || r.cleared !== 'n' || !/^\[.+\]$/.test(r.other || '')) return '';
+    var other = bill.accts.filter(function (a) { return '[' + a.name + ']' === r.other; })[0]; if (!other) return '';
+    var fromId = Number(r.amount) < 0 ? current.id : other.id, fromName = Number(r.amount) < 0 ? current.name : other.name, site = bankSite(fromId); if (!site) return '';
+    return ' <a href="' + esc(site.url) + '" target="_blank" rel="noopener noreferrer" class="go-xfer noprint" style="display:inline-block;margin-left:6px;padding:1px 8px;border:1px solid var(--accent);border-radius:6px;font-size:12px;text-decoration:none;white-space:nowrap" title="Opens ' + esc(site.name) + '\u2019s site in a new tab so you can make this transfer out of ' + esc(fromName) + ' there. The app does not move money.">Go Transfer \u2197</a>'; }
+  async function loadBills() {
+    var r = await sb.from('bill_list').select('*').order('due_date', { ascending: true, nullsFirst: false }).order('payee'); bill.ok = !r.error; bill.list = (!r.error && r.data) || [];
+    var a = await sb.from('account').select('id,name,kind,institution,is_closed,entity_id').eq('is_closed', false).order('name'); bill.accts = (!a.error && a.data) || [];
+    var w = await sb.from('account_bank_detail').select('account_id,website,institution'); bill.sites = {}; ((!w.error && w.data) || []).forEach(function (x) { bill.sites[x.account_id] = x; });
+    if (view === 'accounts' && current && $('regTable') && reg.rows.length) drawRegister();
+    var n = bill.list.filter(function (x) { return x.status === 'to_initiate'; }).length; if ($('navBills')) $('navBills').textContent = 'Bills To Pay' + (n ? ' (' + n + ')' : '');
+    if (view === 'bills' && $('billOut')) paintBills();
+  }
+  function billAccts(locOnly, keep) {   // accounts a bill can be paid from: Wells Fargo and First Interstate bank accounts and lines of credit
+    return bill.accts.filter(function (a) { if (a.id === keep) return true; if (locOnly ? !billLoc(a) : !(a.kind === 'bank' || billLoc(a))) return false; return bill.allAccts || !!billBank(a.institution, a.name); });
+  }
+  function drawBills() {
+    $('main').innerHTML = '<h2>Bills To Pay</h2><div class="sub">Bills waiting to be paid at the bank. The app does not pay them or move money: click Pay At to open the bank\u2019s sign-in page, set up the payment there, then click Mark Initiated to enter it in the register. It shows as Cleared once the payment clears.</div>' +
+      '<div class="toolbar"><button type="button" class="primary" id="billAdd">Add Bill</button><label class="inline"><input type="checkbox" id="billShowAll"' + (bill.all ? ' checked' : '') + ' style="width:auto"> Show Cleared and Cancelled</label><span class="muted" id="billCount"></span></div><div id="billForm"></div><div id="billSoon"></div><div id="billOut"></div>';
+    $('billShowAll').onchange = function () { bill.all = this.checked; paintBills(); };
+    $('billAdd').onclick = function () { bill.form = { source: 'manual' }; bill.open = null; paintBillForm(); };
+    paintBillForm(); paintBills(); loadBills();
+  }
+  function billRows() { var acct = {}; accounts.forEach(function (a) { acct[a.id] = a; });
+    return bill.list.filter(function (x) { return (bill.all || x.status === 'to_initiate' || x.status === 'initiated') && (!x.pay_from_id || !acct[x.pay_from_id] || inEntity(acct[x.pay_from_id])); }); }
+  function billBtn(acctName, inst, label) { var k = billBank(inst, acctName); if (!k) return '';
+    return '<a href="' + esc(k.url) + '" target="_blank" rel="noopener noreferrer" class="tag" style="padding:3px 10px;text-decoration:none;font-size:13px" title="Opens ' + esc(k.name) + '\u2019s sign-in page in a new tab. You set up the payment there.">' + esc(label || 'Pay At ' + k.name) + ' \u2197</a> '; }
+  function paintBills() {
+    var out = $('billOut'); if (!out) return;
+    if (!bill.ok) { out.innerHTML = '<div class="notice">Bills To Pay needs the Bills To Pay database step, which has not been run yet.</div>'; $('billAdd').disabled = true; return; }
+    var rows = billRows(), t = today(), n = rows.filter(function (x) { return x.status === 'to_initiate'; }).length;
+    $('billCount').textContent = n + ' to initiate' + (rows.length > n ? ', ' + (rows.length - n) + ' more shown' : '');
+    paintBillSoon();
+    if (!rows.length) { out.innerHTML = '<div class="empty">No bills waiting' + (entFilter ? ' for this selection' : '') + '. Add one here, or use Pay Bill in Mail and Filing Review.</div>'; return; }
+    var days = function (d) { return Math.round((new Date(d + 'T00:00:00') - new Date(t + 'T00:00:00')) / 86400000); };
+    var h = '<table><thead><tr><th>Due</th><th>Payee</th><th>Pay From</th><th>Category</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead><tbody>';
+    rows.forEach(function (x) {
+      var d = x.due_date ? days(x.due_date) : null, open = x.status === 'to_initiate';
+      var due = !x.due_date ? '' : fmtDate(x.due_date) + (open && d < 0 ? ' <span class="tag" style="background:#fde2e0;color:#8a1c12">Past Due</span>' : open && d === 0 ? ' <span class="tag" style="background:#fff3c4;color:#6b5200">Due Today</span>' : open && d <= 7 ? ' <span class="tag">In ' + d + (d === 1 ? ' Day' : ' Days') + '</span>' : '');
+      var st = BILL_STATUS[x.status] || x.status, stc = x.status === 'to_initiate' ? 'background:#fff3c4;color:#6b5200' : x.status === 'initiated' ? '' : x.status === 'cleared' ? 'background:#e5f3ea;color:#2f7d4f' : 'opacity:.7';
+      var from = x.pay_from_name ? esc(x.pay_from_name) + (x.fund_from_name ? '<div class="muted">Transfer first from ' + esc(x.fund_from_name) + '</div>' : '') : '<span class="error" style="margin:0">Choose an account</span>';
+      var bank = open && x.pay_from_name ? billBtn(x.pay_from_name, x.pay_from_institution) + (x.fund_from_name && billBank(x.fund_from_institution, x.fund_from_name) !== billBank(x.pay_from_institution, x.pay_from_name) ? billBtn(x.fund_from_name, x.fund_from_institution, 'Go Transfer At ' + (billBank(x.fund_from_institution, x.fund_from_name) || {}).name) : '') : '';
+      h += '<tr' + (x.status === 'cancelled' || x.status === 'cleared' ? ' style="opacity:.65"' : '') + '><td style="white-space:nowrap">' + due + '</td><td><strong>' + esc(x.payee) + '</strong>' + (x.memo ? '<div class="muted">' + esc(x.memo) + '</div>' : '') +
+        (x.doc_link ? '<div><a href="' + esc(x.doc_link) + '" target="_blank" rel="noopener noreferrer" class="muted">' + esc(x.doc_name || 'View Bill') + ' \u2197</a></div>' : x.doc_name ? '<div class="muted">' + esc(x.doc_name) + '</div>' : '') + '</td><td>' + from + '</td><td>' + esc(x.category || '') + '</td>' + moneyCell(-Number(x.amount)) +
+        '<td><span class="tag" style="' + stc + '">' + esc(st) + '</span>' + (x.initiated_on ? '<div class="muted" style="font-size:12px">' + fmtDate(x.initiated_on) + (x.confirmation ? ' \u00b7 ' + esc(x.confirmation) : '') + '</div>' : '') + '</td><td class="num" style="white-space:nowrap">' + bank +
+        (open ? '<button type="button" class="primary" data-bill-init="' + esc(x.id) + '" style="padding:3px 10px">Mark Initiated</button> <button type="button" data-bill-edit="' + esc(x.id) + '" style="padding:3px 10px">Edit</button> <button type="button" data-bill-cancel="' + esc(x.id) + '" style="padding:3px 10px">Cancel Bill</button>' : '') +
+        (x.status === 'initiated' ? '<button type="button" data-bill-clear="' + esc(x.id) + '" style="padding:3px 10px">Mark Cleared</button>' : '') +
+        (x.status === 'cancelled' ? '<button type="button" class="danger" data-bill-del="' + esc(x.id) + '" style="padding:3px 10px">Delete</button>' : '') + '</td></tr>';
+      if (bill.open === x.id) h += '<tr><td colspan="7" style="background:#f3f6f9"><form class="toolbar" id="billInitForm" style="margin:0;flex-wrap:wrap"><span class="muted" style="flex-basis:100%;font-size:12px">Do this after you have set up the payment' + (x.fund_from_name ? ' and the transfer' : '') + ' at the bank. It enters the payment in ' + esc(x.pay_from_name || 'the account') + (x.fund_from_name ? ' and the transfer from ' + esc(x.fund_from_name) : '') + ', not yet cleared.</span>' +
+        '<label for="biDate" class="muted" style="margin:0">Payment Date</label><input type="date" id="biDate" value="' + esc(t) + '" required style="width:160px"><label for="biAmt" class="muted" style="margin:0">Amount</label><input type="text" id="biAmt" class="num" inputmode="decimal" value="' + Number(x.amount).toFixed(2) + '" style="width:120px">' +
+        '<label for="biConf" class="muted" style="margin:0">Confirmation Number</label><input type="text" id="biConf" maxlength="40" placeholder="Optional" style="width:170px"><button class="primary">Mark Initiated</button><button type="button" id="biNo">Cancel</button><span class="error" id="biErr" style="margin:0"></span></form></td></tr>';
+    });
+    out.innerHTML = h + '</tbody></table>';
+    var cur = bill.list.filter(function (x) { return x.id === bill.open; })[0];
+    if ($('billInitForm') && cur) { $('biNo').onclick = function () { bill.open = null; paintBills(); }; $('biDate').focus();
+      $('billInitForm').onsubmit = async function (ev) { ev.preventDefault(); var amt = parseAmt($('biAmt').value); if (amt == null || isNaN(amt) || amt <= 0) { $('biErr').textContent = 'Enter the amount as a positive number.'; return; }
+        $('biErr').textContent = 'Entering...'; var r = await sb.rpc('bill_initiate', { p_id: cur.id, p_date: $('biDate').value, p_amount: amt, p_confirmation: $('biConf').value.trim() || null });
+        if (r.error) { $('biErr').textContent = fail(r.error); return; } bill.open = null; await billAfter(); }; }
+  }
+  function paintBillSoon() {   // scheduled bills coming due in the next 10 days that are not on the list yet
+    var box = $('billSoon'); if (!box) return; if (!sch.ok || !sch.list.length) { box.innerHTML = ''; return; }
+    var lim = new Date(today() + 'T00:00:00'); lim.setDate(lim.getDate() + 10); var limit = lim.getFullYear() + '-' + String(lim.getMonth() + 1).padStart(2, '0') + '-' + String(lim.getDate()).padStart(2, '0');
+    var have = {}; bill.list.forEach(function (b) { if (b.scheduled_id && b.status === 'to_initiate') have[b.scheduled_id] = 1; });
+    var acct = {}; accounts.forEach(function (a) { acct[a.id] = a; });
+    var soon = sch.list.filter(function (x) { return x.is_active && Number(x.amount) < 0 && x.next_date <= limit && !have[x.id] && (!acct[x.account_id] || inEntity(acct[x.account_id])); });
+    if (!soon.length) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="notice" style="margin:0 0 12px;color:var(--ink)"><strong>Scheduled Bills Coming Due</strong><div class="muted" style="font-size:12px;margin-bottom:6px">From the Scheduled tab, due in the next 10 days. Add one to the list to pay it at the bank.</div>' +
+      soon.map(function (x) { return '<div style="display:flex;gap:10px;align-items:center;padding:3px 0"><span style="min-width:90px">' + fmtDate(x.next_date) + '</span><strong style="min-width:180px">' + esc(x.payee || '') + '</strong><span class="muted" style="min-width:160px">' + esc(x.account_name) + '</span><span class="num" style="min-width:90px">' + money(x.amount) + '</span><button type="button" data-bill-sched="' + esc(x.id) + '" style="padding:3px 10px">Add To Bills To Pay</button></div>'; }).join('') + '</div>';
+  }
+  function paintBillForm() {
+    var box = $('billForm'); if (!box) return; var f = bill.form; if (!f) { box.innerHTML = ''; return; }
+    var opt = function (list, sel, blank) { return (blank ? '<option value="">' + blank + '</option>' : '<option value="">Choose an Account</option>') + list.map(function (a) { var k = billBank(a.institution, a.name); return '<option value="' + esc(a.id) + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.name) + (billLoc(a) ? ' (Line of Credit)' : '') + (k ? '' : ' \u2014 Other Bank') + '</option>'; }).join(''); };
+    var pays = billAccts(false, f.pay_from_id), locs = billAccts(true, f.fund_from_id).filter(function (a) { return a.id !== f.pay_from_id; });
+    var where = (uc.list.length > 1 ? esc(ucName()) : '') + (dbList().length > 1 ? (uc.list.length > 1 ? ' in ' : '') + esc((dbList().filter(function (d) { return d.url === store.get('fa_url'); })[0] || {}).name || '') : '');
+    box.innerHTML = '<div class="notice" style="margin:0 0 12px;background:#f3f6f9;border-color:var(--line);color:var(--ink)"><strong>' + (f.id ? 'Edit Bill' : 'Add Bill') + '</strong>' + (where ? '<span class="muted"> \u00b7 Adding to ' + where + '</span>' : '') +
+      (f.source === 'mail_review' && !f.id ? '<div class="muted" style="font-size:12px">From Mail and Filing Review. Check the details; nothing is saved until you click Save Bill.</div>' : '') +
+      '<form id="bfForm" class="toolbar" style="margin:8px 0 0;flex-wrap:wrap;align-items:flex-end">' +
+      '<label style="margin:0">Payee<br><input type="text" id="bfPayee" list="payees" value="' + esc(f.payee || '') + '" required style="width:230px"></label>' +
+      '<label style="margin:0">Amount<br><input type="text" id="bfAmt" class="num" inputmode="decimal" value="' + (f.amount ? Number(f.amount).toFixed(2) : '') + '" required style="width:120px"></label>' +
+      '<label style="margin:0">Due Date<br><input type="date" id="bfDue" value="' + esc(f.due_date || '') + '" style="width:160px"></label>' +
+      '<label style="margin:0">Pay From<br><select id="bfFrom" style="width:240px">' + opt(pays, f.pay_from_id) + '</select></label>' +
+      '<label style="margin:0">Transfer First From<br><select id="bfFund" style="width:240px" title="A line of credit to move the money from into the Pay From account before paying. Leave blank when the bill is paid straight from Pay From.">' + opt(locs, f.fund_from_id, 'No Transfer') + '</select></label>' +
+      '<label style="margin:0">Category<br><input type="text" id="bfCat" list="targets" value="' + esc(f.category || '') + '" placeholder="Needed before Mark Initiated" style="width:220px"></label>' +
+      '<label style="margin:0">Memo<br><input type="text" id="bfMemo" value="' + esc(f.memo || '') + '" style="width:220px"></label>' +
+      '<label class="inline" style="margin:0"><input type="checkbox" id="bfAll"' + (bill.allAccts ? ' checked' : '') + ' style="width:auto"> Show All Accounts</label>' +
+      (f.from_hint && !f.pay_from_id ? '<div class="muted" style="flex-basis:100%;font-size:12px">Mail and Filing Review suggested paying from \u201c' + esc(f.from_hint) + '\u201d. Choose the account in Pay From.</div>' : '') +
+      (f.doc_link || f.doc_name ? '<div style="flex-basis:100%;font-size:12px">Bill: ' + (f.doc_link ? '<a href="' + esc(f.doc_link) + '" target="_blank" rel="noopener noreferrer">' + esc(f.doc_name || 'View Bill') + ' \u2197</a>' : esc(f.doc_name)) + '</div>' : '') +
+      '<div style="flex-basis:100%"><button class="primary">Save Bill</button> <button type="button" id="bfNo">Cancel</button> <span class="error" id="bfErr" style="margin:0"></span></div></form></div>';
+    var keep = function () { f.payee = $('bfPayee').value; f.amount = parseAmt($('bfAmt').value) || f.amount; f.due_date = $('bfDue').value; f.pay_from_id = $('bfFrom').value || null; f.fund_from_id = $('bfFund').value || null; f.category = $('bfCat').value; f.memo = $('bfMemo').value; };
+    $('bfAll').onchange = function () { keep(); bill.allAccts = this.checked; paintBillForm(); };
+    $('bfFrom').onchange = function () { keep(); paintBillForm(); };
+    $('bfNo').onclick = function () { bill.form = null; paintBillForm(); };
+    $('bfPayee').onchange = function () { var ms = memo.by[this.value.trim().toLowerCase()]; if (!ms || $('bfCat').value.trim()) return; var m = ms.filter(function (v) { return v.is_default; })[0] || ms[0];
+      if (m && Array.isArray(m.lines) && m.lines.length === 1 && m.lines[0].target) $('bfCat').value = m.lines[0].target; if (m && !$('bfAmt').value && m.amount) $('bfAmt').value = Math.abs(Number(m.amount)).toFixed(2); };
+    $('bfPayee').focus();
+    $('bfForm').onsubmit = async function (ev) { ev.preventDefault(); keep(); var amt = parseAmt($('bfAmt').value);
+      if (!f.payee.trim()) { $('bfErr').textContent = 'Enter the payee.'; return; }
+      if (amt == null || isNaN(amt) || amt <= 0) { $('bfErr').textContent = 'Enter the amount as a positive number.'; return; }
+      var row = { payee: f.payee.trim(), amount: amt, due_date: f.due_date || null, pay_from_id: f.pay_from_id, fund_from_id: f.fund_from_id, category: (f.category || '').trim() || null, memo: (f.memo || '').trim() || null };
+      if (!f.id) { row.source = f.source || 'manual'; row.doc_name = f.doc_name || null; row.doc_link = f.doc_link || null; row.scheduled_id = f.scheduled_id || null; }
+      $('bfErr').textContent = 'Saving...'; var r = f.id ? await sb.from('bill_to_pay').update(Object.assign(row, { updated_at: new Date().toISOString() })).eq('id', f.id) : await sb.from('bill_to_pay').insert(row);
+      if (r.error) { $('bfErr').textContent = fail(r.error); return; } bill.form = null; paintBillForm(); await billAfter(); };
+  }
+  async function billAfter() { var r = await sb.from('account_list').select('*').order('name'); if (!r.error && r.data) { accounts = r.data; if (current) current = accounts.filter(function (x) { return x.id === current.id; })[0] || current; drawSidebar(); } await loadScheduled(); await loadBills(); }
+  // A link from Mail and Filing Review opens the Add Bill form filled in: #bill?payee=...&amount=...&due=YYYY-MM-DD&from=...&category=...&memo=...&doc=...&link=https://drive.google.com/...
+  // Nothing is saved until Save Bill is clicked.
+  function billFromLink() {
+    var h = String(location.hash || ''); if (h.indexOf('#bill?') !== 0) return;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
+    var p = new URLSearchParams(h.slice(6)), g = function (k, n) { return String(p.get(k) || '').trim().slice(0, n || 200); };
+    var amt = parseAmt(g('amount', 20)), due = /^\d{4}-\d{2}-\d{2}$/.test(g('due', 10)) ? g('due', 10) : '', link = g('link', 500);
+    if (!/^https:\/\/(drive|docs)\.google\.com\//.test(link)) link = '';
+    var hint = g('from', 80), pick = null;
+    if (hint) { var lc = hint.toLowerCase(); pick = billAccts(false).filter(function (a) { return a.name.toLowerCase() === lc; })[0] || null; }
+    bill.form = { source: 'mail_review', payee: g('payee', 120), amount: amt && !isNaN(amt) && amt > 0 ? amt : null, due_date: due, pay_from_id: pick ? pick.id : null, from_hint: pick ? '' : hint, category: g('category', 120), memo: g('memo', 200), doc_name: g('doc', 200), doc_link: link || null };
+    bill.open = null; setView('bills');
+  }
+  $('main').addEventListener('click', async function (ev) {
+    var s = ev.target.closest('button[data-bill-sched]');
+    if (s) { var x = sch.list.filter(function (y) { return y.id === s.dataset.billSched; })[0]; if (!x) return;
+      var row = { payee: x.payee || 'Scheduled Bill', amount: Math.abs(Number(x.amount)), due_date: x.next_date, pay_from_id: x.account_id, category: x.line_count === 1 ? x.category : null, memo: x.memo || null, scheduled_id: x.id, source: 'scheduled' };
+      var r0 = await sb.from('bill_to_pay').insert(row); if (r0.error) { window.alert(fail(r0.error)); return; } await loadBills(); return; }
+    var b = ev.target.closest('button[data-bill-init],button[data-bill-edit],button[data-bill-cancel],button[data-bill-clear],button[data-bill-del]'); if (!b) return;
+    var id = b.dataset.billInit || b.dataset.billEdit || b.dataset.billCancel || b.dataset.billClear || b.dataset.billDel, x2 = bill.list.filter(function (y) { return y.id === id; })[0]; if (!x2) return;
+    if (b.dataset.billInit) { bill.open = bill.open === id ? null : id; paintBills(); return; }
+    if (b.dataset.billEdit) { bill.open = null; bill.form = { id: x2.id, payee: x2.payee, amount: x2.amount, due_date: x2.due_date, pay_from_id: x2.pay_from_id, fund_from_id: x2.fund_from_id, category: x2.category, memo: x2.memo, doc_name: x2.doc_name, doc_link: x2.doc_link }; paintBillForm(); $('main').scrollTop = 0; return; }
+    var r;
+    if (b.dataset.billCancel) { if (!window.confirm('Cancel the bill to ' + x2.payee + '? Nothing is entered in a register.')) return; r = await sb.from('bill_to_pay').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', id); }
+    else if (b.dataset.billClear) { if (!window.confirm('Mark the payment to ' + x2.payee + ' as cleared at the bank?')) return; r = await sb.rpc('bill_set_cleared', { p_id: id }); }
+    else { if (!window.confirm('Delete the cancelled bill to ' + x2.payee + '?')) return; r = await sb.from('bill_to_pay').delete().eq('id', id); }
+    if (r.error) { window.alert(fail(r.error)); return; } await billAfter();
   });
   function drawMemorized(box) {
     (box || $('main')).innerHTML = '<div class="sub" style="margin:0 0 10px">Typing one of these payees in a new transaction fills in its usual details. A payee can have several versions: the default is filled in first, and the others are offered in the order shown.</div>' +

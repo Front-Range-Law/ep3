@@ -1216,6 +1216,7 @@
   var reg = { rows: [], total: 0, search: '', busy: false, sort: 'date', dir: 'desc', sel: {} };
   async function openAccount(id) {
     current = accounts.filter(function (a) { return a.id === id; })[0]; if (!current) return;
+    acctHistAdd(id);
     view = 'accounts';
     document.querySelectorAll('header nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.view === 'accounts'); });
     var sameAcct = reg.acct === id; drawSidebar(); reg = { rows: [], total: 0, search: '', busy: false, sort: sameAcct ? reg.sort : 'date', dir: sameAcct ? reg.dir : 'desc', sel: sameAcct ? reg.sel : {}, status: sameAcct ? (reg.status || '') : '', dates: sameAcct && reg.dates ? reg.dates : { preset: '', from: '', to: '' }, acct: id };
@@ -1230,7 +1231,7 @@
       : stat(a.kind === 'insurance' && a.policy_cash_value != null ? 'Cash Value' : 'Balance', a.balance);
     $('main').innerHTML = '<div class="stick" id="acctHead">' + (function () { var last = acctBack && acctBack.acct === a.id && acctBackFrom() ? '<button type="button" id="acctBackBtn" style="padding:3px 12px;font-size:13px" title="Return to the account you were just on">&larr; Back to ' + esc(acctBackFrom().name) + '</button>' : '',
         home = bsBack ? '<button type="button" id="bsBackBtn" style="padding:3px 12px;font-size:13px" title="Return to the balance sheet you started from">' + (last ? '&#8676;' : '&larr;') + ' Back to ' + (bsBack.view === 'inventory' ? 'Inventory' : 'Balance Sheet') + '</button>' : '';
-        return last || home ? '<div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">' + last + home + '</div>' : ''; })() + '<h2>' + esc(a.name) + '</h2><div class="sub" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>' + esc(labelFor(a.kind)) + (a.last_date ? ' &middot; Last Activity ' + fmtDate(a.last_date) : '') + '</span>' + (a.kind !== 'insurance' ? '<span id="acctKind"><button type="button" id="kindBtn" style="padding:3px 10px;font-size:13px" data-help="Moves this account to a different section of the account list, for example from Credit Cards to Loans & Other Obligations. Its transactions and balance are not changed.">Change Account Type</button></span>' : '') + '<span id="acctOwn"></span><span id="acctEnt"></span><span id="acctSub"></span><span id="acctRet"></span><span id="acctIns"></span>' + ((a.kind === 'asset' || a.kind === 'cash') ? '<span><button id="toInsBtn" style="padding:3px 10px;font-size:13px" title="List this account under Insurance instead">Move to Insurance</button></span>' : '') + '</div>' +
+        return last || home ? '<div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">' + last + home + '</div>' : ''; })() + '<h2 style="display:flex;align-items:center;gap:6px">' + acctArrows() + '<span id="acctName">' + esc(a.name) + '</span></h2><div class="sub" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>' + esc(labelFor(a.kind)) + (a.last_date ? ' &middot; Last Activity ' + fmtDate(a.last_date) : '') + '</span>' + (a.kind !== 'insurance' ? '<span id="acctKind"><button type="button" id="kindBtn" style="padding:3px 10px;font-size:13px" data-help="Moves this account to a different section of the account list, for example from Credit Cards to Loans & Other Obligations. Its transactions and balance are not changed.">Change Account Type</button></span>' : '') + '<span id="acctOwn"></span><span id="acctEnt"></span><span id="acctSub"></span><span id="acctRet"></span><span id="acctIns"></span>' + ((a.kind === 'asset' || a.kind === 'cash') ? '<span><button id="toInsBtn" style="padding:3px 10px;font-size:13px" title="List this account under Insurance instead">Move to Insurance</button></span>' : '') + '</div>' +
       '<div class="stats" id="acctStats">' + stats + '</div><div id="bankBox"></div><div id="collBox"></div><div id="insBox"></div><div id="estBox"></div></div>' + (inv ? '<div class="toolbar" style="margin-top:10px"><button class="primary" id="secNew" data-help="Records a purchase, sale, dividend, reinvestment, shares added or removed, stock split or return of capital. Holdings and cost basis are updated for you.">New Securities Transaction</button></div><div id="secEntry"></div><div id="dlInvBox"></div><div id="holdings"></div><div id="secAct"></div><h4 id="cashHead"' + (store.get('fa_cashshut') === '1' ? ' class="shut"' : '') + '><span id="cashTog" role="button" tabindex="0" aria-expanded="' + (store.get('fa_cashshut') === '1' ? 'false' : 'true') + '" title="Show or hide the cash entries in this account" style="cursor:pointer;user-select:none"><span class="tw" style="display:inline-block;width:16px">' + (store.get('fa_cashshut') === '1' ? '&#9656;' : '&#9662;') + '</span>Cash Activity</span></h4>' : '') +
       (a.kind === 'bank' || a.kind === 'credit_card' || a.kind === 'cash' || a.kind === 'liability' ? '<div id="dlBox"></div>' : '') +
       '<div class="toolbar stick" id="regBar"><button class="primary" id="newTxn">New Transaction</button><button id="recBtn">Reconcile</button>' + (a.kind === 'liability' || a.kind === 'credit_card' ? '<button type="button" id="updBal" data-help="Sets this account to the balance on your statement by entering one transaction for the difference. You choose the category for it, such as interest.">Update Balance</button>' : '') + (a.kind === 'bank' || a.kind === 'credit_card' || a.kind === 'cash' || a.kind === 'liability' ? '<button type="button" id="dlBtn" data-help="Reads files you downloaded from your bank or card company (Quicken Web Connect .qfx, .ofx, .qbo, or a .csv). You can pick several files at once, for different accounts; each one is sent to the account it belongs to. The transactions go to a review list first. Nothing is entered in the register until you accept it.">Import Downloaded Transactions</button><input type="file" id="dlFile" accept=".qfx,.ofx,.qbo,.csv,.txt" multiple style="display:none" aria-hidden="true" tabindex="-1">' : '') + '<input type="search" id="regSearch" placeholder="Search Payee, Memo, Category, Number or Amount" aria-label="Search this account"><label for="regStatus" class="inline" style="font-weight:normal;margin:0 0 0 4px;white-space:nowrap" data-help="Shows only the entries with the status you pick. Not Reconciled means everything that has not been through Reconcile yet, cleared or not. While a filter is on, the last column becomes a running total of just the entries shown.">Status <select id="regStatus" style="width:auto;margin-left:4px">' + [['', 'All'], ['n', 'Not Cleared'], ['c', 'Cleared'], ['open', 'Not Reconciled'], ['r', 'Reconciled']].map(function (o) { return '<option value="' + o[0] + '"' + (reg.status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
@@ -1506,7 +1507,7 @@
       if (newName !== a.name) {
         try { await rpc('account_save', { p: { id: a.id, name: newName } }); renamed = true; }
         catch (e1) { $('bankErr').textContent = /account_save/.test(fail(e1)) && /find|exist|schema/i.test(fail(e1)) ? 'Renaming an account needs the Lists Menu database step, which has not been run yet.' : fail(e1); $('bankName').focus(); return; }
-        a.name = newName; var h2 = document.querySelector('#acctHead h2') || document.querySelector('#main h2'); if (h2) h2.textContent = newName;
+        a.name = newName; var h2 = $('acctName') || document.querySelector('#acctHead h2') || document.querySelector('#main h2'); if (h2) h2.textContent = newName;
       }
       var loan = null;
       if ($('lnRate')) { var gv = function (id) { return $(id) ? $(id).value : ''; }, nv = function (id, what) { var t = gv(id).replace(/[$,%\s]/g, ''); if (!t) return null; var v = Number(t); if (isNaN(v) || v < 0) throw new Error(what + ' has to be a number.'); return v; };
@@ -1559,7 +1560,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '259';
+  var APP_VERSION = '260';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -5696,6 +5697,27 @@
     bsBack = { acct: a.id, view: view, scroll: $('main').scrollTop }; openAccount(a.id); });
   // Back to the account a collateral link was clicked on (a loan's Collateral line, or a property's Secures line)
   var acctBack = null, acctTrail = [];
+  // Back and Forward arrows at the top of an account: step through the accounts opened, like a web browser's Back and Forward.
+  var acctHist = { list: [], pos: -1, moving: false };
+  function acctHistAdd(id) {
+    if (acctHist.moving) { acctHist.moving = false; return; }
+    if (acctHist.list[acctHist.pos] === id) return;
+    acctHist.list = acctHist.list.slice(0, acctHist.pos + 1); acctHist.list.push(id);
+    if (acctHist.list.length > 100) acctHist.list.shift();
+    acctHist.pos = acctHist.list.length - 1;
+  }
+  function acctHistStep(dir) {   // the nearest place in that direction whose account is still open in the list on the left
+    for (var i = acctHist.pos + dir; i >= 0 && i < acctHist.list.length; i += dir) { var id = acctHist.list[i]; if (id !== acctHist.list[acctHist.pos] && accounts.some(function (x) { return x.id === id; })) return i; }
+    return -1; }
+  function acctArrows() {
+    var b = acctHistStep(-1), f = acctHistStep(1), nm = function (i) { var a = accounts.filter(function (x) { return x.id === acctHist.list[i]; })[0]; return a ? a.name : ''; };
+    var btn = function (id, i, ch, word, key) { return '<button type="button" id="' + id + '" class="noprint" style="padding:0 9px;font-size:16px;line-height:26px' + (i < 0 ? ';opacity:.35" disabled' : '"') + ' title="' + (i < 0 ? 'No account to go ' + word.toLowerCase() + ' to' : esc(word + ' to ' + nm(i))) + ' (' + key + ')" aria-label="' + esc(i < 0 ? word : word + ' to ' + nm(i)) + '">' + ch + '</button>'; };
+    return btn('acctPrev', b, '&larr;', 'Back', 'Alt+Left') + btn('acctNext', f, '&rarr;', 'Forward', 'Alt+Right'); }
+  function acctHistGo(dir) { var i = acctHistStep(dir); if (i < 0) return; acctHist.pos = i; acctHist.moving = true; openAccount(acctHist.list[i]); }
+  $('main').addEventListener('click', function (ev) { if (ev.target.closest('#acctPrev')) acctHistGo(-1); else if (ev.target.closest('#acctNext')) acctHistGo(1); });
+  document.addEventListener('keydown', function (ev) { if (!ev.altKey || ev.ctrlKey || ev.metaKey || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') || view !== 'accounts' || !current) return;
+    var t = ev.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+    ev.preventDefault(); acctHistGo(ev.key === 'ArrowLeft' ? -1 : 1); });
   function acctBackFrom() { return acctBack ? accounts.filter(function (x) { return x.id === acctBack.from; })[0] : null; }
   $('main').addEventListener('click', function (ev) { if (!ev.target.closest('#acctBackBtn') || !acctBack) return; var id = acctBack.from; acctTrail.pop(); openAccount(id); });
   // Back to Balance Sheet: return to the page the balance sheet was on (Entities or Reports), with the sheet still open and scrolled to where it was

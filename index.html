@@ -1281,8 +1281,8 @@ def convert(text, opts_json='{}'):
         var mx, cx; try { mx = await read('Matters', 'MatterList.xml'); cx = await read('Cards', 'CardList.xml'); }
         catch (e1) { await leapIdb('readwrite', function (st) { st.delete('data'); }); throw new Error('That folder does not hold LEAP\u2019s lists. Choose the folder named Data, inside LEAP Desktop\u2019s User folder.'); }
         leapParse(mx, cx);
-      } else { $('leapFiles').click(); leap.busy = false; return; }
-    } catch (e) { if (!(e && e.name === 'AbortError')) leap.msg = esc(e.message || String(e)); }
+      } else { leap.files = true; }
+    } catch (e) { if (e && e.name === 'AbortError') { leap.files = true; leap.msg = 'No folder was opened. The browser will not open folders inside AppData, which is where LEAP Desktop keeps its lists. Choose the two files below instead.'; } else leap.msg = esc(e.message || String(e)); }
     leap.busy = false; drawEntities(); if ($('leapQ')) $('leapQ').focus();
   }
   function leapFind() { var q = leap.q.trim().toLowerCase().split(/\s+/).filter(Boolean); if (!q.length) return [];
@@ -1290,10 +1290,14 @@ def convert(text, opts_json='{}'):
   function leapPanel() {
     if (!leap.open) return '';
     var h = '<div id="leapBox" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Add From LEAP</strong>' +
-      '<button type="button" id="leapLoad"' + (leap.busy ? ' disabled' : '') + ' data-help="Reads LEAP Desktop\u2019s matter list and contact list from this computer. The first time, choose the folder named Data inside LEAP Desktop\u2019s User folder; after that it is remembered.">' + (leap.ok ? 'Reload From LEAP' : 'Load LEAP Data') + '</button>' +
-      (leap.ok ? '<button type="button" id="leapOther" class="link">Choose a Different Folder</button>' : '') + '<button type="button" id="leapPickFiles" class="link" data-help="If choosing the folder does not work, pick the two files yourself: MatterList.xml in LEAP\u2019s Matters folder and CardList.xml in its Cards folder.">Choose the Two Files Instead</button><button type="button" id="leapClose">Close</button>' +
+      '<button type="button" id="leapLoad"' + (leap.busy ? ' disabled' : '') + ' data-help="Reads LEAP Desktop\u2019s matter list and contact list from this computer. You choose two files: MatterList.xml and CardList.xml.">' + (leap.ok ? 'Reload From LEAP' : 'Load LEAP Data') + '</button>' +
+      '<button type="button" id="leapOther" class="link" data-help="For a copy of LEAP\u2019s Data folder kept somewhere other than AppData. The browser will not open folders inside AppData, so this does not work on LEAP\u2019s own folder.">Choose a Folder Instead</button><button type="button" id="leapClose">Close</button>' +
       '<span class="muted">' + (leap.busy ? 'Reading\u2026' : leap.ok ? leap.matters.length + ' current matters read at ' + esc(leap.when) + '. They stay on this computer; only what you add is saved.' : 'Reads the lists LEAP Desktop keeps on this computer. Nothing is saved until you choose what to add.') + '</span>' +
-      '<input type="file" id="leapFiles" multiple accept=".xml" class="hidden" aria-label="Choose MatterList.xml and CardList.xml"></div>' + (leap.msg ? '<div class="notice" id="leapMsg" style="margin-top:8px">' + leap.msg + '</div>' : '');
+      '<input type="file" id="leapFileM" accept=".xml" class="hidden" aria-label="Choose MatterList.xml"><input type="file" id="leapFileC" accept=".xml" class="hidden" aria-label="Choose CardList.xml"></div>' + (leap.msg ? '<div class="notice" id="leapMsg" style="margin-top:8px">' + leap.msg + '</div>' : '') +
+      (leap.files && !leap.pick ? '<div id="leapSteps" style="margin-top:10px;max-width:900px"><div class="muted" style="margin-bottom:8px">LEAP Desktop keeps the two lists in separate folders, so they are chosen one at a time. In the file window, click the address bar, paste the path below and press Enter. Open the folder with the long name, then <strong>Data</strong>.</div>' +
+        '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><code id="leapPath" style="padding:4px 8px;background:var(--bg);border:1px solid var(--line);border-radius:4px">%LOCALAPPDATA%\\LEAP Desktop\\User</code><button type="button" id="leapCopy">Copy Path</button></div>' +
+        '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" id="leapPickM"' + (leap.mx ? '' : ' class="primary"') + '>' + (leap.mx ? '\u2713 ' : '1. ') + 'Choose MatterList.xml</button><span class="muted">in the <strong>Matters</strong> folder</span>' +
+        '<button type="button" id="leapPickC"' + (leap.mx && !leap.cx ? ' class="primary"' : '') + '>' + (leap.cx ? '\u2713 ' : '2. ') + 'Choose CardList.xml</button><span class="muted">in the <strong>Cards</strong> folder</span></div></div>' : '');
     if (leap.ok && !leap.pick) { var hits = leapFind();
       h += '<div style="margin-top:8px"><input type="search" id="leapQ" placeholder="Type a Name or Matter Number" aria-label="Find a client or matter in LEAP" style="width:340px" autocomplete="off" value="' + esc(leap.q) + '"></div>' +
         (leap.q.trim() ? (hits.length ? '<table id="leapHits" style="margin-top:6px"><thead><tr><th>Ultimate Client</th><th>From</th><th class="num">Matters</th><th>Matter Numbers</th><th></th></tr></thead><tbody>' + hits.slice(0, 40).map(function (g) {
@@ -1321,11 +1325,15 @@ def convert(text, opts_json='{}'):
     if ($('leapOpen')) $('leapOpen').onclick = function () { leap.open = !leap.open; drawEntities(); if (leap.open && $('leapQ')) $('leapQ').focus(); };
     if (!$('leapBox')) return;
     $('leapClose').onclick = function () { leap.open = false; drawEntities(); };
-    $('leapPickFiles').onclick = function () { $('leapFiles').click(); };
-    $('leapLoad').onclick = function () { leapLoad(false); }; if ($('leapOther')) $('leapOther').onclick = function () { leapLoad(true); };
-    $('leapFiles').onchange = async function () { var fs = Array.prototype.slice.call(this.files || []), mf = fs.filter(function (f) { return /matterlist\.xml$/i.test(f.name); })[0], cf = fs.filter(function (f) { return /^cardlist\.xml$/i.test(f.name); })[0];
-      if (!mf || !cf) { leap.msg = 'Choose both files together: MatterList.xml (in LEAP\u2019s Matters folder) and CardList.xml (in its Cards folder).'; drawEntities(); return; }
-      leap.busy = true; drawEntities(); try { leapParse(await mf.text(), await cf.text()); leap.msg = ''; } catch (e) { leap.msg = esc(e.message || String(e)); } leap.busy = false; drawEntities(); if ($('leapQ')) $('leapQ').focus(); };
+    $('leapLoad').onclick = function () { leap.files = true; leap.mx = ''; leap.cx = ''; leap.msg = ''; leap.pick = null; drawEntities(); }; if ($('leapOther')) $('leapOther').onclick = function () { leapLoad(true); };
+    if ($('leapPickM')) $('leapPickM').onclick = function () { $('leapFileM').value = ''; $('leapFileM').click(); }; if ($('leapPickC')) $('leapPickC').onclick = function () { $('leapFileC').value = ''; $('leapFileC').click(); };
+    if ($('leapCopy')) $('leapCopy').onclick = function () { var b = this; try { navigator.clipboard.writeText('%LOCALAPPDATA%\\LEAP Desktop\\User').then(function () { b.textContent = 'Copied'; }); } catch (e) {} };
+    var leapGot = async function (inp) { var f = inp.files && inp.files[0]; if (!f) return; var isM = /matterlist\.xml$/i.test(f.name), isC = /^cardlist\.xml$/i.test(f.name);
+      if (!isM && !isC) { leap.msg = esc(f.name) + ' is not one of the two lists. Choose MatterList.xml in the Matters folder, then CardList.xml in the Cards folder.'; drawEntities(); return; }
+      var t = await f.text(); if (isM) leap.mx = t; else leap.cx = t; leap.msg = '';
+      if (leap.mx && leap.cx) { leap.busy = true; drawEntities(); try { leapParse(leap.mx, leap.cx); leap.files = false; } catch (e) { leap.msg = esc(e.message || String(e)); leap.mx = ''; leap.cx = ''; } leap.busy = false; leap.mx = ''; leap.cx = ''; }
+      drawEntities(); if ($('leapQ')) $('leapQ').focus(); };
+    if ($('leapFileM')) $('leapFileM').onchange = function () { leapGot(this); }; if ($('leapFileC')) $('leapFileC').onchange = function () { leapGot(this); };
     if ($('leapQ')) { var tm = null; $('leapQ').oninput = function () { leap.q = this.value; clearTimeout(tm); tm = setTimeout(function () { var at = $('leapQ') ? $('leapQ').selectionStart : 0; drawEntities(); var el = $('leapQ'); if (el) { el.focus(); try { el.setSelectionRange(at, at); } catch (e) {} } }, 250); }; }
     Array.prototype.forEach.call(document.querySelectorAll('[data-leap-pick]'), function (b) { b.onclick = function () { leap.pick = this.dataset.leapPick; leap.off = {}; var g = leap.groups.filter(function (x) { return x.card === leap.pick; })[0], have = {}; uc.matters.forEach(function (m) { if (m.leap_guid) have[m.leap_guid] = 1; }); g.matters.forEach(function (m) { if (have[m.guid]) leap.off[m.guid] = 1; }); drawEntities(); }; });
     if ($('leapBack')) $('leapBack').onclick = function () { leap.pick = null; drawEntities(); if ($('leapQ')) $('leapQ').focus(); };
@@ -2374,7 +2382,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '273';
+  var APP_VERSION = '274';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

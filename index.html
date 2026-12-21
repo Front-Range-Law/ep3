@@ -1318,7 +1318,7 @@
       : stat(a.kind === 'insurance' && a.policy_cash_value != null ? 'Cash Value' : 'Balance', a.balance);
     $('main').innerHTML = '<div class="stick" id="acctHead">' + (function () { var last = acctBack && acctBack.acct === a.id && acctBackFrom() ? '<button type="button" id="acctBackBtn" style="padding:3px 12px;font-size:13px" title="Return to the account you were just on">&larr; Back to ' + esc(acctBackFrom().name) + '</button>' : '',
         home = bsBack ? '<button type="button" id="bsBackBtn" style="padding:3px 12px;font-size:13px" title="Return to the balance sheet you started from">' + (last ? '&#8676;' : '&larr;') + ' Back to ' + (bsBack.view === 'inventory' ? 'Inventory' : 'Balance Sheet') + '</button>' : '';
-        return last || home ? '<div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">' + last + home + '</div>' : ''; })() + '<h2 style="display:flex;align-items:center;gap:6px">' + acctArrows() + '<span id="acctName">' + esc(a.name) + '</span></h2><div class="sub" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>' + esc(labelFor(a.kind)) + (a.last_date ? ' &middot; Last Activity ' + fmtDate(a.last_date) : '') + '</span><button type="button" id="acctSetBtn" class="noprint" aria-expanded="' + (store.get('fa_acctset') === '1') + '" aria-controls="acctSetup" style="padding:3px 10px;font-size:13px" data-help="Shows or hides this account\u2019s setup: its type, owners, entity, retirement type, account details, estate details, history and whether it keeps a register.">Account Settings <span id="acctSetTw">' + (store.get('fa_acctset') === '1' ? '&#9652;' : '&#9662;') + '</span></button></div><div class="stats" id="acctStats">' + stats + '</div><div id="acctSetup" class="' + (store.get('fa_acctset') === '1' ? '' : 'hidden') + '"><div class="sub" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0">' + (a.kind !== 'insurance' ? '<span id="acctKind"><button type="button" id="kindBtn" style="padding:3px 10px;font-size:13px" data-help="Moves this account to a different section of the account list, for example from Credit Cards to Loans & Other Obligations. Its transactions and balance are not changed.">Change Account Type</button></span>' : '') + '<span id="acctOwn"></span><span id="acctEnt"></span><span id="acctSub"></span><span id="acctRet"></span><span id="acctIns"></span>' + ((a.kind === 'asset' || a.kind === 'cash') ? '<span><button id="toInsBtn" style="padding:3px 10px;font-size:13px" title="List this account under Insurance instead">Move to Insurance</button></span>' : '') + '</div><div id="acctSetTop"></div><div id="bankBox"></div><div id="collBox"></div><div id="estBox"></div></div><div id="insBox"></div></div>' + (inv ? '<div class="toolbar" style="margin-top:10px"><button class="primary" id="secNew" data-help="Records a purchase, sale, dividend, reinvestment, shares added or removed, stock split or return of capital. Holdings and cost basis are updated for you.">New Securities Transaction</button></div><div id="secEntry"></div><div id="dlInvBox"></div><div id="holdings"></div><div id="secAct"></div><h4 id="cashHead"' + (store.get('fa_cashshut') === '1' ? ' class="shut"' : '') + '><span id="cashTog" role="button" tabindex="0" aria-expanded="' + (store.get('fa_cashshut') === '1' ? 'false' : 'true') + '" title="Show or hide the cash entries in this account" style="cursor:pointer;user-select:none"><span class="tw" style="display:inline-block;width:16px">' + (store.get('fa_cashshut') === '1' ? '&#9656;' : '&#9662;') + '</span>Cash Activity</span></h4>' : '') +
+        return last || home ? '<div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">' + last + home + '</div>' : ''; })() + '<h2 style="display:flex;align-items:center;gap:6px">' + acctArrows() + '<span id="acctName">' + esc(a.name) + '</span></h2><div class="sub" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>' + esc(labelFor(a.kind)) + (a.last_date ? ' &middot; Last Activity ' + fmtDate(a.last_date) : '') + '</span><button type="button" id="acctSetBtn" class="noprint" aria-expanded="' + (store.get('fa_acctset') === '1') + '" aria-controls="acctSetup" style="padding:3px 10px;font-size:13px" data-help="Shows or hides this account\u2019s setup: its type, owners, entity, retirement type, account details, estate details, history and whether it keeps a register.">Account Settings <span id="acctSetTw">' + (store.get('fa_acctset') === '1' ? '&#9652;' : '&#9662;') + '</span></button></div><div class="stats" id="acctStats">' + stats + '</div><div id="acctSetup" class="' + (store.get('fa_acctset') === '1' ? '' : 'hidden') + '"><div class="sub" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0">' + (a.kind !== 'insurance' ? '<span id="acctKind"><button type="button" id="kindBtn" style="padding:3px 10px;font-size:13px" data-help="Moves this account to a different section of the account list, for example from Credit Cards to Loans & Other Obligations. Its transactions and balance are not changed.">Change Account Type</button></span>' : '') + '<span id="acctOwn"></span><span id="acctEnt"></span><span id="acctSub"></span><span id="acctRet"></span><span id="acctIns"></span>' + ((a.kind === 'asset' || a.kind === 'cash') ? '<span><button id="toInsBtn" style="padding:3px 10px;font-size:13px" title="List this account under Insurance instead">Move to Insurance</button></span>' : '') + '</div><div id="acctSetTop"></div><div id="bankBox"></div><div id="collBox"></div><div id="estBox"></div></div><div id="insBox"></div><div id="vehBox"></div></div>' + (inv ? '<div class="toolbar" style="margin-top:10px"><button class="primary" id="secNew" data-help="Records a purchase, sale, dividend, reinvestment, shares added or removed, stock split or return of capital. Holdings and cost basis are updated for you.">New Securities Transaction</button></div><div id="secEntry"></div><div id="dlInvBox"></div><div id="holdings"></div><div id="secAct"></div><h4 id="cashHead"' + (store.get('fa_cashshut') === '1' ? ' class="shut"' : '') + '><span id="cashTog" role="button" tabindex="0" aria-expanded="' + (store.get('fa_cashshut') === '1' ? 'false' : 'true') + '" title="Show or hide the cash entries in this account" style="cursor:pointer;user-select:none"><span class="tw" style="display:inline-block;width:16px">' + (store.get('fa_cashshut') === '1' ? '&#9656;' : '&#9662;') + '</span>Cash Activity</span></h4>' : '') +
       (a.kind === 'bank' || a.kind === 'credit_card' || a.kind === 'cash' || a.kind === 'liability' ? '<div id="dlBox"></div>' : '') +
       '<div class="toolbar stick" id="regBar"><button class="primary" id="newTxn">New Transaction</button><button id="recBtn">Reconcile</button>' + (a.kind === 'liability' || a.kind === 'credit_card' ? '<button type="button" id="updBal" data-help="Sets this account to the balance on your statement by entering one transaction for the difference. You choose the category for it, such as interest.">Update Balance</button>' : '') + (a.kind === 'bank' || a.kind === 'credit_card' || a.kind === 'cash' || a.kind === 'liability' ? '<button type="button" id="dlBtn" data-help="Reads files you downloaded from your bank or card company (Quicken Web Connect .qfx, .ofx, .qbo, or a .csv). You can pick several files at once, for different accounts; each one is sent to the account it belongs to. The transactions go to a review list first. Nothing is entered in the register until you accept it.">Import Downloaded Transactions</button><input type="file" id="dlFile" accept=".qfx,.ofx,.qbo,.csv,.txt" multiple style="display:none" aria-hidden="true" tabindex="-1">' : '') + '<input type="search" id="regSearch" placeholder="Search Payee, Memo, Category, Number or Amount" aria-label="Search this account"><label for="regStatus" class="inline" style="font-weight:normal;margin:0 0 0 4px;white-space:nowrap" data-help="Shows only the entries with the status you pick. Not Reconciled means everything that has not been through Reconcile yet, cleared or not. While a filter is on, the last column becomes a running total of just the entries shown.">Status <select id="regStatus" style="width:auto;margin-left:4px">' + [['', 'All'], ['n', 'Not Cleared'], ['c', 'Cleared'], ['open', 'Not Reconciled'], ['r', 'Reconciled']].map(function (o) { return '<option value="' + o[0] + '"' + (reg.status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
       '<label for="regDates" class="inline" style="font-weight:normal;margin:0 0 0 4px;white-space:nowrap" data-help="Shows only the entries dated in the range you pick. Choose Custom Dates to type a From date, a To date, or both. While a filter is on, the last column becomes a running total of just the entries shown.">Dates <select id="regDates" style="width:auto;margin-left:4px">' + REG_DATES.map(function (o) { return '<option value="' + o[0] + '"' + (reg.dates.preset === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
@@ -1343,7 +1343,7 @@
     if ($('toInsBtn')) $('toInsBtn').onclick = moveToInsurance;
     if ($('kindBtn')) $('kindBtn').onclick = changeKindForm;
     acctOwnDraw();
-    drawAcctEntity(); drawAcctSubtype(); drawAcctRetire(); loadBankDetail(); loadCollateral(); loadInsurance(); loadEstate(); loadAssetCost();
+    drawAcctEntity(); drawAcctSubtype(); drawAcctRetire(); loadBankDetail(); loadCollateral(); loadInsurance(); loadVehicle(); loadEstate(); loadAssetCost();
     if (inv) { dliLoad(); var cashFlip = function () { var on = store.get('fa_cashshut') !== '1'; store.set('fa_cashshut', on ? '1' : '0'); $('cashHead').classList.toggle('shut', on); $('cashTog').setAttribute('aria-expanded', on ? 'false' : 'true'); $('cashTog').querySelector('.tw').innerHTML = on ? '&#9656;' : '&#9662;'; stickLayout(); };
       $('cashTog').onclick = cashFlip; $('cashTog').onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); cashFlip(); } };
       loadHoldings(a); $('secNew').onclick = function () { secForm(); }; secActivity(); }
@@ -1651,7 +1651,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '261';
+  var APP_VERSION = '263';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -1897,7 +1897,6 @@
   function estSrcDefault(a) { return a.kind === 'asset' || a.kind === 'insurance' ? '' : 'AcctStmt'; }
   function estDetailFields(a) { if (a.kind !== 'asset') return [];
     if (a.subtype === 'real_property') return [['address', 'Property Address', 2], ['county', 'County', 1], ['state', 'State', 1], ['parcel', 'Parcel or Geocode Number', 1], ['legal', 'Legal Description', 4, true]];
-    if (a.subtype === 'vehicle') return [['year', 'Year', 1], ['make', 'Make', 1], ['model', 'Model', 1], ['vin', 'VIN', 2], ['plate', 'License Plate', 1]];
     return []; }
   async function loadEstate() {
     var a = current; if (!a || !$('estBox')) return;
@@ -2064,6 +2063,57 @@
     [].slice.call(box.querySelectorAll('[data-coll-del]')).forEach(function (b) { b.onclick = async function () { b.disabled = true;
       var r = await sb.from('collateral').delete().eq('liability_account_id', a.id).eq('asset_account_id', b.dataset.collDel); if (r.error) { b.disabled = false; fail2(r.error); return; } await loadCollateral(); }; });
     stickLayout();
+  }
+  // ---------- Vehicle Details: on an account whose asset category is Vehicles ----------
+  var veh = { acct: null, row: null, ok: true, editing: false };
+  // column, label, width in twelfths of the form, kind
+  var VEH_F = [['manufacturer', 'Manufacturer', 3], ['model', 'Model', 3], ['model_year', 'Year', 2, 'int'], ['color', 'Color', 2], ['vehicle_number', 'Vehicle Number', 2],
+    ['vin', 'VIN', 4], ['odometer', 'Odometer', 2, 'num'], ['plate', 'Plate', 3], ['plate_number', 'Plate Number', 3],
+    ['registration_expires', 'Registration Expiration Date', 3, 'date'], ['title_number', 'Title Number', 3], ['title_date', 'Title Date', 3, 'date'], ['title_owner', 'Title Owner', 3],
+    ['title_address', 'Title Owner Address', 12, 'area']];
+  var VEH_HELP = { plate: 'The kind of plate or the state that issued it, such as MT Permanent or MT Standard.', vehicle_number: 'Your own number for the vehicle, such as a fleet or unit number.', odometer: 'The latest reading you have.', title_owner: 'The owner exactly as it reads on the title.' };
+  async function loadVehicle() {
+    var a = current; if (!a || !$('vehBox')) return;
+    veh = { acct: a.id, row: null, ok: true, editing: false };
+    if (a.kind !== 'asset' || a.subtype !== 'vehicle') { $('vehBox').innerHTML = ''; return; }
+    var r = await sb.from('account_vehicle').select('*').eq('account_id', a.id);
+    if (!current || current.id !== a.id || !$('vehBox')) return;
+    if (r.error) veh.ok = false; else veh.row = (r.data || [])[0] || null;
+    drawVehicle();
+  }
+  function vehShow(f, v) { if (v == null || v === '') return ''; if (f[3] === 'date') return fmtDate(String(v).slice(0, 10)); if (f[3] === 'num') return Number(v).toLocaleString('en-US'); return String(v); }
+  // a registration that has run out, or runs out within 30 days, is called out
+  function vehRegFlag(d) { if (!d) return ''; var left = Math.round((new Date(String(d).slice(0, 10) + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000);
+    return left < 0 ? ' <strong style="color:var(--neg)">Expired</strong>' : left <= 30 ? ' <strong style="color:var(--neg)">Expires in ' + left + (left === 1 ? ' Day' : ' Days') + '</strong>' : ''; }
+  function drawVehicle() {
+    var a = current, box = $('vehBox'); if (!a || !box || veh.acct !== a.id) return;
+    if (!veh.ok) { box.innerHTML = '<div class="notice">Vehicle details need the Vehicle Details database step, which has not been run in this database yet.</div>'; stickLayout(); return; }
+    var row = veh.row || {};
+    if (!veh.editing) {
+      var cells = VEH_F.map(function (f) { var v = vehShow(f, row[f[0]]); if (!v) return ''; return '<div style="min-width:150px"><div class="muted" style="font-size:11px;letter-spacing:.05em;text-transform:uppercase">' + esc(f[1]) + '</div><div>' + esc(v).replace(/\n/g, '<br>') + (f[0] === 'registration_expires' ? vehRegFlag(row[f[0]]) : '') + '</div></div>'; }).join('');
+      box.innerHTML = '<div class="ins-panel"><div class="ins-head"><strong>Vehicle Details</strong><button type="button" id="vehEdit" style="padding:3px 10px;font-size:13px">' + (veh.row ? 'Edit' : 'Add Vehicle Details') + '</button>' + (veh.row ? histBtn('account', a.id, a.name, 'padding:3px 10px;font-size:13px') : '') + '</div>' +
+        (cells ? '<div style="display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:6px">' + cells + '</div>' : '<div class="muted">No vehicle details recorded yet.</div>') + '</div>';
+      $('vehEdit').onclick = function () { veh.editing = true; drawVehicle(); }; stickLayout(); return;
+    }
+    box.innerHTML = '<form class="entry" id="vehForm" autocomplete="off"><h4>Vehicle Details</h4><div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px 14px">' + VEH_F.map(function (f) {
+        var id = 'veh_' + f[0], v = row[f[0]] == null ? '' : String(row[f[0]]), span = 'grid-column:span ' + f[2];
+        var input = f[3] === 'area' ? '<textarea id="' + id + '" rows="2" style="width:100%">' + esc(v) + '</textarea>'
+          : '<input id="' + id + '" type="' + (f[3] === 'date' ? 'date' : 'text') + '"' + (f[3] === 'int' || f[3] === 'num' ? ' inputmode="numeric"' : '') + ' value="' + esc(f[3] === 'date' ? v.slice(0, 10) : v) + '" style="width:100%"' + (f[0] === 'vin' ? ' maxlength="17" spellcheck="false"' : '') + '>';
+        return '<div style="' + span + ';min-width:0"><label for="' + id + '"' + (VEH_HELP[f[0]] ? ' data-help="' + esc(VEH_HELP[f[0]]) + '"' : '') + '>' + esc(f[1]) + '</label>' + input + '</div>'; }).join('') + '</div>' +
+      '<div class="actions"><button type="submit" class="primary">Save</button><button type="button" id="vehNo">Cancel</button>' + (veh.row ? '<button type="button" class="danger" id="vehDel">Remove Vehicle Details</button>' : '') + '<span class="error" id="vehErr" style="margin:0"></span></div></form>';
+    stickLayout(); $('veh_manufacturer').focus();
+    $('vehNo').onclick = function () { veh.editing = false; drawVehicle(); };
+    if ($('vehDel')) $('vehDel').onclick = async function () { if (!confirm('Remove the vehicle details from ' + a.name + '? The account itself is not changed.')) return; var r = await sb.from('account_vehicle').delete().eq('account_id', a.id); if (r.error) { $('vehErr').textContent = fail(r.error); return; } veh.row = null; veh.editing = false; drawVehicle(); };
+    $('vehForm').onsubmit = async function (ev) { ev.preventDefault(); var o = {}, bad = '';
+      VEH_F.forEach(function (f) { var t = $('veh_' + f[0]).value.trim(); if (!t) { o[f[0]] = null; return; }
+        if (f[3] === 'int') { if (!/^\d{4}$/.test(t)) bad = 'Year has to be four digits.'; o[f[0]] = Number(t); }
+        else if (f[3] === 'num') { var nv = Number(t.replace(/[,\s]/g, '')); if (isNaN(nv) || nv < 0) bad = 'Odometer has to be a number.'; o[f[0]] = nv; }
+        else o[f[0]] = f[0] === 'vin' ? t.toUpperCase() : t; });
+      if (bad) { $('vehErr').textContent = bad; return; }
+      o.updated_at = new Date().toISOString();
+      var r = veh.row ? await sb.from('account_vehicle').update(o).eq('account_id', a.id) : await sb.from('account_vehicle').insert(Object.assign({ account_id: a.id }, o));
+      if (r.error) { $('vehErr').textContent = fail(r.error); return; }
+      veh.row = Object.assign({ account_id: a.id }, veh.row || {}, o); veh.editing = false; if (current && current.id === a.id) drawVehicle(); };
   }
   async function loadInsurance() {
     var a = current; if (!a || !$('insBox')) return;
@@ -4201,7 +4251,7 @@
   var lstDate = function (d) { return d ? fmtDate(String(d).slice(0, 10)) : ''; };
   var lstBtn = function (act, id, label, extra) { return '<button type="button" data-ls="' + act + '" data-id="' + esc(id) + '" style="padding:2px 9px;font-size:13px"' + (extra || '') + '>' + label + '</button>'; };
   // ---------- Activity log: who added, changed or deleted a record, when, and what it said before and after ----------
-  var HIST_T = { account: 'Account', account_estate: 'Estate Details', account_owner: 'Owned By', account_bank_detail: 'Bank Details', insurance_policy: 'Insurance Details', asset_value: 'Value', txn: 'Transaction', line: 'Transaction Line',
+  var HIST_T = { account: 'Account', account_estate: 'Estate Details', account_vehicle: 'Vehicle Details', account_owner: 'Owned By', account_bank_detail: 'Bank Details', insurance_policy: 'Insurance Details', asset_value: 'Value', txn: 'Transaction', line: 'Transaction Line',
     investment_txn: 'Securities Transaction', reconciliation: 'Reconciliation', scheduled_txn: 'Scheduled Transaction', memorized: 'Memorized Transaction', category: 'Category', tag: 'Tag', contact: 'Contact', contact_address: 'Address',
     contact_relationship: 'Relationship', contact_alias: 'Other Name', entity: 'Entity', entity_owner: 'Principal', entity_owner_txn: 'Ownership Ledger Entry', household_member: 'Household Member', matter: 'Matter', ultimate_client: 'Ultimate Client',
     app_member: 'Member', app_setting: 'Setting' };
@@ -5841,7 +5891,7 @@
       '<label for="bsBasis" class="muted" style="margin:0">Investments at</label><select id="bsBasis" style="width:auto"' + (past ? ' disabled' : '') + '><option value="market">Market Value</option><option value="cost">Cost</option></select>' +
       '<label class="muted" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="bsZero" style="width:auto"' + (bs.zero ? ' checked' : '') + '> Show Zero Balances</label>' +
       '<label class="muted" style="margin:0;display:flex;gap:6px;align-items:center" data-help="Puts bank, investment, credit card and loan accounts under the firm that holds them, with a subtotal for each firm."><input type="checkbox" id="bsFirm" style="width:auto"' + (bs.byFirm ? ' checked' : '') + '> Group Accounts by Firm</label>' +
-      '<button type="button" id="bsShutAll" data-help="Closes every group so only the group totals show. Click any heading to open it again.">Collapse All</button><button type="button" id="bsOpenAll">Expand All</button>' +
+      '<button type="button" id="bsShutAll" data-help="Closes the report down to its root headings, Assets, Liabilities and Equity, each with its total. Click a heading to open it again.">Collapse All</button><button type="button" id="bsOpenAll">Expand All</button>' +
       '<span style="flex:1"></span><button type="button" id="bsPrint">Print</button>' + (view === 'reports' ? '' : '<button type="button" id="bsClose">Close</button>') + '</div>' +
       '<div class="muted printonly">As of ' + fmtDate(bs.asOf) + '. Investments at ' + (market ? 'market value' : 'cost') + '.</div>';
     if (!bs.rows) { box.innerHTML = h + '<div class="empty">Adding it up...</div></div>'; wire(); return; }
@@ -5895,7 +5945,7 @@
       if ($('bsDate')) $('bsDate').onchange = function () { if (this.value) { bs.asOf = this.value; openBalanceSheet(bs.open); } };
       if ($('bsZero')) $('bsZero').onchange = function () { bs.zero = this.checked; paintBalanceSheet(); };
       if ($('bsFirm')) $('bsFirm').onchange = function () { bs.byFirm = this.checked; store.set('fa_bsfirm', this.checked ? '1' : '0'); paintBalanceSheet(); };
-      if ($('bsShutAll')) $('bsShutAll').onclick = function () { bs.keys.forEach(function (k) { bs.shut[k] = 1; }); Object.keys(bs.shut).forEach(function (k) { if (k.indexOf('s:') === 0) delete bs.shut[k]; }); bsSaveShut(); paintBalanceSheet(); };
+      if ($('bsShutAll')) $('bsShutAll').onclick = function () { bs.keys.forEach(function (k) { bs.shut[k] = 1; }); [].slice.call(document.querySelectorAll('#main [data-bs-tog]')).forEach(function (t) { bs.shut[t.dataset.bsTog] = 1; }); bsSaveShut(); paintBalanceSheet(); };   // down to the root headings: Assets, Liabilities, Equity
       if ($('bsOpenAll')) $('bsOpenAll').onclick = function () { bs.shut = {}; bsSaveShut(); paintBalanceSheet(); };
       bsTogWire(box);
       if ($('bsClose')) $('bsClose').onclick = function () { bs.open = null; box.innerHTML = ''; bsToHome(); };
@@ -6159,7 +6209,7 @@
     $('acctSubCancel').onclick = function () { drawAcctSubtype(false); };
     var subBlur = function () { setTimeout(function () { var b = $('acctSub'); if (b && $('acctSubSel') && !b.contains(document.activeElement)) drawAcctSubtype(false); }, 150); };
     $('acctSubSel').addEventListener('blur', subBlur); $('acctSubCancel').addEventListener('blur', subBlur);
-    $('acctSubSel').onchange = async function () { var id = a.id; if (await setSubtype([id], this.value) && current && current.id === id) drawAcctSubtype(false); };
+    $('acctSubSel').onchange = async function () { var id = a.id; if (await setSubtype([id], this.value) && current && current.id === id) { drawAcctSubtype(false); loadVehicle(); } };
   }
   var ast = { zero: true, show: {}, picking: false };
   SUBTYPES.forEach(function (t) { ast.show[t[0]] = true; });

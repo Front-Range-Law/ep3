@@ -428,8 +428,8 @@
         <div style="margin:10px 0 0"><button type="button" class="primary" id="sideUpdate" style="width:100%;padding:7px 12px" data-help="Gets the latest share prices for every security you hold, then refreshes the balances and net worth shown here. It is the same as Update Prices on an investment account, and a box in the lower right shows progress.">Update Values</button><div id="sidePx" class="muted" style="font-size:12px;margin-top:5px" data-help="While the app is open, prices are updated on weekdays at 11:00 AM and 4:15 PM Eastern (9:00 AM and 2:15 PM Mountain). If the app was closed or asleep then, the update runs the next time you open or return to it, including over the weekend for Friday's close. Turn this on or off with the check box above the Holdings table in any investment account."></div></div>
       </div>
       <div class="side-tools">
-        <form id="sideSearch" role="search" style="margin:0 0 8px"><input type="search" id="sideQ" placeholder="Search Everything" aria-label="Search every account for a payee, memo, check number or amount" data-help="Looks in every account for a payee, memo, check number or amount. Type what you are looking for and press Enter."></form>
-        <input type="search" id="acctFilter" placeholder="Find an Account" aria-label="Find an account">
+        <form id="sideSearch" role="search" style="margin:0 0 8px"><input type="search" id="sideQ" name="fa-find-all" autocomplete="off" placeholder="Search Everything" aria-label="Search every account for a payee, memo, check number or amount" data-help="Looks in every account for a payee, memo, check number or amount. Type what you are looking for and press Enter."></form>
+        <input type="search" id="acctFilter" name="fa-find-account" autocomplete="off" placeholder="Find an Account" aria-label="Find an account">
         <details id="sideFilt"><summary>Filters <span id="sideFiltSum"></span></summary>
         <label><input type="checkbox" id="hideZero" checked> Hide Accounts with a Zero Balance</label>
         <label data-help="Shows only the bank, investment, credit card and loan accounts that do not carry a reconciled check mark, meaning they have not been reconciled in the last 45 days. Property and insurance are left out because they are not reconciled."><input type="checkbox" id="onlyUnrec"> Only Unreconciled Accounts</label>
@@ -1653,7 +1653,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '267';
+  var APP_VERSION = '268';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

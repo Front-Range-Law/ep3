@@ -447,6 +447,633 @@
   </div>
 </div>
 
+<script type="text/x-python" id="qifPy">
+# Quicken QIF reader for Finance & Planning. Runs in the browser; the file never leaves this computer.
+import re, json, uuid, datetime, collections
+from decimal import Decimal as D, ROUND_HALF_UP
+
+NS = uuid.UUID('6f1e2d3c-4b5a-4978-8a6b-7c8d9e0f1a2b')
+def c2(v): return v.quantize(D('0.01'), rounding=ROUND_HALF_UP)
+NOW = datetime.datetime.now(datetime.timezone.utc).isoformat()
+SRC = 'quicken'
+
+class Shim:
+    """Holds the staging tables in memory. Understands only the few statement shapes used below."""
+    def __init__(self): self.cols = {}; self.rows = {}; self.byid = {}; self.seq = {}; self.lastrowid = None
+    def executescript(self, sql):
+        for m in re.finditer(r'create table (\w+)\((.*?)\);', sql, re.S):
+            self.cols[m[1]] = [c.strip().split()[0] for c in m[2].split(',')]; self.rows[m[1]] = []; self.byid[m[1]] = {}; self.seq[m[1]] = 0
+    @staticmethod
+    def _lit(tok, it):
+        tok = tok.strip()
+        if tok == '?': return next(it)
+        if tok.startswith("'"): return tok[1:-1]
+        return int(tok)
+    def execute(self, sql, params=()):
+        s = ' '.join(sql.split()); it = iter(params)
+        m = re.match(r'insert into (\w+)\s*(?:\(([^)]*)\))?\s*values\s*\((.*)\)$', s)
+        if m:
+            t = m[1]; cols = [c.strip() for c in m[2].split(',')] if m[2] else self.cols[t]
+            vals = [self._lit(x, it) for x in m[3].split(',')]
+            assert len(cols) == len(vals), s
+            row = dict.fromkeys(self.cols[t]); row.update(zip(cols, vals))
+            if 'id' in self.cols[t] and row['id'] is None:
+                self.seq[t] += 1; row['id'] = self.seq[t]
+            if 'id' in self.cols[t]: self.byid[t][row['id']] = row; self.lastrowid = row['id']
+            self.rows[t].append(row); return self
+        m = re.match(r'update (\w+) set (.*) where id=\?$', s)
+        if m:
+            sets = [(a.split('=', 1)[0].strip(), self._lit(a.split('=', 1)[1], it)) for a in m[2].split(',')]
+            self.byid[m[1]][next(it)].update(sets); return self
+        m = re.match(r'select \* from (\w+)(?: order by (.*))?$', s)
+        if m:
+            rows = list(self.rows[m[1]])
+            if m[2]:
+                keys = [k.strip() for k in m[2].split(',')]; rows.sort(key=lambda r: tuple(r[k] for k in keys))
+            return rows
+        raise Exception('statement not understood: ' + s)
+
+# ---------- small helpers ----------
+def amt(s):
+    try: return D(s.replace(',', '').strip())
+    except Exception: return None
+
+def pdate(s):
+    # Quicken writes 1900s as m/d/yy and 2000s as m/d'yy
+    m = re.match(r"^\s*(\d{1,2})/\s*(\d{1,2})(/|')\s*(\d{1,4})$", s.strip())
+    if not m: return None
+    mo, d, sep, y = int(m[1]), int(m[2]), m[3], int(m[4])
+    if y < 100: y = 2000 + y if sep == "'" else 1900 + y
+    return datetime.date(y, mo, d)
+
+def pprice(s):
+    # prices may be written with fractions, e.g. 111 1/2
+    s = s.strip()
+    m = re.match(r'^(-?\d*\.?\d*)(?:\s+(\d+)/(\d+))?$', s)
+    if not m or (m[1] in ('', '-') and not m[2]):
+        m2 = re.match(r'^(\d+)/(\d+)$', s)
+        return D(m2[1]) / D(m2[2]) if m2 else None
+    v = D(m[1]) if m[1] not in ('', '-') else D(0)
+    if m[2]: v += D(m[2]) / D(m[3])
+    return v
+
+def split_cat(v):
+    """'Utilities:Gas/Tag1:Tag2' or '[Account]/Tag' -> (category, transfer account, [tags])"""
+    if not v: return None, None, []
+    tags = []
+    m = re.match(r'^\[(.*?)\](?:/(.*))?$', v)
+    if m:
+        if m[2]: tags = [t for t in m[2].split(':') if t]
+        return None, m[1], tags
+    if '/' in v:
+        v, t = v.split('/', 1); tags = [x for x in t.split(':') if x]
+    return (v or None), None, tags
+
+def cents(v): return str(v.quantize(D('0.01'), rounding=ROUND_HALF_UP))
+
+BANKLIKE = {'Bank': 'bank', 'CCard': 'credit_card', 'Cash': 'cash', 'Oth A': 'asset', 'Oth L': 'liability', '': 'liability'}
+SHARES_IN  = {'Buy', 'BuyX', 'ShrsIn', 'ReinvDiv', 'ReinvInt', 'ReinvLg', 'ReinvSh', 'ReinvMd', 'CvrShrt', 'CvrShrtX'}
+SHARES_OUT = {'Sell', 'SellX', 'ShrsOut', 'ShtSell', 'ShtSellX'}
+XFER_IN  = {'XIn', 'ContribX', 'BuyX', 'CvrShrtX'}
+XFER_OUT = {'XOut', 'WithdrwX', 'SellX', 'DivX', 'IntIncX', 'CGLongX', 'CGShortX', 'MiscIncX', 'RtrnCapX', 'ShtSellX'}
+
+def stage(text, asof, skip=frozenset()):
+    lines = text.split('\r\n') if '\r\n' in text else text.split('\n')
+
+    db = Shim(); c = db
+    c.executescript("""
+    create table account(id integer primary key, name text unique, type text, quicken_type text, description text);
+    create table category(id integer primary key, full_name text unique, name text, parent_id integer, kind text, tax_related integer, tax_line text, description text, in_quicken_list integer);
+    create table tag(id integer primary key, name text unique, description text, in_quicken_list integer);
+    create table security(id integer primary key, name text unique, symbol text, type text, goal text);
+    create table price(security_id integer, date text, price text);
+    create table memorized(id integer primary key, kind text, payee text, amount text, category text, memo text, cleared text, split_count integer);
+    create table memorized_split(memorized_id integer, seq integer, category text, memo text, amount text);
+    create table txn(id integer primary key, account_id integer, date text, num text, payee text, memo text, cleared text, amount text, is_split integer);
+    create table txn_line(id integer primary key, txn_id integer, seq integer, amount text, category_id integer, transfer_account_id integer, transfer_name text, tags text, memo text, linked_kind text, linked_id integer, link_how text);
+    create table inv_txn(id integer primary key, account_id integer, date text, action text, security_id integer, price text, quantity text, amount text, commission text, payee text, memo text, cleared text, category_id integer, transfer_account_id integer, transfer_name text, transfer_amount text, tags text, linked_kind text, linked_id integer, link_how text);
+    create table lot(id integer primary key, account_id integer, security_id integer, opened text, shares text, cost text);
+    create table holding(account_id integer, security_id integer, shares text, cost_basis text, price text, price_date text, market_value text);
+    create table inv_cash(account_id integer primary key, cash text);
+    create table review(id integer primary key, kind text, account text, date text, detail text);
+    """)
+    acct_id = {}; cat_id = {}; tag_id = {}; sec_id = {}; sec_sym = {}
+
+    def get_cat(full, listed=0, kind=None, tax=0, taxline=None, desc=None):
+        if not full: return None
+        if full in cat_id: return cat_id[full]
+        parent = None
+        if ':' in full: parent = get_cat(full.rsplit(':', 1)[0])
+        c.execute("insert into category(full_name,name,parent_id,kind,tax_related,tax_line,description,in_quicken_list) values(?,?,?,?,?,?,?,?)",
+                  (full, full.rsplit(':', 1)[-1], parent, kind, tax, taxline, desc, listed))
+        cat_id[full] = c.lastrowid; return cat_id[full]
+    def get_tags(tags):
+        for t in tags:
+            if t not in tag_id:
+                c.execute("insert into tag(name,in_quicken_list) values(?,0)", (t,)); tag_id[t] = c.lastrowid
+        return ':'.join(tags) if tags else None
+    def get_sec(name):
+        if not name: return None
+        if name not in sec_id:
+            c.execute("insert into security(name) values(?)", (name,)); sec_id[name] = c.lastrowid
+        return sec_id[name]
+
+    section = None; cur_acct = None; rec = []; in_list = False
+    legs = []          # transfer legs: (kind, row id, account, date, signed amount, target account)
+    inv_rows = collections.defaultdict(list)
+    counts = collections.Counter()
+
+    def do_account(r):
+        nonlocal cur_acct
+        d = {x[0]: x[1:] for x in r}; n = d.get('N')
+        if n is None: return
+        if n in skip: cur_acct = n; return
+        qt = d.get('T', '').strip()
+        if qt in ('Port', '401(k)/403(b)', 'Invst', 'Mutual'): typ = 'investment'
+        else: typ = BANKLIKE.get(qt if qt.isprintable() else '', 'liability')
+        if n not in acct_id:
+            c.execute("insert into account(name,type,quicken_type,description) values(?,?,?,?)", (n, typ, qt if qt.isprintable() else '', d.get('D')))
+            acct_id[n] = c.lastrowid
+        cur_acct = n
+
+    def do_bank(r):
+        if cur_acct in skip or cur_acct not in acct_id: return
+        date = num = payee = memo = cleared = L = None; T = None; splits = []; cur = None
+        for l in r:
+            k, v = l[0], l[1:]
+            if k == 'D': date = pdate(v)
+            elif k == 'T': T = amt(v)
+            elif k == 'U' and T is None: T = amt(v)
+            elif k == 'N': num = v
+            elif k == 'P': payee = v
+            elif k == 'M': memo = v
+            elif k == 'C': cleared = v
+            elif k == 'L': L = v
+            elif k == 'S': cur = {'cat': v, 'memo': None, 'amt': None}; splits.append(cur)
+            elif k == 'E' and cur is not None: cur['memo'] = v
+            elif k == '$' and cur is not None: cur['amt'] = amt(v)
+        T = T if T is not None else D(0)
+        c.execute("insert into txn(account_id,date,num,payee,memo,cleared,amount,is_split) values(?,?,?,?,?,?,?,?)",
+                  (acct_id[cur_acct], str(date), num, payee, memo, cleared, str(T), 1 if splits else 0))
+        tid = c.lastrowid; counts['txn'] += 1
+        if not splits: splits = [{'cat': L, 'memo': None, 'amt': T}]
+        elif sum((s['amt'] or D(0)) for s in splits) != T:
+            c.execute("insert into review(kind,account,date,detail) values('split_total',?,?,?)", (cur_acct, str(date), f'{payee} {T}'))
+        for i, s in enumerate(splits):
+            cat, xfer, tags = split_cat(s['cat'])
+            a = s['amt'] if s['amt'] is not None else D(0)
+            c.execute("insert into txn_line(txn_id,seq,amount,category_id,transfer_account_id,transfer_name,tags,memo) values(?,?,?,?,?,?,?,?)",
+                      (tid, i, str(a), get_cat(cat), acct_id.get(xfer), xfer, get_tags(tags), s['memo']))
+            counts['line'] += 1
+            if xfer:
+                legs.append(('line', c.lastrowid, cur_acct, date, a, xfer))
+                if xfer not in acct_id:
+                    c.execute("insert into review(kind,account,date,detail) values('transfer_to_missing_account',?,?,?)", (cur_acct, str(date), f'{payee} | [{xfer}] | {a}'))
+
+    def do_inv(r):
+        if cur_acct in skip or cur_acct not in acct_id: return
+        d = {}
+        for x in r: d.setdefault(x[0], x[1:])
+        date = pdate(d.get('D', '')); n = d.get('N', ''); y = d.get('Y')
+        T = amt(d.get('T', d.get('U', '0'))) or D(0); X = amt(d['$']) if '$' in d else None
+        cat, xfer, tags = split_cat(d.get('L'))
+        c.execute("""insert into inv_txn(account_id,date,action,security_id,price,quantity,amount,commission,payee,memo,cleared,category_id,transfer_account_id,transfer_name,transfer_amount,tags)
+                     values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                  (acct_id[cur_acct], str(date), n, get_sec(y), d.get('I'), d.get('Q'), str(T), d.get('O'), d.get('P'), d.get('M'), d.get('C'),
+                   get_cat(cat), acct_id.get(xfer), xfer, str(X) if X is not None else None, get_tags(tags)))
+        rid = c.lastrowid; counts['inv'] += 1
+        inv_rows[cur_acct].append((date, rid, n, y, amt(d.get('Q', '0')) or D(0), T, X, bool(d.get('L')), amt(d.get('I', '')) ))
+        if n == 'Reminder':
+            c.execute("insert into review(kind,account,date,detail) values('investment_reminder',?,?,?)", (cur_acct, str(date), d.get('M') or ''))
+        if xfer:
+            a = X if X is not None else T
+            if n in XFER_OUT: a = -abs(a)
+            elif n in XFER_IN: a = abs(a)
+            else: a = T
+            legs.append(('inv', rid, cur_acct, date, a, xfer))
+
+    def flush():
+        nonlocal rec
+        r = rec; rec = []
+        if not r: return
+        if section == 'account': do_account(r)
+        elif section == 'bank': do_bank(r)
+        elif section == 'inv': do_inv(r)
+        elif section == 'cat':
+            d = {}
+            for x in r: d[x[0]] = x[1:]
+            kind = 'income' if 'I' in d else 'expense'
+            cid = get_cat(d.get('N'), 1, kind, 1 if 'T' in d else 0, d.get('R'), d.get('D'))
+            c.execute("update category set in_quicken_list=1, kind=?, tax_related=?, tax_line=?, description=? where id=?", (kind, 1 if 'T' in d else 0, d.get('R'), d.get('D'), cid))
+        elif section == 'tag':
+            d = {x[0]: x[1:] for x in r}
+            if d.get('N') and d['N'] not in tag_id:
+                c.execute("insert into tag(name,description,in_quicken_list) values(?,?,1)", (d['N'], d.get('D'))); tag_id[d['N']] = c.lastrowid
+        elif section == 'security':
+            d = {x[0]: x[1:] for x in r}
+            sid = get_sec(d.get('N')); sec_sym[d.get('N')] = d.get('S', '')
+            c.execute("update security set symbol=?, type=?, goal=? where id=?", (d.get('S'), d.get('T'), d.get('G'), sid))
+        elif section == 'prices':
+            for x in r:
+                m = re.match(r'^"(.*?)",(.*?),"(.*?)"$', x)
+                if m:
+                    p = pprice(m[2]); dt = pdate(m[3])
+                    if p is not None and dt: price_rows.append((m[1], dt, p))
+        elif section == 'memorized':
+            d = {}; sp = []; cur = None
+            for x in r:
+                k, v = x[0], x[1:]
+                if k == 'S': cur = [v, None, None]; sp.append(cur)
+                elif k == 'E' and cur: cur[1] = v
+                elif k == '$' and cur: cur[2] = v
+                elif k == 'K': d['K'] = v
+                else: d.setdefault(k, v)
+            c.execute("insert into memorized(kind,payee,amount,category,memo,cleared,split_count) values(?,?,?,?,?,?,?)",
+                      (d.get('K'), d.get('P'), d.get('T', d.get('U')), d.get('L'), d.get('M'), d.get('C'), len(sp)))
+            mid = c.lastrowid
+            for i, s in enumerate(sp): c.execute("insert into memorized_split values(?,?,?,?,?)", (mid, i, s[0], s[1], s[2]))
+
+    price_rows = []
+    for l in lines:
+        if not l: continue
+        if l.startswith('!'):
+            flush(); h = l.strip()
+            if h == '!Account': section = 'account'
+            elif h.startswith('!Type:'):
+                t = h[6:].strip()
+                if t in ('Bank', 'CCard', 'Cash', 'Oth A', 'Oth L', ''): section = 'bank'
+                elif t == 'Invst': section = 'inv'
+                else: section = {'Cat': 'cat', 'Tag': 'tag', 'Class': 'tag', 'Security': 'security', 'Prices': 'prices', 'Memorized': 'memorized'}.get(t, 'skip')
+            elif h.startswith('!Option') or h.startswith('!Clear'): pass
+            else: section = 'skip'
+            continue
+        if l == '^': flush(); continue
+        rec.append(l)
+    flush()
+
+    # ---------- prices ----------
+    sym_to_sec = {}
+    for n, s in sec_sym.items():
+        if s: sym_to_sec.setdefault(s, sec_id[n])
+    for n in sec_id: sym_to_sec.setdefault(n, sec_id[n])
+    last_price = {}; unknown = collections.Counter()
+    for sym, dt, p in price_rows:
+        sid = sym_to_sec.get(sym)
+        if sid is None: unknown[sym] += 1; continue
+        c.execute("insert into price values(?,?,?)", (sid, str(dt), str(p)))
+        if dt <= asof and (sid not in last_price or dt >= last_price[sid][0]): last_price[sid] = (dt, p)
+
+    # ---------- lots, holdings, cash (first in, first out) ----------
+    for a, rows in inv_rows.items():
+        rows = sorted(rows, key=lambda x: (x[0], x[1]))
+        lots = collections.defaultdict(list); cash = D(0); lastpx = {}
+        for date, rid, n, y, q, T, X, hasL, px in rows:
+            if date > asof: continue
+            if y and px: lastpx[y] = (date, px)
+            if n in SHARES_IN:
+                L = lots[y]; rem = q
+                while rem > 0 and L and L[0][0] < 0:
+                    take = min(rem, -L[0][0]); L[0][1] -= L[0][1] * (take / -L[0][0]); L[0][0] += take; rem -= take
+                    if L[0][0] == 0: L.pop(0)
+                if rem > 0: L.append([rem, T * (rem / q) if q else T, date])
+            elif n in SHARES_OUT:
+                L = lots[y]; rem = q
+                while rem > 0 and L and L[0][0] > 0:
+                    take = min(rem, L[0][0]); L[0][1] -= L[0][1] * (take / L[0][0]); L[0][0] -= take; rem -= take
+                    if L[0][0] == 0: L.pop(0)
+                if rem > 0: L.append([-rem, -(T * (rem / q)) if q and n != 'ShrsOut' else D(0), date])
+            elif n == 'StkSplit':
+                for lot in lots[y]: lot[0] *= q / D(10)
+            elif n in ('RtrnCap', 'RtrnCapX') and y:
+                tot = sum(l[1] for l in lots[y])
+                if tot:
+                    for lot in lots[y]: lot[1] -= T * (lot[1] / tot)
+            if n in ('Buy', 'CvrShrt'): cash -= T
+            elif n in ('Sell', 'ShtSell'): cash += T
+            elif n in ('Div', 'IntInc', 'CGLong', 'CGShort', 'CGMid', 'RtrnCap', 'XIn', 'ContribX', 'Cash'): cash += T
+            elif n in ('XOut', 'WithdrwX', 'MargInt'): cash -= abs(T)
+            # Quicken does not move cash for a Misc income/expense entry that has neither category nor security
+            elif n == 'MiscInc' and (hasL or y): cash += T
+            elif n == 'MiscExp' and (hasL or y): cash -= abs(T)
+            elif n == 'BuyX': cash += (X if X is not None else T) - T
+            elif n in XFER_OUT and n not in ('XOut', 'WithdrwX'): cash += T - (X if X is not None else T)
+        c.execute("insert into inv_cash values(?,?)", (acct_id[a], cents(cash)))
+        for y, L in lots.items():
+            sh = sum(l[0] for l in L); cost = sum(l[1] for l in L)
+            for l in L:
+                if abs(l[0]) >= D('0.0005'): c.execute("insert into lot(account_id,security_id,opened,shares,cost) values(?,?,?,?,?)", (acct_id[a], sec_id[y], str(l[2]), str(l[0].quantize(D('0.000001'))), cents(l[1])))
+            if abs(sh) >= D('0.0005') or abs(cost) >= D('0.005'):
+                lp = last_price.get(sec_id[y])
+                c.execute("insert into holding values(?,?,?,?,?,?,?)", (acct_id[a], sec_id[y], str(sh.quantize(D('0.000001'))), cents(cost),
+                          str(lp[1]) if lp else None, str(lp[0]) if lp else None, cents(sh * lp[1]) if lp else None))
+                if not lp and abs(sh) >= D('0.0005'):
+                    c.execute("insert into review(kind,account,date,detail) values('holding_without_price',?,?,?)", (a, str(asof), y))
+
+    # ---------- pair the two sides of each transfer ----------
+    used = set(); how = {}
+    def link(i, j, h):
+        used.add(i); used.add(j); how[i] = (j, h); how[j] = (i, h)
+    pool = collections.defaultdict(list)
+    for i, (k, rid, a, d, m, t) in enumerate(legs): pool[(a, t, d, m)].append(i)
+    for i, (k, rid, a, d, m, t) in enumerate(legs):
+        if i in used: continue
+        if a == t: used.add(i); how[i] = (None, 'self'); continue
+        cand = [j for j in pool.get((t, a, d, -m), []) if j not in used and j != i]
+        if cand: link(i, cand[0], 'exact')
+    byk = collections.defaultdict(list)
+    for i, (k, rid, a, d, m, t) in enumerate(legs):
+        if i not in used: byk[(a, t, m)].append(i)
+    for i, (k, rid, a, d, m, t) in enumerate(legs):
+        if i in used: continue
+        cand = [j for j in byk.get((t, a, -m), []) if j not in used and j != i and abs((legs[j][3] - d).days) <= 10]
+        if cand: link(i, min(cand, key=lambda j: abs((legs[j][3] - d).days)), 'date_shifted')
+    npair = 0
+    for i, (k, rid, a, d, m, t) in enumerate(legs):
+        tbl = 'txn_line' if k == 'line' else 'inv_txn'
+        if i in how:
+            j, h = how[i]
+            if j is None: c.execute(f"update {tbl} set link_how='self' where id=?", (rid,))
+            else:
+                c.execute(f"update {tbl} set linked_kind=?, linked_id=?, link_how=? where id=?", (legs[j][0], legs[j][1], h, rid)); npair += 1
+        elif t in acct_id:
+            c.execute("insert into review(kind,account,date,detail) values('one_sided_transfer',?,?,?)", (a, str(d), f'[{t}] | {m}'))
+    return db, dict(unknown), dict(counts)
+
+INCOME_CAT = {'Div': '_DivInc', 'DivX': '_DivInc', 'ReinvDiv': '_DivInc', 'IntInc': '_IntInc', 'IntIncX': '_IntInc', 'ReinvInt': '_IntInc',
+              'CGLong': '_LT CapGnDst', 'CGLongX': '_LT CapGnDst', 'ReinvLg': '_LT CapGnDst', 'CGShort': '_ST CapGnDst', 'CGShortX': '_ST CapGnDst',
+              'ReinvSh': '_ST CapGnDst', 'CGMid': '_MT CapGnDst', 'ReinvMd': '_MT CapGnDst', 'Sell': '_RlzdGain', 'SellX': '_RlzdGain',
+              'ShtSell': '_RlzdGain', 'CvrShrt': '_RlzdGain', 'CvrShrtX': '_RlzdGain', 'Buy': '_RlzdGain', 'BuyX': '_RlzdGain', 'MargInt': '_IntExp'}
+
+def build(db, ns='', acct_map={}, cat_map={}, sec_map={}, tag_map={}, pref='', batch_lines=2000, price_batch=10000):
+    q = db.execute
+    def guid(*parts): return str(uuid.uuid5(NS, '|'.join(str(p) for p in parts)))
+    def uid(*parts): return guid(*(((ns,) + parts) if ns else parts))
+
+    # ---------- lists ----------
+    acct = {r['id']: r for r in q("select * from account")}
+    acct_uuid = {i: acct_map.get(r['name']) or uid('account', r['name']) for i, r in acct.items()}
+    accounts = [dict(id=acct_uuid[i], name=r['name'], kind=r['type'], entity_id=None, description=r['description'], institution=None,
+                     is_closed=False, is_hidden=False, current_value=None, value_as_of=None, source=SRC, source_ref=r['quicken_type'], created_at=NOW)
+                for i, r in acct.items() if r['name'] not in acct_map]
+    cats = {r['id']: r for r in q("select * from category")}
+    cat_uuid = {i: cat_map.get(r['full_name'].lower()) or guid('category', r['full_name']) for i, r in cats.items()}
+    cat_by_name = {r['full_name']: cat_uuid[i] for i, r in cats.items()}
+    categories = [dict(id=cat_uuid[i], name=r['name'], parent_id=cat_uuid.get(r['parent_id']), kind=r['kind'] or 'expense',
+                       tax_related=bool(r['tax_related']), tax_line=r['tax_line'], description=r['description'], is_hidden=False, source=SRC, created_at=NOW)
+                  for i, r in cats.items() if r['full_name'].lower() not in cat_map]
+    def sys_cat(name, kind='system', parent=None):
+        full = (parent + ':' + name) if parent else name
+        if full not in cat_by_name and full.lower() in cat_map: cat_by_name[full] = cat_map[full.lower()]
+        if full not in cat_by_name:
+            cat_by_name[full] = guid('category', full)
+            categories.append(dict(id=cat_by_name[full], name=name, parent_id=cat_by_name.get(parent), kind=kind, tax_related=False, tax_line=None,
+                                   description=None, is_hidden=False, source='import', created_at=NOW))
+        return cat_by_name[full]
+    sys_cat('Quicken Import')
+    C_UNCAT   = sys_cat('Uncategorized', parent='Quicken Import')
+    C_ONESIDE = sys_cat('One-sided transfer', parent='Quicken Import')
+    C_DELETED = sys_cat('Transfer to deleted account', parent='Quicken Import')
+    C_SELF    = sys_cat('Transfer within the same account', parent='Quicken Import')
+    C_SHARES  = sys_cat('Shares added or removed', parent='Quicken Import')
+    def inv_cat(name): return (pref and cat_by_name.get(pref + ':' + name)) or cat_by_name.get(name) or sys_cat(name, kind='income')
+
+    tags = {r['name']: tag_map.get(r['name'].lower()) or uid('tag', r['name'].lower()) for r in q("select * from tag")}
+    seen = set(); tag_rows = []
+    for r in q("select * from tag"):
+        if r['name'].lower() in seen: continue
+        seen.add(r['name'].lower())
+        if r['name'].lower() in tag_map: continue
+        tag_rows.append(dict(id=tags[r['name']], name=r['name'], description=r['description'], is_hidden=False, created_at=NOW))
+    secs = {r['id']: r for r in q("select * from security")}
+    sec_uuid = {i: sec_map.get(r['name']) or guid('security', r['name']) for i, r in secs.items()}
+    securities = [dict(id=sec_uuid[i], name=r['name'], symbol=r['symbol'] or None, kind=r['type'], goal=r['goal'], is_hidden=False, created_at=NOW) for i, r in secs.items() if r['name'] not in sec_map]
+    prices = [dict(security_id=sec_uuid[r['security_id']], as_of=r['date'], price=r['price'], source=SRC) for r in q("select * from price")]
+
+    memor = []; order = collections.Counter()
+    msplits = collections.defaultdict(list)
+    for r in q("select * from memorized_split order by memorized_id, seq"): msplits[r['memorized_id']].append(dict(category=r['category'], memo=r['memo'], amount=r['amount']))
+    for r in q("select * from memorized order by id"):
+        if not r['payee']: continue
+        k = r['payee'].lower(); n = order[k]; order[k] += 1
+        try: a = str(c2(D((r['amount'] or '0').replace(',', ''))))
+        except Exception: a = None
+        lines = msplits.get(r['id']) or ([dict(category=r['category'], memo=None, amount=a)] if r['category'] else [])
+        memor.append(dict(id=uid('memorized', r['id']), payee=r['payee'], label=None, amount=a, memo=r['memo'], is_default=(n == 0), sort_order=n,
+                          lines=lines, source=SRC, created_at=NOW))
+    review = [dict(id=uid('review', r['id']), kind=r['kind'], account=r['account'], date=r['date'], detail=r['detail'], txn_id=None, resolved=False, created_at=NOW)
+              for r in q("select * from review")]
+
+    # ---------- group the two sides of each transfer into one event ----------
+    parent = {}
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]; x = parent[x]
+        return x
+    def union(a, b):
+        a, b = find(a), find(b)
+        if a != b: parent[max(a, b)] = min(a, b)
+    btx = {r['id']: r for r in q("select * from txn")}
+    blines = collections.defaultdict(list); line_txn = {}
+    for r in q("select * from txn_line order by txn_id, seq"):
+        blines[r['txn_id']].append(r); line_txn[r['id']] = r['txn_id']
+    itx = {r['id']: r for r in q("select * from inv_txn")}
+    for t in btx: find(('b', t))
+    for i in itx: find(('i', i))
+    def node_of(kind, rid): return ('b', line_txn[rid]) if kind == 'line' else ('i', rid)
+    for ls in blines.values():
+        for l in ls:
+            if l['linked_id'] is not None: union(('b', l['txn_id']), node_of(l['linked_kind'], l['linked_id']))
+    for i, r in itx.items():
+        if r['linked_id'] is not None: union(('i', i), node_of(r['linked_kind'], r['linked_id']))
+
+    # ---------- investment postings: cash, cost of shares, lots (first in, first out) ----------
+    inv_post = {}    # inv id -> (cash change, cost change, signed transfer amount or None)
+    lots_out = []
+    by_acct = collections.defaultdict(list)
+    for i, r in itx.items(): by_acct[r['account_id']].append(r)
+    for a, rows in by_acct.items():
+        rows.sort(key=lambda r: (r['date'], r['id']))
+        lots = collections.defaultdict(list)     # security -> [shares, cost, opened, opened_by, orig shares, orig cost]
+        posted = collections.defaultdict(D)      # cost already posted to the ledger, per security, in cents
+        for r in rows:
+            n = r['action']; y = r['security_id']
+            qy = D(r['quantity'].replace(',', '')) if r['quantity'] else D(0)
+            T = D(r['amount'] or '0'); X = D(r['transfer_amount']) if r['transfer_amount'] is not None else None
+            hasL = r['category_id'] is not None or r['transfer_name'] is not None
+            if n in SHARES_IN:
+                L = lots[y]; rem = qy
+                while rem > 0 and L and L[0][0] < 0:
+                    take = min(rem, -L[0][0]); L[0][1] -= L[0][1] * (take / -L[0][0]); L[0][0] += take; rem -= take
+                    if L[0][0] == 0: L.pop(0)
+                if rem > 0:
+                    cost = T * (rem / qy) if qy else T
+                    L.append([rem, cost, r['date'], r['id'], rem, cost])
+                elif qy == 0 and T != 0:
+                    L.append([D(0), T, r['date'], r['id'], D(0), T])
+            elif n in SHARES_OUT:
+                L = lots[y]; rem = qy
+                while rem > 0 and L and L[0][0] > 0:
+                    take = min(rem, L[0][0]); L[0][1] -= L[0][1] * (take / L[0][0]); L[0][0] -= take; rem -= take
+                    if L[0][0] == 0: L.pop(0)
+                if rem > 0:
+                    cost = -(T * (rem / qy)) if qy and n != 'ShrsOut' else D(0)
+                    L.append([-rem, cost, r['date'], r['id'], -rem, cost])
+            elif n == 'StkSplit':
+                for lot in lots[y]: lot[0] *= qy / D(10); lot[4] *= qy / D(10)
+            elif n in ('RtrnCap', 'RtrnCapX') and y:
+                tot = sum(l[1] for l in lots[y])
+                if tot:
+                    for lot in lots[y]: lot[1] -= T * (lot[1] / tot)
+            cash = D(0)
+            if n in ('Buy', 'CvrShrt'): cash = -T
+            elif n in ('Sell', 'ShtSell'): cash = T
+            elif n in ('Div', 'IntInc', 'CGLong', 'CGShort', 'CGMid', 'RtrnCap', 'XIn', 'ContribX', 'Cash'): cash = T
+            elif n in ('XOut', 'WithdrwX', 'MargInt'): cash = -abs(T)
+            elif n == 'MiscInc' and (hasL or y): cash = T
+            elif n == 'MiscExp' and (hasL or y): cash = -abs(T)
+            elif n == 'BuyX': cash = (X if X is not None else T) - T
+            elif n in XFER_OUT: cash = T - (X if X is not None else T)
+            k = D(0)
+            if y is not None:
+                total = c2(sum((l[1] for l in lots[y]), D(0))); k = total - posted[y]; posted[y] = total
+            x = None
+            if r['transfer_name'] is not None:
+                v = X if X is not None else T
+                x = -abs(v) if n in XFER_OUT else abs(v) if n in XFER_IN else T
+            inv_post[r['id']] = (c2(cash), k, c2(x) if x is not None else None)
+        for y, L in lots.items():
+            for n_, l in enumerate(L):
+                if abs(l[0]) >= D('0.0000005') or abs(c2(l[1])) > 0:
+                    lots_out.append(dict(id=uid('lot', a, y, l[3], n_), account_id=acct_uuid[a], security_id=sec_uuid[y], opened=l[2],
+                                         shares=str(l[4].quantize(D('0.000001'))), cost=str(c2(l[5])), remaining_shares=str(l[0].quantize(D('0.000001'))),
+                                         remaining_cost=str(c2(l[1])), opened_by=uid('inv', l[3]), created_at=NOW))
+
+    # ---------- build events ----------
+    comps = collections.defaultdict(list)
+    for node in list(parent): comps[find(node)].append(node)
+    clr = lambda v: 'r' if v in ('X', 'R') else 'c' if v in ('*', 'c') else 'n'
+    events = []; unbalanced = 0; stats = collections.Counter()
+    for root, members in comps.items():
+        members.sort()
+        prim = next((m for m in members if m[0] == 'b' and btx[m[1]]['payee']), members[0])
+        P = btx[prim[1]] if prim[0] == 'b' else itx[prim[1]]
+        tid = uid('txn', *root)
+        txn = dict(id=tid, date=P['date'], payee=P['payee'], number=(P['num'] if prim[0] == 'b' else None), memo=P['memo'], source=SRC,
+                   source_ref=f'{prim[0]}{prim[1]}', created_at=NOW, updated_at=NOW)
+        lines = []; ltags = []; invs = []; seq = 0
+        def add(account=None, category=None, security=None, amount=D(0), memo=None, cleared='n', date=None, tagstr=None, key=''):
+            nonlocal seq
+            lid = uid('line', tid, key, seq)
+            lines.append(dict(id=lid, txn_id=tid, seq=seq, account_id=account, category_id=category, security_id=security, amount=str(amount), memo=memo,
+                              entity_id=None, cleared=cleared, posted_date=(date if date and date != txn['date'] else None), created_at=NOW, updated_at=NOW))
+            seq += 1
+            for t in (tagstr.split(':') if tagstr else []):
+                if t in tags and dict(line_id=lid, tag_id=tags[t]) not in ltags: ltags.append(dict(line_id=lid, tag_id=tags[t]))
+        for m in members:
+            if m[0] == 'b':
+                t = btx[m[1]]; T = D(t['amount'])
+                xtags = ':'.join(l['tags'] for l in blines[m[1]] if l['transfer_name'] is not None and l['tags'])
+                add(account=acct_uuid[t['account_id']], amount=T, memo=(t['memo'] if m != prim else None), cleared=clr(t['cleared']), date=t['date'], tagstr=xtags or None, key=f'b{m[1]}')
+                for l in blines[m[1]]:
+                    a = D(l['amount'])
+                    if l['transfer_name'] is None:
+                        add(category=cat_uuid.get(l['category_id'], C_UNCAT), amount=-a, memo=l['memo'], tagstr=l['tags'], key=f'l{l["id"]}')
+                    elif l['link_how'] in ('exact', 'date_shifted'): stats['transfer sides merged'] += 1
+                    elif l['link_how'] == 'self': add(category=C_SELF, amount=-a, memo=l['memo'], key=f'l{l["id"]}')
+                    elif l['transfer_account_id'] is None: add(category=C_DELETED, amount=-a, memo=l['memo'] or f"[{l['transfer_name']}]", key=f'l{l["id"]}')
+                    else: add(category=C_ONESIDE, amount=-a, memo=l['memo'] or f"[{l['transfer_name']}]", key=f'l{l["id"]}')
+            else:
+                r = itx[m[1]]; cash, k, x = inv_post[m[1]]; A = acct_uuid[r['account_id']]
+                touched = False
+                if cash != 0: add(account=A, amount=cash, memo=(r['memo'] if m != prim else None), cleared=clr(r['cleared']), date=r['date'], tagstr=r['tags'], key=f'i{m[1]}c'); touched = True
+                if k != 0: add(account=A, security=sec_uuid[r['security_id']], amount=k, cleared=clr(r['cleared']), date=r['date'], key=f'i{m[1]}k'); touched = True
+                resid = cash + k - (x or D(0))
+                if resid != 0:
+                    n = r['action']
+                    if r['category_id'] is not None: cid = cat_uuid[r['category_id']]
+                    elif n in ('ShrsIn', 'ShrsOut'): cid = C_SHARES
+                    elif n in INCOME_CAT: cid = inv_cat(INCOME_CAT[n])
+                    else: cid = C_UNCAT
+                    add(category=cid, amount=-resid, key=f'i{m[1]}r'); touched = True
+                if x is not None and r['link_how'] not in ('exact', 'date_shifted'):
+                    if x != 0:
+                        cid = C_SELF if r['link_how'] == 'self' else C_DELETED if r['transfer_account_id'] is None else C_ONESIDE
+                        add(category=cid, amount=-x, memo=f"[{r['transfer_name']}]", key=f'i{m[1]}x'); touched = True
+                elif x is not None: stats['transfer sides merged'] += 1
+                invs.append(dict(id=uid('inv', m[1]), txn_id=tid, account_id=A, date=r['date'], action=r['action'], security_id=sec_uuid.get(r['security_id']),
+                                 quantity=(r['quantity'].replace(',', '') if r['quantity'] else None), price=(r['price'].replace(',', '') if r['price'] and ' ' not in r['price'].strip() else None),
+                                 amount=r['amount'], commission=(r['commission'].replace(',', '') if r['commission'] else None), memo=r['memo'], source=SRC, source_ref=f'i{m[1]}', created_at=NOW))
+        total = sum(D(l['amount']) for l in lines)
+        if total != 0: unbalanced += 1
+        if not lines:
+            for v in invs: v['txn_id'] = None
+            events.append((None, [], [], invs)); stats['investment entries with no money or cost effect'] += len(invs)
+        else: events.append((txn, lines, ltags, invs))
+    if unbalanced: raise Exception(f'{unbalanced} entries do not balance. Nothing was added.')
+
+    # ---------- write load files ----------
+    files = []
+    def write(name, payload): files.append([name, payload])
+    write('0001_lists.json', dict(account=accounts, category=categories, tag=tag_rows, security=securities, memorized=memor, import_review=review))
+    n = 2
+    for i in range(0, len(prices), price_batch):
+        write(f'{n:04d}_prices.json', dict(price=prices[i:i + price_batch])); n += 1
+    events.sort(key=lambda e: (e[0]['date'] if e[0] else '0', e[0]['id'] if e[0] else ''))
+    batch = dict(txn=[], line=[], line_tag=[], investment_txn=[])
+    for e in events:
+        if e[0]: batch['txn'].append(e[0])
+        batch['line'] += e[1]; batch['line_tag'] += e[2]; batch['investment_txn'] += e[3]
+        if len(batch['line']) >= batch_lines:
+            write(f'{n:04d}_ledger.json', batch); n += 1; batch = dict(txn=[], line=[], line_tag=[], investment_txn=[])
+    if batch['txn'] or batch['investment_txn']: write(f'{n:04d}_ledger.json', batch); n += 1
+    write(f'{n:04d}_lots.json', dict(lot=lots_out))
+    ev = [e for e in events if e[0]]
+    return dict(files=files, stats=dict(stats), counts=dict(accounts=len(accounts), categories=len(categories), tags=len(tag_rows), securities=len(securities), prices=len(prices),
+                events=len(ev), lines=sum(len(e[1]) for e in ev), investment=sum(len(e[3]) for e in events), lots=len(lots_out), memorized=len(memor), review=len(review)))
+
+def _stage(text, opts):
+    asof = datetime.date.fromisoformat(opts.get('asof')) if opts.get('asof') else datetime.date.today()
+    return stage(text, asof, frozenset(opts.get('skip') or []))
+
+def scan(text, opts_json='{}'):
+    """What is in the file: the accounts with their entry counts, dates and balances, and the lists."""
+    opts = json.loads(opts_json); db, unknown, counts = _stage(text, opts); q = db.execute
+    acc = {r['id']: dict(name=r['name'], kind=r['type'], quicken_type=r['quicken_type'], entries=0, first=None, last=None, balance=D(0), holdings=D(0), unpriced=0) for r in q('select * from account')}
+    def seen(a, d):
+        a['entries'] += 1
+        if d and d != 'None':
+            if a['first'] is None or d < a['first']: a['first'] = d
+            if a['last'] is None or d > a['last']: a['last'] = d
+    for r in q('select * from txn'): a = acc[r['account_id']]; seen(a, r['date']); a['balance'] += D(r['amount'])
+    for r in q('select * from inv_txn'): seen(acc[r['account_id']], r['date'])
+    for r in q('select * from inv_cash'): acc[r['account_id']]['balance'] += D(r['cash'])
+    for r in q('select * from holding'):
+        a = acc[r['account_id']]
+        if r['market_value'] is not None: a['holdings'] += D(r['market_value'])
+        else: a['unpriced'] += 1
+    for a in acc.values(): a['balance'] = str(c2(a['balance'])); a['holdings'] = str(c2(a['holdings']))
+    rv = collections.Counter(r['kind'] for r in q('select * from review'))
+    return json.dumps(dict(accounts=list(acc.values()),
+        categories=[r['full_name'] for r in q('select * from category')], tags=[r['name'] for r in q('select * from tag')],
+        securities=[dict(name=r['name'], symbol=r['symbol']) for r in q('select * from security')],
+        counts=dict(prices=len(db.rows['price']), memorized=len(db.rows['memorized']), entries=len(db.rows['txn']), investment=len(db.rows['inv_txn']), lots=len(db.rows['lot'])),
+        review=dict(rv), unknown_prices=unknown))
+
+def convert(text, opts_json='{}'):
+    """The records to add, in batches, for the accounts that were not skipped."""
+    opts = json.loads(opts_json); db, unknown, counts = _stage(text, opts)
+    pref = opts.get('cat_prefix') or ''
+    if pref:   # keep this file's categories under one heading of their own
+        rows = db.rows['category']; top = [r for r in rows if r['parent_id'] is None]
+        for r in rows: r['full_name'] = pref + ':' + r['full_name']
+        db.execute("insert into category(full_name,name,parent_id,kind,tax_related,tax_line,description,in_quicken_list) values(?,?,?,?,?,?,?,?)", (pref, pref, None, 'expense', 0, None, None, 0))
+        for r in top: r['parent_id'] = db.lastrowid
+    out = build(db, ns=opts.get('ns') or '', acct_map=opts.get('acct_map') or {}, cat_map={k.lower(): v for k, v in (opts.get('cat_map') or {}).items()},
+                sec_map=opts.get('sec_map') or {}, tag_map={k.lower(): v for k, v in (opts.get('tag_map') or {}).items()}, pref=pref,
+                batch_lines=int(opts.get('batch_lines') or 2000), price_batch=int(opts.get('price_batch') or 10000))
+    return json.dumps(out, ensure_ascii=False, separators=(',', ':'))
+</script>
 <script>
 (function () {
   'use strict';
@@ -1037,12 +1664,104 @@
         try { var r = cur.id ? await sb.from('matter').update(row).eq('id', cur.id) : await sb.from('matter').insert(Object.assign({ id: newId() }, row)); if (r.error) throw r.error; uc.mForm = null; await again(); }
         catch (e) { $('matMsg').textContent = fail(e); } }; }
   }
+  // ---------- Import From Quicken: a .qif export is read here in the browser, and only the records you choose are saved ----------
+  var qif = { scan: null, file: '', text: '', msg: '', ok: false, busy: false, goes: {}, cat: 'match', py: null };
+  var QIF_KIND = { bank: 'Bank', cash: 'Cash', credit_card: 'Credit Card', investment: 'Investment', asset: 'Asset', liability: 'Loan or Obligation' };
+  var QIF_PY = 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/';
+  function qifN(n, one, many) { return Number(n).toLocaleString() + ' ' + (Number(n) === 1 ? one : many); }
+  function qifNote(t) { var p = $('qifProg'); if (p) p.textContent = t; }
+  async function qifEngine() {   // the Quicken reader runs on this computer; it is fetched the first time it is needed
+    if (qif.py) return qif.py;
+    if (!window.loadPyodide) await new Promise(function (res, rej) { var s = document.createElement('script'); s.src = QIF_PY + 'pyodide.js'; s.onload = res; s.onerror = function () { rej(new Error('The Quicken reader could not be downloaded. Check the internet connection and try again.')); }; document.head.appendChild(s); });
+    var py = await window.loadPyodide({ indexURL: QIF_PY }); py.runPython($('qifPy').textContent); qif.py = py; return py;
+  }
+  async function qifRun(fn, opts) { var py = await qifEngine(); py.globals.set('qif_text', qif.text); py.globals.set('qif_opts', JSON.stringify(opts || {})); var out = py.runPython(fn + '(qif_text, qif_opts)'); return JSON.parse(out); }
+  function qifMine() { return accounts.filter(function (a) { return a.kind !== 'insurance'; }); }
+  function qifDefaults() { var mine = qifMine(); qif.goes = {};
+    qif.scan.accounts.forEach(function (a) { var m = mine.filter(function (x) { return x.name.toLowerCase() === a.name.toLowerCase(); })[0]; qif.goes[a.name] = m ? m.id : 'new'; }); }
+  function qifPanel() {
+    if (!qif.scan && !qif.msg && !qif.busy) return '';
+    var h = '<div id="qifBox" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Import From Quicken</strong>' + (qif.file ? '<span class="muted">' + esc(qif.file) + '</span>' : '') +
+      (qif.busy ? '' : '<button type="button" id="qifOther" class="link">Choose a Different File</button><button type="button" id="qifClose">Close</button>') + '<span id="qifProg" class="muted">' + esc(qif.prog || '') + '</span></div>' +
+      (qif.msg ? '<div class="notice' + (qif.ok ? ' ok' : '') + '" id="qifMsg" style="margin-top:8px">' + qif.msg + '</div>' : '');
+    var s = qif.scan; if (!s) return h + '</div>';
+    var mine = qifMine(), add = 0, ent = 0, into = 0;
+    s.accounts.forEach(function (a) { var g = qif.goes[a.name]; if (g === 'skip') return; add++; ent += a.entries; if (g !== 'new') into++; });
+    h += '<div class="muted" style="margin:8px 0;max-width:900px">The file was read on this computer and nothing has been saved. Compare the balances with Quicken, choose where each account goes, then click Add. An account you skip is left out, and its transfers show as Transfer to Deleted Account in the accounts you keep. Import a given Quicken file only once.</div>' +
+      '<div class="toolbar" style="margin:0 0 8px"><span class="muted">' + qifN(s.accounts.length, 'Account', 'Accounts') + ', ' + qifN(s.counts.entries + s.counts.investment, 'Entry', 'Entries') + ', ' + qifN(s.categories.length, 'Category', 'Categories') + ', ' + qifN(s.securities.length, 'Security', 'Securities') + ', ' + qifN(s.counts.prices, 'Price', 'Prices') + ', ' + qifN(s.counts.memorized, 'Memorized Payee', 'Memorized Payees') + '</span>' +
+      '<button type="button" class="link" data-qif-all="new">Set All to New</button><button type="button" class="link" data-qif-all="skip">Skip All</button><button type="button" class="link" data-qif-all="empty" data-help="Skips every account in the file that has no entries.">Skip Accounts With No Entries</button><button type="button" class="link" data-qif-all="zero" data-help="Skips every account whose balance and holdings are both zero. Use this for a long-running file with many closed accounts.">Skip Accounts With a Zero Balance</button></div>' +
+      '<table id="qifTbl" style="width:auto"><thead><tr><th>Quicken Account</th><th>Type</th><th class="num">Entries</th><th>Dates</th><th class="num">Balance</th><th class="num">Holdings</th><th>Goes To</th><th></th></tr></thead><tbody>' +
+      s.accounts.map(function (a, i) { var g = qif.goes[a.name], ex = g !== 'new' && g !== 'skip' ? mine.filter(function (x) { return x.id === g; })[0] : null, n = ex ? Number(ex.entries || ex.txn_count || 0) : 0;
+        return '<tr' + (g === 'skip' ? ' class="muted"' : '') + '><td>' + esc(a.name) + '</td><td>' + esc(QIF_KIND[a.kind] || a.kind) + '</td><td class="num">' + a.entries.toLocaleString() + '</td><td>' + (a.first ? fmtDate(a.first) + (a.last !== a.first ? ' \u2013 ' + fmtDate(a.last) : '') : '') + '</td>' + moneyCell(a.balance) +
+          (a.kind === 'investment' ? moneyCell(a.holdings) : '<td></td>') + '<td><select data-qif-go="' + i + '" style="width:auto;max-width:300px" aria-label="Where ' + esc(a.name) + ' goes"><option value="new"' + (g === 'new' ? ' selected' : '') + '>Add as a New Account</option><option value="skip"' + (g === 'skip' ? ' selected' : '') + '>Skip</option>' +
+          (mine.length ? '<optgroup label="Add Its History to an Existing Account">' + mine.map(function (x) { return '<option value="' + esc(x.id) + '"' + (g === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</optgroup>' : '') + '</select></td>' +
+          '<td class="muted">' + (ex ? (n ? 'Already Has ' + n.toLocaleString() + (n === 1 ? ' Entry' : ' Entries') : 'Same Name Is Already in This Client') : (a.unpriced ? a.unpriced + ' Without a Price' : '')) + '</td></tr>'; }).join('') + '</tbody></table>' +
+      '<div style="margin:12px 0 6px;font-weight:600">Categories</div>' +
+      '<label style="font-weight:400;display:block;margin:0 0 4px" data-help="Categories are shared by every client. A Quicken category with the same name as one already in the list uses that one; the rest are added to the list."><input type="radio" name="qifCat" value="match" style="width:auto"' + (qif.cat === 'match' ? ' checked' : '') + '> Use the Shared Category List, Adding Any That Are Missing</label>' +
+      '<label style="font-weight:400;display:block;margin:0" data-help="Keeps every category from this file under one heading named for the client, so the shared list is not filled with one client\u2019s categories."><input type="radio" name="qifCat" value="own" style="width:auto"' + (qif.cat === 'own' ? ' checked' : '') + '> Keep This File\u2019s Categories Under \u201C' + esc(qifHeading()) + '\u201D</label>' +
+      (Object.keys(s.review || {}).length ? '<div class="muted" style="margin-top:10px">' + (function (n) { return qifN(n, 'item', 'items') + ' will be listed for review after the import, such as transfers with only one side.'; })(Object.keys(s.review).reduce(function (t, k) { return t + s.review[k]; }, 0)) + '</div>' : '') +
+      '<div class="toolbar" style="margin:12px 0 0"><button type="button" class="primary" id="qifAdd"' + (add && !qif.busy ? '' : ' disabled') + '>Add ' + add + (add === 1 ? ' Account' : ' Accounts') + ' and ' + ent.toLocaleString() + (ent === 1 ? ' Entry' : ' Entries') + ' to ' + esc(ucName()) + '</button>' + (into ? '<span class="muted">' + into + ' into existing accounts</span>' : '') + '</div>';
+    return h + '</div>';
+  }
+  function qifHeading() { return ('Quicken - ' + ucName()).replace(/:/g, ' ').replace(/\s+/g, ' ').trim(); }
+  async function qifRead(f) {
+    qif.busy = true; qif.scan = null; qif.msg = ''; qif.ok = false; qif.file = f.name; qif.prog = 'Reading the file. The first time, the Quicken reader is downloaded, which takes a few seconds.'; drawEntities();
+    try { qif.text = new TextDecoder('windows-1252').decode(await f.arrayBuffer());
+      if (!/^!(Type:|Account|Option:|Clear:)/m.test(qif.text.slice(0, 20000))) throw new Error('This does not look like a Quicken export. In Quicken, use File, File Export, QIF File, and choose that file.');
+      await refreshAccountsOnly(); qif.scan = await qifRun('scan', { asof: today() });
+      if (!qif.scan.accounts.length) { qif.scan = null; throw new Error('No accounts were found in the file. In the Quicken export, choose All Accounts and check Account List and Transactions.'); }
+      qifDefaults(); }
+    catch (e) { qif.scan = null; qif.msg = esc(fail(e)); }
+    qif.busy = false; qif.prog = ''; drawEntities();
+  }
+  async function qifPaths(names) {   // the shared categories that could match, by full name such as Auto:Fuel
+    var rows = [], seen = {}, uniq = names.filter(function (n) { var k = n.toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; });
+    for (var i = 0; i < uniq.length; i += 150) { var r = await sb.from('category').select('id,name,parent_id').in('name', uniq.slice(i, i + 150)); if (r.error) throw r.error; rows = rows.concat(r.data || []); }
+    var by = {}; rows.forEach(function (c) { by[c.id] = c; });
+    var path = function (c, d) { if (!c.parent_id) return c.name; var p = by[c.parent_id]; return p && d < 12 ? (function (pp) { return pp == null ? null : pp + ':' + c.name; })(path(p, d + 1)) : null; };
+    var map = {}; rows.forEach(function (c) { var p = path(c, 0); if (p != null && !map[p.toLowerCase()]) map[p.toLowerCase()] = c.id; }); return map;
+  }
+  async function qifSave() {
+    var s = qif.scan; if (!s || qif.busy) return; qif.busy = true; qif.msg = ''; qif.prog = 'Preparing the records\u2026'; drawEntities();
+    try {
+      var skip = [], acctMap = {}; s.accounts.forEach(function (a) { var g = qif.goes[a.name]; if (g === 'skip') skip.push(a.name); else if (g !== 'new') acctMap[a.name] = g; });
+      var names = {}; s.categories.forEach(function (c) { c.split(':').forEach(function (p) { names[p] = 1; }); });
+      ['Quicken Import', 'Uncategorized', 'One-sided transfer', 'Transfer to deleted account', 'Transfer within the same account', 'Shares added or removed', '_DivInc', '_IntInc', '_LT CapGnDst', '_ST CapGnDst', '_MT CapGnDst', '_RlzdGain', '_IntExp', qifHeading()].forEach(function (n) { names[n] = 1; });
+      var catMap = await qifPaths(Object.keys(names)), secMap = {}, tagMap = {}, secNames = s.securities.map(function (x) { return x.name; });
+      for (var i = 0; i < secNames.length; i += 150) { var r = await sb.from('security').select('id,name').in('name', secNames.slice(i, i + 150)); if (r.error) throw r.error; (r.data || []).forEach(function (x) { secMap[x.name] = x.id; }); }
+      if (s.tags.length) { var rt = await sb.from('tag').select('id,name'); if (rt.error) throw rt.error; (rt.data || []).forEach(function (x) { tagMap[x.name.toLowerCase()] = x.id; }); }
+      var own = qif.cat === 'own', pre = own ? qifHeading() : '';
+      if (own) { var keep = {}; Object.keys(catMap).forEach(function (k) { if (k.indexOf(pre.toLowerCase() + ':') === 0 || k === pre.toLowerCase() || k.indexOf('quicken import') === 0 || k.charAt(0) === '_') keep[k] = catMap[k]; }); catMap = keep; }
+      var out = await qifRun('convert', { asof: today(), ns: uc.cur || '', skip: skip, acct_map: acctMap, cat_map: catMap, sec_map: secMap, tag_map: tagMap, cat_prefix: pre, batch_lines: 1000, price_batch: 5000 });
+      var files = out.files, tot = {};
+      for (var b = 0; b < files.length; b++) { qifNote('Adding batch ' + (b + 1) + ' of ' + files.length + '. Keep this window open.'); var p = files[b][1];
+        if (b === files.length - 1) p.summary = { file: qif.file, accounts: out.counts.accounts, into_existing: Object.keys(acctMap).length, skipped: skip.length, entries: out.counts.events, lines: out.counts.lines, investment: out.counts.investment };
+        var res = await rpc('quicken_import_batch', { p: p }); Object.keys(res || {}).forEach(function (k) { tot[k] = (tot[k] || 0) + Number(res[k] || 0); }); }
+      qif.ok = true; qif.scan = null; qif.text = '';
+      qif.msg = 'Added from ' + esc(qif.file) + ': <strong>' + (tot.account || 0) + '</strong> new ' + ((tot.account || 0) === 1 ? 'account' : 'accounts') + ', <strong>' + (tot.txn || 0).toLocaleString() + '</strong> ' + ((tot.txn || 0) === 1 ? 'entry' : 'entries') + ', <strong>' + (tot.investment_txn || 0).toLocaleString() + '</strong> securities ' + ((tot.investment_txn || 0) === 1 ? 'entry' : 'entries') + ((tot.category || 0) ? ', ' + qifN(tot.category, 'category', 'categories') : '') + ((tot.security || 0) ? ', ' + qifN(tot.security, 'security', 'securities') : '') +
+        '.' + (out.counts.events > (tot.txn || 0) ? ' ' + qifN(out.counts.events - (tot.txn || 0), 'entry was', 'entries were') + ' already there and left alone.' : '') + (out.counts.review ? ' ' + qifN(out.counts.review, 'item is', 'items are') + ' on the Review List.' : '');
+      await refreshAccountsOnly(); drawSidebar();
+    } catch (e) { qif.ok = false; qif.msg = 'The import stopped: ' + esc(fail(e)) + ' Whatever was added before this point is in place, and running the same file again picks up where it stopped.'; }
+    qif.busy = false; qif.prog = ''; drawEntities();
+  }
+  function qifWire() {
+    var pick = function () { if ($('qifFile')) { $('qifFile').value = ''; $('qifFile').click(); } };
+    if ($('qifOpen')) $('qifOpen').onclick = function () { if (!qif.busy) pick(); }; if ($('qifOther')) $('qifOther').onclick = pick;
+    if ($('qifFile')) $('qifFile').onchange = function () { var f = this.files && this.files[0]; if (f) qifRead(f); };
+    if ($('qifClose')) $('qifClose').onclick = function () { qif.scan = null; qif.msg = ''; qif.text = ''; qif.file = ''; drawEntities(); };
+    [].slice.call(document.querySelectorAll('[data-qif-go]')).forEach(function (el) { el.onchange = function () { qif.goes[qif.scan.accounts[Number(el.dataset.qifGo)].name] = el.value; drawEntities(); }; });
+    [].slice.call(document.querySelectorAll('[data-qif-all]')).forEach(function (el) { el.onclick = function () { var how = el.dataset.qifAll;
+      qif.scan.accounts.forEach(function (a) { if (how === 'new' || how === 'skip') qif.goes[a.name] = how; else if (how === 'empty' ? !a.entries : (Math.abs(Number(a.balance)) < 0.005 && Math.abs(Number(a.holdings)) < 0.005)) qif.goes[a.name] = 'skip'; }); drawEntities(); }; });
+    [].slice.call(document.querySelectorAll('input[name=qifCat]')).forEach(function (el) { el.onchange = function () { qif.cat = el.value; }; });
+    if ($('qifAdd')) $('qifAdd').onclick = qifSave;
+  }
   function ucOpen(id) { store.set('fa_uc', id); store.set('fa_entity', ''); location.reload(); }   // a clean start, so nothing from the other client's books stays on screen
   function ucPanel() {
     if (!uc.ok) return '<div class="ins-panel" id="ucOff" style="margin:0 0 14px"><strong>Ultimate Client</strong> <span class="muted">Not turned on in this database yet. It appears here once the Ultimate Clients database step has been run in this database\u2019s Supabase project.' + (uc.why ? ' The database answered: ' + esc(uc.why) : '') + '</span></div>';
     var h = '<div class="ins-panel" id="ucPanel" style="margin:0 0 14px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Ultimate Client</strong><span id="ucNow">' + esc(ucName()) + '</span>' +
       '<button type="button" id="ucRename" data-help="Changes the name of the Ultimate Client that is open.">Rename</button><button type="button" id="ucNew" data-help="Starts a separate set of books for another Ultimate Client. Its entities, accounts and matters are kept apart from every other client.">Add Ultimate Client</button>' + (uc.list.length > 1 ? '<button type="button" id="ucDel" data-help="Deletes this Ultimate Client and everything in its books. Contacts, categories and securities, which every client shares, are left alone.">Delete Ultimate Client</button>' : '') + '<button type="button" id="leapOpen" data-help="Looks up a client in LEAP on this computer. A matter\u2019s Additional Contact is treated as its Ultimate Client; a matter without one uses its Client. Nothing is saved until you choose what to add.">Add From LEAP</button>' +
       '<button type="button" id="hdOpen" data-help="Reads a HotDocs answer file (.anx) made with EPMain from this computer and lists the people, entities, assets and matter in it. The file is read here in the app and is not sent anywhere. Nothing is saved until you choose what to add.">Import From HotDocs</button><input type="file" id="hdFile" accept=".anx,.xml" class="hidden" aria-label="Choose a HotDocs answer file">' +
+      '<button type="button" id="qifOpen" data-help="Reads a Quicken export (.qif) from this computer and lists the accounts in it with their balances. The file is read here in the app and is not sent anywhere. Nothing is saved until you choose what to add. In Quicken, make the file with File, File Export, QIF File, choosing All Accounts.">Import From Quicken</button><input type="file" id="qifFile" accept=".qif,.QIF" class="hidden" aria-label="Choose a Quicken export file">' +
       (uc.list.length > 1 ? '<span class="muted">' + uc.list.length + ' Ultimate Clients. Use the selector at the top to open another.</span>' : '') + '</div>';
     if (uc.form === 'delete') { var nAcct = accounts.length, nTx = accounts.reduce(function (t, a) { return t + Number(a.entries || a.txn_count || 0); }, 0);
       h += '<form id="ucDelForm" style="margin:10px 0 0;padding:12px;border:1px solid var(--neg);border-radius:8px"><div style="font-weight:700;color:var(--neg)">Delete \u201C' + esc(ucName()) + '\u201D and Everything in Its Books</div>' +
@@ -1052,10 +1771,10 @@
             return '<tr><td><input type="checkbox" data-del-c="' + i + '"' + (c.on ? ' checked' : '') + ' aria-label="Delete ' + esc(c.full_name) + '"></td><td>' + esc(c.full_name) + '</td><td>' + esc(c.how) + '</td><td class="muted">' + (c.elsewhere ? 'Also Tied Outside This Client' : '') + '</td></tr>'; }).join('') + '</tbody></table>' : uc.delC ? '<div class="muted" style="margin:6px 0">No contacts are tied to this client.</div>' : '') +
         '<div class="toolbar" style="margin:0"><label for="ucDelName" style="margin:0">To confirm, type the name exactly</label><input id="ucDelName" style="width:300px" autocomplete="off" value="' + esc(uc.draft || '') + '"><button type="submit" id="ucDelGo" style="background:var(--neg);color:#fff;border-color:var(--neg)">' + (function () { var n = (uc.delC || []).filter(function (c) { return c.on; }).length; return n ? 'Delete Everything and ' + n + (n === 1 ? ' Contact' : ' Contacts') : 'Delete Everything'; })() + '</button><button type="button" id="ucDelCancel">Cancel</button><span id="ucDelMsg" class="muted">' + esc(uc.delMsg || '') + '</span></div></form>'; }
     else if (uc.form) h += '<form id="ucForm" class="toolbar" style="margin:10px 0 0"><label for="ucNameIn" style="margin:0">' + (uc.form === 'new' ? 'Name of the New Ultimate Client' : 'New Name') + '</label><input id="ucNameIn" style="width:320px" autocomplete="off" value="' + esc(uc.draft != null ? uc.draft : (uc.form === 'rename' ? ucName() : '')) + '"><button type="submit" class="primary">Save</button><button type="button" id="ucCancel">Cancel</button><span id="ucMsg" class="muted"></span></form>';
-    return h + leapPanel() + hdPanel() + (uc.s2 ? ucPanel2() : '<div class="muted" id="ucOff2" style="margin-top:10px">Household Members and Matters appear here once that database step has reached this database.</div>') + '</div>'; }
+    return h + leapPanel() + hdPanel() + qifPanel() + (uc.s2 ? ucPanel2() : '<div class="muted" id="ucOff2" style="margin-top:10px">Household Members and Matters appear here once that database step has reached this database.</div>') + '</div>'; }
   function ucWire() {
     if (!$('ucPanel')) return;
-    ucWire2(); leapWire(); hdWire();
+    ucWire2(); leapWire(); hdWire(); qifWire();
     $('ucRename').onclick = function () { uc.draft = null; uc.form = uc.form === 'rename' ? '' : 'rename'; drawEntities(); if ($('ucNameIn')) { $('ucNameIn').focus(); $('ucNameIn').select(); } };
     $('ucNew').onclick = function () { uc.draft = null; uc.form = uc.form === 'new' ? '' : 'new'; drawEntities(); if ($('ucNameIn')) $('ucNameIn').focus(); };
     if ($('ucDel')) $('ucDel').onclick = async function () { uc.draft = null; uc.delMsg = ''; uc.delC = null; uc.form = uc.form === 'delete' ? '' : 'delete'; drawEntities(); if ($('ucDelName')) $('ucDelName').focus();
@@ -1655,7 +2374,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '272';
+  var APP_VERSION = '273';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

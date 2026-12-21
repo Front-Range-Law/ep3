@@ -1651,7 +1651,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '263';
+  var APP_VERSION = '264';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -2064,6 +2064,59 @@
       var r = await sb.from('collateral').delete().eq('liability_account_id', a.id).eq('asset_account_id', b.dataset.collDel); if (r.error) { b.disabled = false; fail2(r.error); return; } await loadCollateral(); }; });
     stickLayout();
   }
+  // ---------- Vehicle Details from a file: a list of vehicles read from titles and registrations, matched to accounts and added on approval ----------
+  var vimp = { items: [], msg: '', busy: false, file: '', have: {} };
+  function vimpWords(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, '').split(/\s+/).filter(function (w) { return w.length >= 3; }); }
+  // the account a vehicle most likely belongs to: the year plus a word of the make or model in the account's name
+  function vimpGuess(v) { var best = null, top = 0, tie = false, want = vimpWords(v.manufacturer + ' ' + v.model);
+    accounts.forEach(function (a) { if (a.kind !== 'asset' || a.is_closed) return; var nm = ' ' + a.name.toLowerCase().replace(/[^a-z0-9 ]+/g, '') + ' ', sc = 0;
+      if (v.model_year && nm.indexOf(' ' + v.model_year + ' ') >= 0) sc += 2; want.forEach(function (w) { if (nm.indexOf(w) >= 0) sc += 1; });
+      if (sc > top) { top = sc; best = a.id; tie = false; } else if (sc === top && sc > 0) tie = true; });
+    return top >= 3 && !tie ? best : ''; }
+  function vimpPaint() {
+    var box = $('vimpBox'); if (!box) return; if (!vimp.items.length) { box.innerHTML = vimp.msg; return; }
+    var assets = accounts.filter(function (a) { return a.kind === 'asset' && !a.is_closed; }).sort(function (x, y) { return (x.subtype === 'vehicle' ? 0 : 1) - (y.subtype === 'vehicle' ? 0 : 1) || x.name.localeCompare(y.name); });
+    var n = vimp.items.filter(function (it) { return it.to; }).length;
+    box.innerHTML = '<div style="margin:12px 0 6px"><strong>' + esc(vimp.file) + '</strong>: ' + vimp.items.length + (vimp.items.length === 1 ? ' vehicle' : ' vehicles') + '. Check where each one goes, then click Add.</div>' + vimp.msg +
+      '<div style="overflow-x:auto"><table><thead><tr><th>Vehicle</th><th>VIN</th><th>Plate</th><th>Title</th><th>Goes To</th><th>What Happens</th></tr></thead><tbody>' + vimp.items.map(function (it, i) { var v = it.v, a = accounts.filter(function (x) { return x.id === it.to; })[0];
+        var what = !it.to ? '<span class="muted">Skipped</span>' : it.to === 'new' ? 'A new account named ' + esc(v.name) + ' is added, with no value yet' : (vimp.have[it.to] ? 'Replaces the details already on this account with the ones in the file' : 'Adds the details') + (a && a.subtype !== 'vehicle' ? '; sets its category to Vehicles' : '');
+        return '<tr><td>' + esc(v.name) + '<div class="muted" style="font-size:13px">' + esc([v.model_year, v.manufacturer, v.model, v.color].filter(Boolean).join(' ')) + '</div></td><td>' + esc(v.vin || '') + '</td><td>' + esc(v.plate_number || '') + '</td><td>' + esc(v.title_number || '') + '<div class="muted" style="font-size:13px">' + esc(v.title_owner || '') + '</div></td>' +
+          '<td><select data-vimp="' + i + '" aria-label="Account for ' + esc(v.name) + '" style="width:auto;max-width:280px"><option value="">Skip</option><option value="new"' + (it.to === 'new' ? ' selected' : '') + '>Add as a New Account</option>' + assets.map(function (x) { return '<option value="' + x.id + '"' + (it.to === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></td><td style="font-size:13px">' + what + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      '<div class="toolbar" style="margin:10px 0 0"><button type="button" class="primary" id="vimpAdd"' + (n && !vimp.busy ? '' : ' disabled') + '>' + (vimp.busy ? 'Adding...' : 'Add ' + n + (n === 1 ? ' Vehicle' : ' Vehicles')) + '</button><button type="button" id="vimpNo">Close</button></div>';
+    [].slice.call(box.querySelectorAll('[data-vimp]')).forEach(function (sel) { sel.onchange = function () { vimp.items[Number(sel.dataset.vimp)].to = sel.value; vimp.msg = ''; vimpPaint(); }; });
+    $('vimpNo').onclick = function () { vimp.items = []; vimp.msg = ''; vimpPaint(); };
+    $('vimpAdd').onclick = vimpSave;
+  }
+  async function vimpRead(file) {
+    vimp = { items: [], msg: '', busy: false, file: file.name, have: {} };
+    try { var d = JSON.parse(await file.text()), list = Array.isArray(d) ? d : d && d.vehicles; if (!Array.isArray(list) || !list.length) throw new Error('no vehicles');
+      var r = await sb.from('account_vehicle').select('account_id'); if (r.error) throw new Error(histMissing(r.error) || /account_vehicle/.test(fail(r.error)) ? 'Vehicle details need the Vehicle Details database step, which has not been run in this database yet.' : fail(r.error));
+      (r.data || []).forEach(function (x) { vimp.have[x.account_id] = 1; });
+      var used = {}; vimp.items = list.filter(function (v) { return v && typeof v === 'object'; }).map(function (v) { v.name = String(v.name || [v.model_year, v.manufacturer, v.model].filter(Boolean).join(' ') || 'Vehicle'); var g = vimpGuess(v); if (g && used[g]) g = ''; if (g) used[g] = 1; return { v: v, to: g }; });
+    } catch (e) { vimp.msg = '<div class="notice" style="margin-top:10px">' + esc(/no vehicles|JSON|Unexpected/.test(String(e.message)) ? 'That file is not a vehicle details file.' : e.message) + '</div>'; }
+    vimpPaint();
+  }
+  async function vimpSave() {
+    if (vimp.busy) return; var todo = vimp.items.filter(function (it) { return it.to; }); if (!todo.length) return;
+    var seen = {}; for (var k = 0; k < todo.length; k++) { if (todo[k].to !== 'new' && seen[todo[k].to]) { vimp.msg = '<div class="notice">Two vehicles are set to go to the same account. Give each its own account.</div>'; vimpPaint(); return; } seen[todo[k].to] = 1; }
+    vimp.busy = true; vimp.msg = ''; vimpPaint(); var done = [], bad = [], added = 0;
+    for (var i = 0; i < todo.length; i++) { var it = todo[i], v = it.v;
+      try { var id = it.to;
+        if (id === 'new') { var got = await rpc('inventory_add', { p: { name: v.name, kind: 'asset', balance: '', as_of: today(), source: '', note: 'From the vehicle details file', entity: '' } }); id = Array.isArray(got) ? got[0] : got; if (id && typeof id === 'object') id = id.inventory_add || id.id; if (!id) throw new Error('The account could not be added.'); added++; await refreshAccountsOnly(); }
+        var a = accounts.filter(function (x) { return x.id === id; })[0]; if ((!a || a.subtype !== 'vehicle') && !(await setSubtype([id], 'vehicle'))) throw new Error('The account\u2019s category could not be set to Vehicles.');
+        var o = {}; VEH_F.forEach(function (f) { var val = v[f[0]]; if (val == null || val === '') return; o[f[0]] = f[3] === 'int' || f[3] === 'num' ? Number(val) : f[0] === 'vin' ? String(val).toUpperCase() : String(val); });
+        o.updated_at = new Date().toISOString();
+        var r = vimp.have[id] ? await sb.from('account_vehicle').update(o).eq('account_id', id) : await sb.from('account_vehicle').insert(Object.assign({ account_id: id }, o)); if (r.error) throw r.error;
+        vimp.have[id] = 1; it.done = true; done.push(v.name);
+      } catch (e) { bad.push(v.name + ': ' + fail(e)); } }
+    if (added && $('hideZero').checked) { $('hideZero').checked = false; store.set('fa_hidezero', '0'); }   // a new account has no value yet and must not vanish
+    try { await refreshAccountsOnly(); } catch (e2) {} drawSidebar();
+    vimp.busy = false; vimp.items = vimp.items.filter(function (it) { return !it.done; });
+    vimp.msg = '<div class="' + (bad.length ? 'notice' : 'ins-panel') + '" style="margin-top:10px">' + (done.length ? 'Added vehicle details to ' + done.length + (done.length === 1 ? ' account' : ' accounts') + (added ? ', ' + added + ' of them new' : '') + '. Open each account to see them; a new account still needs its value.' : '') + (bad.length ? '<div style="color:var(--neg);margin-top:4px">Not added: ' + bad.map(esc).join('; ') + '</div>' : '') + '</div>';
+    vimpPaint();
+  }
+  document.addEventListener('click', function (ev) { if (ev.target && ev.target.id === 'vimpOpen') $('vimpFile').click(); });
+  document.addEventListener('change', function (ev) { if (ev.target && ev.target.id === 'vimpFile' && ev.target.files[0]) { vimpRead(ev.target.files[0]); ev.target.value = ''; } });
   // ---------- Vehicle Details: on an account whose asset category is Vehicles ----------
   var veh = { acct: null, row: null, ok: true, editing: false };
   // column, label, width in twelfths of the form, kind
@@ -2669,7 +2722,7 @@
   function connPaint() {
     var main = $('main'); if (view !== 'connections' || !main) return;
     var st = conn.status || {}, ready = conn.ok && !st.error && st.configured, byId = {}; accounts.forEach(function (x) { byId[x.id] = x; });
-    var h = '<h2>Connections &amp; Sync</h2><div class="ins-panel" style="margin:0 0 14px;max-width:860px"><strong>From HotDocs and LEAP</strong><div class="muted" style="margin:4px 0 8px">Both start on the Client &amp; Household page, under Planning, because what they add belongs to the client that is open.</div><div class="toolbar" style="margin:0"><button type="button" id="syncHd">Import From HotDocs</button><button type="button" id="syncLeap">Add From LEAP</button></div></div><h3 style="margin:0 0 6px">Bank Connections</h3><div class="muted" style="max-width:860px;margin-bottom:12px">Connect a bank, card company, lender or investment firm through Plaid, choose which of your accounts each connected account feeds, and download. Downloads go to each account’s review list, exactly like an imported file: nothing is entered in a register until you accept it there. You sign in on Plaid’s own page; your bank passwords never come into this app.</div>';
+    var h = '<h2>Connections &amp; Sync</h2><div class="ins-panel" style="margin:0 0 14px;max-width:860px"><strong>From HotDocs and LEAP</strong><div class="muted" style="margin:4px 0 8px">Both start on the Client &amp; Household page, under Planning, because what they add belongs to the client that is open.</div><div class="toolbar" style="margin:0"><button type="button" id="syncHd">Import From HotDocs</button><button type="button" id="syncLeap">Add From LEAP</button></div></div><div class="ins-panel" style="margin:0 0 14px;max-width:1100px"><strong>Vehicle Details From a File</strong><div class="muted" style="margin:4px 0 8px">Fills in Vehicle Details from a vehicle details file prepared from your titles and registrations. You choose which account each vehicle goes to, and nothing is saved until you click Add.</div><div class="toolbar" style="margin:0"><button type="button" id="vimpOpen">Import Vehicle Details</button><input type="file" id="vimpFile" accept=".json,application/json" class="hidden"></div><div id="vimpBox"></div></div><h3 style="margin:0 0 6px">Bank Connections</h3><div class="muted" style="max-width:860px;margin-bottom:12px">Connect a bank, card company, lender or investment firm through Plaid, choose which of your accounts each connected account feeds, and download. Downloads go to each account’s review list, exactly like an imported file: nothing is entered in a register until you accept it there. You sign in on Plaid’s own page; your bank passwords never come into this app.</div>';
     if (!conn.ok) h += '<div class="notice">Bank connections need the Bank Connections database step, which has not been run yet.</div>';
     else if (st.error) h += '<div class="notice">' + esc(st.error) + '</div>';
     else if (!st.configured) h += '<div class="notice">The plaid function is in place but has no keys yet. Add PLAID_CLIENT_ID and PLAID_SECRET to its secrets in Supabase, then reload this page.</div>';
@@ -6398,13 +6451,16 @@
   // The bank site for an account: the website saved in its bank details, or the sign-in page of Wells Fargo or First Interstate when the account is at one of them.
   function bankSite(acctId) { var a = bill.accts.filter(function (x) { return x.id === acctId; })[0], d = bill.sites[acctId] || {}, k = a ? billBank(d.institution || a.institution, a.name) : null;
     var u = bankUrl(d.website); return u ? { url: u, name: k ? k.name : (d.institution || (a && a.institution) || 'the Bank') } : k ? { url: k.url, name: k.name } : null; }
-  // Go Transfer on a register entry that moves money between two accounts and has not cleared: opens the bank of the account the money leaves,
-  // so the transfer can be made there. The app does not make the transfer.
+  // On a register entry that moves money between two of your accounts, a link that opens the other account in the app, at the same entry.
   function goXfer(r) {
-    if (!current || r.cleared !== 'n' || !/^\[.+\]$/.test(r.other || '')) return '';
-    var other = bill.accts.filter(function (a) { return '[' + a.name + ']' === r.other; })[0]; if (!other) return '';
-    var fromId = Number(r.amount) < 0 ? current.id : other.id, fromName = Number(r.amount) < 0 ? current.name : other.name, site = bankSite(fromId); if (!site) return '';
-    return ' <a href="' + esc(site.url) + '" target="_blank" rel="noopener noreferrer" class="go-xfer noprint" style="display:inline-block;margin-left:6px;padding:1px 8px;border:1px solid var(--accent);border-radius:6px;font-size:12px;text-decoration:none;white-space:nowrap" title="Opens ' + esc(site.name) + '\u2019s site in a new tab so you can make this transfer out of ' + esc(fromName) + ' there. The app does not move money.">Go Transfer \u2197</a>'; }
+    if (!current || !/^\[.+\]$/.test(r.other || '')) return '';
+    var other = accounts.filter(function (a) { return '[' + a.name + ']' === r.other; })[0]; if (!other) return '';
+    return ' <a href="#" class="go-xfer noprint" data-go-acct="' + esc(other.id) + '" data-go-txn="' + esc(r.txn_id) + '" style="display:inline-block;margin-left:6px;padding:1px 8px;border:1px solid var(--accent);border-radius:6px;font-size:12px;text-decoration:none;white-space:nowrap" title="Opens ' + esc(other.name) + ' in the app, at this transfer. Use the back arrow to return.">Go To Account \u2192</a>'; }
+  document.addEventListener('click', async function (ev) { var a = ev.target.closest && ev.target.closest('a.go-xfer[data-go-acct]'); if (!a) return; ev.preventDefault();
+    var id = a.dataset.goAcct, txn = a.dataset.goTxn; await openAccount(id);
+    var find = function () { return document.querySelector('#regTable tr.row[data-txn="' + txn + '"]'); }, tries = 0;
+    while (!find() && tries < 40) { tries++; await new Promise(function (ok) { setTimeout(ok, 150); }); if (!current || current.id !== id) return; if (tries > 6 && tries % 4 === 0 && reg.rows.length && reg.rows.length < reg.total) { try { await loadRegister(); } catch (e) {} } }
+    var row = find(); if (!row) return; row.scrollIntoView({ block: 'center' }); var was = row.style.background; row.style.background = '#fff3c4'; setTimeout(function () { row.style.background = was; }, 2500); });
   async function loadBills() {
     var r = await sb.from('bill_list').select('*').order('due_date', { ascending: true, nullsFirst: false }).order('payee'); bill.ok = !r.error; bill.list = (!r.error && r.data) || [];
     var a = await sb.from('account').select('id,name,kind,institution,is_closed,entity_id').eq('is_closed', false).order('name'); bill.accts = (!a.error && a.data) || [];

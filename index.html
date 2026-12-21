@@ -1655,7 +1655,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '270';
+  var APP_VERSION = '271';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -6585,14 +6585,15 @@
       if (r.error) { $('bfErr').textContent = fail(r.error); return; } bill.form = null; paintBillForm(); await billAfter(); };
   }
   async function billAfter() { var r = await sb.from('account_list').select('*').order('name'); if (!r.error && r.data) { accounts = r.data; if (current) current = accounts.filter(function (x) { return x.id === current.id; })[0] || current; drawSidebar(); } await loadScheduled(); await loadBills(); }
-  // A link from Mail and Filing Review opens the Add Bill form filled in: #bill?payee=...&amount=...&due=YYYY-MM-DD&from=...&category=...&memo=...&doc=...&link=https://drive.google.com/...
+  // A link from Mail and Filing Review opens the Add Bill form filled in: #bill?payee=...&amount=...&due=YYYY-MM-DD&from=...&category=...&memo=...&doc=...&link=...
+  // The link is the bill's PDF in Google Drive, or the email it came in (Gmail or Outlook).
   // Nothing is saved until Save Bill is clicked.
   function billFromLink() {
     var h = String(location.hash || ''); if (h.indexOf('#bill?') !== 0) return;
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
     var p = new URLSearchParams(h.slice(6)), g = function (k, n) { return String(p.get(k) || '').trim().slice(0, n || 200); };
     var amt = parseAmt(g('amount', 20)), due = /^\d{4}-\d{2}-\d{2}$/.test(g('due', 10)) ? g('due', 10) : '', link = g('link', 500);
-    if (!/^https:\/\/(drive|docs)\.google\.com\//.test(link)) link = '';
+    if (!/^https:\/\/((drive|docs|mail)\.google\.com|outlook\.office365\.com|outlook\.office\.com|outlook\.live\.com)\//.test(link) || /[\s"'<>]/.test(link)) link = '';
     var hint = g('from', 80), pick = null;
     if (hint) { var lc = hint.toLowerCase(); pick = billAccts(false).filter(function (a) { return a.name.toLowerCase() === lc; })[0] || null; }
     bill.form = { source: 'mail_review', payee: g('payee', 120), amount: amt && !isNaN(amt) && amt > 0 ? amt : null, due_date: due, pay_from_id: pick ? pick.id : null, from_hint: pick ? '' : hint, category: g('category', 120), memo: g('memo', 200), doc_name: g('doc', 200), doc_link: link || null };

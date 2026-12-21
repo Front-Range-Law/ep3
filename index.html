@@ -1127,7 +1127,7 @@
     var q = $('acctFilter').value.trim().toLowerCase(), hide = $('hideZero').checked, unrec = $('onlyUnrec').checked, html = '', assets = 0, debts = 0;
     var mine = accounts.filter(inEntity);
     var dlB = function (list) { var n = 0, c = (dl && dl.counts) || {}; list.forEach(function (a) { n += Number(c[a.id] || 0); }); return n ? '<span class="dlb" title="' + n + (n === 1 ? ' downloaded transaction is' : ' downloaded transactions are') + ' waiting for review">' + n + '</span>' : ''; };
-    var secs = KINDS.filter(function (k) { return k[0] === 'insurance' || mine.some(function (a) { return a.kind === k[0]; }); }); $('foldAll').checked = secs.length > 0 && secs.every(function (k) { return collapsed[k[0]]; }); sideFiltSum();
+    var secs = KINDS.filter(function (k) { return mine.some(function (a) { return a.kind === k[0]; }); }); $('foldAll').checked = secs.length > 0 && secs.every(function (k) { return collapsed[k[0]]; }); sideFiltSum();
     mine.forEach(function (a) { var v = acctValue(a); if (a.kind === 'credit_card' || a.kind === 'liability') debts += v; else assets += v; });
     $('netWorth').textContent = money(assets + debts); $('nwAssets').textContent = money(assets); $('nwDebts').textContent = money(debts);
     var retSum = 0, retN = 0; mine.forEach(function (a) { if (a.retirement_type) { retSum += acctValue(a); retN++; } }); $('nwRetRow').classList.toggle('hidden', !retN); $('nwRet').textContent = money(retSum);
@@ -1139,7 +1139,7 @@
         if (hide && !q && a.kind !== 'insurance' && !newAcctShow[a.id] && Math.abs(acctValue(a)) < 0.005 && !(current && current.id === a.id)) return false;
         return true;
       });
-      if (!every.length && k[0] !== 'insurance') return;
+      if (!every.length) return;   // a heading with nothing under it is left out; the first policy is added from Setup, Lists, Accounts
       var total = every.reduce(function (t, a) { return t + acctValue(a); }, 0), away = every.length - all.length, awaySum = every.reduce(function (t, a) { return t + (all.indexOf(a) < 0 ? acctValue(a) : 0); }, 0);
       var shut = !!collapsed[k[0]] && !q; if (!shut && !q) sideKids[k[0]] = [];   // the sub-headings (firms, kinds of property) under this heading, noted as they are drawn
       html += '<div class="group"><h3 data-kind="' + k[0] + '" role="button" tabindex="0" aria-expanded="' + (shut ? 'false' : 'true') + '" title="' + (shut ? 'Show' : 'Hide') + ' these accounts"><span><span class="tw">' + (shut ? '&#9656;' : '&#9662;') + '</span>' + esc(k[1]) + (k[0] === 'asset' ? '<a class="org" data-organize="1" role="button" tabindex="0" title="Sort these into Real property, Vehicles, Personal property, Receivables and Entity interests">Organize</a>' : '') +  dlB(every) + '</span><span class="num' + (total < 0 ? ' neg' : '') + '">' + money(total) + '</span></h3>';
@@ -1655,7 +1655,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '271';
+  var APP_VERSION = '272';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -4812,7 +4812,7 @@
     var shown = accounts.filter(function (a) { return !q || a.name.toLowerCase().indexOf(q) >= 0; }).slice().sort(function (a, b) { return KINDS.map(function (k) { return k[0]; }).indexOf(a.kind) - KINDS.map(function (k) { return k[0]; }).indexOf(b.kind) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }); });
     var oDefs = own.acctOk ? ownDefaults() : [], ownedBy = function (a) { if (!oDefs.length) return ''; var sp = ownSplit(a, oDefs); return sp.how === 'entity' ? 'Through ' + entName(a.entity_id) : (sp.how === 'equal' ? 'Equally' : sp.rows.map(function (r) { return ownShow(r.owner_name) + (sp.rows.length > 1 || Math.abs(Number(r.percent) - 100) > 0.0001 ? ' ' + Number(r.percent) + '%' : ''); }).join(', ')); };
     var nShut = accounts.filter(function (a) { return a.is_closed || a.is_hidden; }).length;
-    box.innerHTML = '<div class="toolbar"><button type="button" class="primary" id="lsAdd">Add Account</button><input type="search" id="lsQ" placeholder="Find an Account" aria-label="Find an account" value="' + esc(q) + '" style="width:240px"><span class="muted">' + accounts.length + ' accounts' + (nShut ? ', ' + nShut + ' closed or hidden' : '') + '</span></div>' + lst.msg + '<div id="lsEdit"></div>' +
+    box.innerHTML = '<div class="toolbar"><button type="button" class="primary" id="lsAdd">Add Account</button><button type="button" id="lsAddPol" data-add-policy="1" data-help="Adds an insurance policy of any type. Policies are listed under Insurance in the account list, which appears once there is at least one policy.">Add Insurance Policy</button><input type="search" id="lsQ" placeholder="Find an Account" aria-label="Find an account" value="' + esc(q) + '" style="width:240px"><span class="muted">' + accounts.length + ' accounts' + (nShut ? ', ' + nShut + ' closed or hidden' : '') + '</span></div>' + lst.msg + '<div id="lsEdit"></div>' +
       '<table id="lsTable"><thead><tr><th>Account</th><th>Type</th><th>Entity</th><th>Owned By</th><th class="num">Balance</th><th class="num">Transaction Lines</th><th>Last Activity</th><th>Status</th><th></th></tr></thead><tbody>' +
       shown.map(function (a) { var st = [a.is_closed ? 'Closed' : '', a.is_hidden ? 'Hidden' : ''].filter(Boolean).join(', ');
         return '<tr data-id="' + esc(a.id) + '"' + (st ? ' class="muted"' : '') + '><td><strong>' + esc(a.name) + '</strong></td><td>' + esc(labelFor(a.kind)) + '</td><td>' + esc(entName(a.entity_id)) + '</td><td>' + esc(ownedBy(a)) + '</td>' + moneyCell(acctValue(a)) + '<td class="num">' + Number(a.line_count || 0).toLocaleString('en-US') + '</td><td>' + lstDate(a.last_date) + '</td><td>' + (st || 'Open') + '</td><td style="white-space:nowrap">' + lstBtn('edit', a.id, 'Edit') + ' ' + lstBtn('open', a.id, 'Open Register') + '</td></tr>'; }).join('') +
@@ -4833,7 +4833,7 @@
         try { var r = await rpc('account_save', { p: p }); lstMsg(isNew ? 'Account added. Open its register to enter the first transaction.' : 'Account saved.' + (r.memorized_or_scheduled_updated ? ' ' + r.memorized_or_scheduled_updated + ' memorized or scheduled ' + (r.memorized_or_scheduled_updated === 1 ? 'entry was' : 'entries were') + ' updated to the new name.' : '')); await lstAfter(); drawLists(); }
         catch (e) { $('acSave').disabled = false; $('acErr').textContent = lstMissing(e) ? 'This needs the Lists Menu database step, which has not been run yet.' : fail(e); } };
     };
-    $('lsAdd').onclick = function () { form(null); };
+    if ($('lsAddPol')) $('lsAddPol').onclick = function () { addPolicy(); }; $('lsAdd').onclick = function () { form(null); };
     $('lsTable').onclick = function (ev) { var b = ev.target.closest('[data-ls]'); if (!b) return; var a = lstFind(accounts, b.dataset.id); if (!a) return;
       if (b.dataset.ls === 'edit') form(a);
       if (b.dataset.ls === 'open') { current = a; setView('accounts'); drawSidebar(); }

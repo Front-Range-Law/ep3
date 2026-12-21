@@ -1653,7 +1653,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '266';
+  var APP_VERSION = '267';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3130,11 +3130,11 @@
   var sec = { actOpen: store.get('fa_secact') === '1', limit: 50 };
   var SEC_KINDS = [
     ['buy', 'Buy Shares'], ['sell', 'Sell Shares'],
+    ['add', 'Add Shares (No Cash)'], ['remove', 'Remove Shares (No Cash)'],
     ['div', 'Dividend Paid in Cash'], ['reinvdiv', 'Dividend Reinvested'],
     ['int', 'Interest Paid in Cash'], ['reinvint', 'Interest Reinvested'],
     ['cglong', 'Long-Term Capital Gain Paid in Cash'], ['reinvlg', 'Long-Term Capital Gain Reinvested'],
     ['cgshort', 'Short-Term Capital Gain Paid in Cash'], ['reinvsh', 'Short-Term Capital Gain Reinvested'],
-    ['add', 'Shares Added (No Cash)'], ['remove', 'Shares Removed (No Cash)'],
     ['split', 'Stock Split'], ['rtrncap', 'Return of Capital']];
   var SEC_ACTION = { Buy: 'Bought', Sell: 'Sold', Div: 'Dividend', IntInc: 'Interest', CGLong: 'Long-Term Capital Gain', CGShort: 'Short-Term Capital Gain', ReinvDiv: 'Dividend Reinvested', ReinvInt: 'Interest Reinvested', ReinvLg: 'Long-Term Gain Reinvested', ReinvSh: 'Short-Term Gain Reinvested', ReinvMd: 'Mid-Term Gain Reinvested', ShrsIn: 'Shares Added', ShrsOut: 'Shares Removed', StkSplit: 'Stock Split', RtrnCap: 'Return of Capital', SellX: 'Sold', BuyX: 'Bought' };
   function secMissing(e) { return /schema cache|Could not find the function/i.test(fail(e)); }

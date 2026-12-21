@@ -430,14 +430,14 @@
       <div class="side-tools">
         <form id="sideSearch" role="search" style="margin:0 0 8px"><input type="search" id="sideQ" name="fa-find-all" autocomplete="off" placeholder="Search Everything" aria-label="Search every account for a payee, memo, check number or amount" data-help="Looks in every account for a payee, memo, check number or amount. Type what you are looking for and press Enter."></form>
         <input type="search" id="acctFilter" name="fa-find-account" autocomplete="off" placeholder="Find an Account" aria-label="Find an account">
-        <details id="sideFilt"><summary>Filters <span id="sideFiltSum"></span></summary>
-        <label><input type="checkbox" id="hideZero" checked> Hide Accounts with a Zero Balance</label>
-        <label data-help="Shows only the bank, investment, credit card and loan accounts that do not carry a reconciled check mark, meaning they have not been reconciled in the last 45 days. Property and insurance are left out because they are not reconciled."><input type="checkbox" id="onlyUnrec"> Only Unreconciled Accounts</label>
-        <label data-help="Accounts marked Closed or Hidden under Setup, Lists are left out of this list unless this is ticked. Their balances count in the totals either way."><input type="checkbox" id="showShut"> Show Closed and Hidden Accounts</label>
+        <details id="sideFilt"><summary>Filters<span id="sideFiltSum"></span></summary>
+        <label><input type="checkbox" data-short="Hide Zero" id="hideZero" checked> Hide Accounts with a Zero Balance</label>
+        <label data-help="Shows only the bank, investment, credit card and loan accounts that do not carry a reconciled check mark, meaning they have not been reconciled in the last 45 days. Property and insurance are left out because they are not reconciled."><input type="checkbox" data-short="Unreconciled Only" id="onlyUnrec"> Only Unreconciled Accounts</label>
+        <label data-help="Accounts marked Closed or Hidden under Setup, Lists are left out of this list unless this is ticked. Their balances count in the totals either way."><input type="checkbox" data-short="Closed &amp; Hidden" id="showShut"> Show Closed and Hidden Accounts</label>
         </details>
-        <details id="sideDisp"><summary>Display <span id="sideDispSum"></span></summary>
-        <label data-help="Groups bank, investment, credit card and loan accounts under the firm that holds them, with a total for each firm. Click a firm to fold or unfold it. The firm is the Institution in Account Details; when that is blank, accounts whose names begin the same way are grouped together."><input type="checkbox" id="byFirm"> Group Accounts by Firm</label>
-        <label data-help="Folds every section of the account list down to its heading and total. Untick it to open every section and group again. You can still click any one heading to open or fold just that section."><input type="checkbox" id="foldAll"> Collapse All</label>
+        <details id="sideDisp"><summary>Display<span id="sideDispSum"></span></summary>
+        <label data-help="Groups bank, investment, credit card and loan accounts under the firm that holds them, with a total for each firm. Click a firm to fold or unfold it. The firm is the Institution in Account Details; when that is blank, accounts whose names begin the same way are grouped together."><input type="checkbox" data-short="Group By Firm" id="byFirm"> Group Accounts by Firm</label>
+        <label data-help="Folds every section of the account list down to its heading and total. Untick it to open every section and group again. You can still click any one heading to open or fold just that section."><input type="checkbox" data-short="Collapsed" id="foldAll"> Collapse All</label>
         </details>
       </div>
       <div id="acctList"></div>
@@ -1248,8 +1248,8 @@
   // Connections & Sync: the HotDocs and LEAP imports open on the Client & Household page, where what they add belongs
   document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('#syncHd, #syncLeap'); if (!b) return; var id = b.id === 'syncHd' ? 'hdOpen' : 'leapOpen'; setView('client'); var n = 0, iv = setInterval(function () { if (view !== 'client' || ++n > 40) { clearInterval(iv); return; } if ($(id)) { clearInterval(iv); $(id).click(); $(id).scrollIntoView({ block: 'center' }); } }, 100); });
   // the sidebar's filters fold into one line that says how many are on
-  function sideFiltSum() { [['sideFilt', 'sideFiltSum'], ['sideDisp', 'sideDispSum']].forEach(function (p) { var d = $(p[0]); if (!d) return; var on = [].slice.call(d.querySelectorAll('input[type=checkbox]')).filter(function (c) { return c.checked; }).length; $(p[1]).textContent = on ? '(' + on + ' On)' : ''; }); }
-  [['sideFilt', 'fa_sidefilt'], ['sideDisp', 'fa_sidedisp']].forEach(function (p) { var d = $(p[0]); d.open = store.get(p[1]) === '1'; d.addEventListener('toggle', function () { store.set(p[1], d.open ? '1' : '0'); }); d.addEventListener('change', function () { setTimeout(sideFiltSum, 0); }); });
+  function sideFiltSum() { [['sideFilt', 'sideFiltSum'], ['sideDisp', 'sideDispSum']].forEach(function (p) { var d = $(p[0]); if (!d) return; var on = [].slice.call(d.querySelectorAll('input[type=checkbox]')).filter(function (c) { return c.checked; }).length; var names = [].slice.call(d.querySelectorAll('input[type=checkbox]')).filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.short || ''; }).filter(Boolean); $(p[1]).textContent = d.open ? '' : ': ' + (names.length ? names.join(', ') : 'None'); $(p[1]).title = on ? on + ' On' : ''; }); }
+  [['sideFilt', 'fa_sidefilt'], ['sideDisp', 'fa_sidedisp']].forEach(function (p) { var d = $(p[0]); d.open = store.get(p[1]) === '1'; d.addEventListener('toggle', function () { store.set(p[1], d.open ? '1' : '0'); sideFiltSum(); }); d.addEventListener('change', function () { setTimeout(sideFiltSum, 0); }); });
   function inLists() { return view === 'lists' || view === 'features' || view === 'activity'; }
   function entView() { return view === 'entities' || view === 'client'; }
   function setView(v) {
@@ -1655,7 +1655,7 @@
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '269';
+  var APP_VERSION = '270';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

@@ -2390,7 +2390,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '283';
+  var APP_VERSION = '284';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7302,6 +7302,7 @@ def convert(text, opts_json='{}'):
   function paintBillForm() {
     var box = $('billForm'); if (!box) return; var f = bill.form; if (!f) { box.innerHTML = ''; return; }
     var opt = function (list, sel, blank) { return (blank ? '<option value="">' + blank + '</option>' : '<option value="">Choose an Account</option>') + list.map(function (a) { var k = billBank(a.institution, a.name); return '<option value="' + esc(a.id) + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.name) + (billLoc(a) ? ' (Line of Credit)' : '') + (k ? '' : ' \u2014 Other Bank') + '</option>'; }).join(''); };
+    if (!f.id && f.auto_pay == null) { var mAuto = memo.by && memo.by[String(f.payee || '').trim().toLowerCase()]; f.auto_pay = !!(mAuto && mAuto.some(function (v) { return v.auto_pay; })); }   // a new bill for a payee memorized as Auto Paid starts out that way
     var split = Array.isArray(f.splits) && f.splits.length > 0;
     var pays = billAccts(false, f.pay_from_id), locs = billAccts(true, f.fund_from_id).filter(function (a) { return a.id !== f.pay_from_id; });
     var where = (uc.list.length > 1 ? esc(ucName()) : '') + (dbList().length > 1 ? (uc.list.length > 1 ? ' in ' : '') + esc((dbList().filter(function (d) { return d.url === store.get('fa_url'); })[0] || {}).name || '') : '');
@@ -7335,7 +7336,7 @@ def convert(text, opts_json='{}'):
       if (!m || !Array.isArray(m.lines) || !m.lines.length) return false; var ls = m.lines.filter(function (l) { return l && l.target; }); if (!ls.length) return false;
       if (ls.length === 1) { f.splits = null; f.category = ls[0].target; if (ls[0].tags && !(f.tags || '').trim()) f.tags = ls[0].tags; }
       else { f.category = ''; var neg = Number(m.amount) > 0 ? 1 : -1; f.splits = ls.map(function (l) { return { category: l.target, amount: Number(l.amount) ? Math.round(neg * Number(l.amount) * 100) / 100 : null, memo: l.memo || '', tags: l.tags || '' }; }); }
-      if ((force || !parseAmt($('bfAmt').value)) && m.amount) f.amount = Math.abs(Number(m.amount)); if (m.memo && !f.memo) f.memo = m.memo; return true; };
+      if ((force || !parseAmt($('bfAmt').value)) && m.amount) f.amount = Math.abs(Number(m.amount)); if (m.memo && !f.memo) f.memo = m.memo; if (m.auto_pay) f.auto_pay = true; return true; };
     $('bfSplit').onclick = function () { keep(); if (split) { f.category = (f.splits[0] && f.splits[0].category) || f.category || ''; f.splits = null; } else { var amt = parseAmt($('bfAmt').value); f.splits = [{ category: f.category || '', amount: amt || null, memo: '', tags: '' }, { category: '', amount: null, memo: '', tags: '' }]; } paintBillForm(); };
     if (split) { $('bfAddLine').onclick = function () { keep(); var tot = parseAmt($('bfAmt').value), rem = Math.round(((Number(tot) || 0) - splitSum()) * 100) / 100; f.splits.push({ category: '', amount: rem > 0 ? rem : null, memo: '', tags: '' }); paintBillForm(); var c = document.querySelector('[data-bs-cat="' + (f.splits.length - 1) + '"]'); if (c) c.focus(); };
       [].slice.call(document.querySelectorAll('[data-bs-del]')).forEach(function (b) { b.onclick = function () { keep(); f.splits.splice(Number(b.dataset.bsDel), 1); paintBillForm(); }; });
@@ -7345,7 +7346,7 @@ def convert(text, opts_json='{}'):
     $('bfNo').onclick = function () { bill.form = null; paintBillForm(); };
     var memoFor = function () { var ms = memo.by[$('bfPayee').value.trim().toLowerCase()]; if (!ms || !ms.length) return null; var amt = parseAmt($('bfAmt').value);
       return ms.filter(function (v) { return amt && Math.abs(Number(v.amount)) === amt; })[0] || ms.filter(function (v) { return v.is_default; })[0] || ms[0]; };
-    $('bfPayee').onchange = function () { keep(); var has = split ? f.splits.some(function (l) { return (l.category || '').trim(); }) : (f.category || '').trim(); if (has) { paintBillForm(); return; }   // what you already chose is kept
+    $('bfPayee').onchange = function () { keep(); var mm = memoFor(); if (mm && mm.auto_pay) f.auto_pay = true; var has = split ? f.splits.some(function (l) { return (l.category || '').trim(); }) : (f.category || '').trim(); if (has) { paintBillForm(); return; }   // what you already chose is kept
       if (useMemo(memoFor(), false)) paintBillForm(); else if ($('bfMemoUse')) paintBillForm(); };
     if ($('bfMemoUse')) $('bfMemoUse').onclick = function () { keep(); if (useMemo(memoFor(), true)) paintBillForm(); };
     $('bfPayee').focus();
@@ -7424,7 +7425,7 @@ def convert(text, opts_json='{}'):
       }
       vs.forEach(function (v, i) {
         var ls = v.lines || [], what = ls.length > 1 ? 'Split: ' + ls.map(function (l) { return l.target; }).join(', ') : (ls[0] ? ls[0].target + (ls[0].tags ? '  [' + ls[0].tags + ']' : '') : '');
-        h += '<tr' + (multi ? ' class="mem-ver"' : '') + '><td' + (multi ? ' style="padding-left:34px"' : '') + '>' + (multi ? '<span class="muted">Version ' + (i + 1) + '</span>' : '<span class="tw"></span><strong>' + esc(v.payee) + '</strong>') + (v.label ? ' <span class="tag">' + esc(v.label) + '</span>' : '') + '</td><td>' + esc(what) + '</td><td class="muted">' + esc(v.memo) + '</td>' +
+        h += '<tr' + (multi ? ' class="mem-ver"' : '') + '><td' + (multi ? ' style="padding-left:34px"' : '') + '>' + (multi ? '<span class="muted">Version ' + (i + 1) + '</span>' : '<span class="tw"></span><strong>' + esc(v.payee) + '</strong>') + (v.label ? ' <span class="tag">' + esc(v.label) + '</span>' : '') + (v.auto_pay ? ' <span class="tag" data-mem-auto="1" style="background:#dcefe4;color:#1d5a37" title="This payee drafts the payment from the bank account. A bill added for them starts out marked Auto Paid.">Auto Paid</span>' : '') + '</td><td>' + esc(what) + '</td><td class="muted">' + esc(v.memo) + '</td>' +
              (v.amount == null ? '<td></td>' : moneyCell(v.amount)) +
              '<td>' + (vs.length > 1 ? '<label><input type="radio" name="def_' + esc(k) + '" data-mem-def="' + esc(v.id) + '"' + (v.is_default ? ' checked' : '') + ' aria-label="Make this the default for ' + esc(v.payee) + '"> ' + (v.is_default ? 'Default' : '') + '</label>' : '') + '</td>' +
              '<td style="white-space:nowrap">' + (vs.length > 1 ? '<button data-mem-up="' + esc(v.id) + '"' + (i === 0 ? ' disabled' : '') + ' title="Move up" aria-label="Move up">&#9650;</button> <button data-mem-down="' + esc(v.id) + '"' + (i === vs.length - 1 ? ' disabled' : '') + ' title="Move down" aria-label="Move down">&#9660;</button>' : '') + '</td>' +
@@ -7447,16 +7448,16 @@ def convert(text, opts_json='{}'):
       e.lines.map(function (l, i) { return '<tr><td><input data-me-line="' + i + '" data-k="target" list="targets" autocomplete="off" style="width:300px" aria-label="Category or transfer account" value="' + esc(l.target || '') + '"></td><td><input data-me-line="' + i + '" data-k="tags" list="memTagNames" autocomplete="off" style="width:140px" aria-label="Tag" value="' + esc(l.tags || '') + '"></td><td><input data-me-line="' + i + '" data-k="memo" autocomplete="off" style="width:220px" aria-label="Line memo" value="' + esc(l.memo || '') + '"></td>' +
         (split ? '<td class="num"><input data-me-line="' + i + '" data-k="amount" inputmode="decimal" autocomplete="off" style="width:110px;text-align:right" aria-label="Line amount" value="' + esc(num(l.amount)) + '"></td>' : '') +
         '<td>' + (split ? '<button type="button" data-me-rm="' + i + '" style="padding:1px 8px;font-size:12px">Remove</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table>' +
-      '<div class="toolbar" style="margin:8px 0 0"><button type="button" id="meAdd" data-help="Adds another line, making this a split between two or more categories.">Add a Line</button><span style="flex:1"></span><span id="meMsg" class="muted">' + esc(e.msg || '') + '</span><button type="submit" class="primary" id="meSave">Save</button><button type="button" id="meCancel">Cancel</button></div></form></td></tr>';
+      '<div class="toolbar" style="margin:8px 0 0"><button type="button" id="meAdd" data-help="Adds another line, making this a split between two or more categories.">Add a Line</button><label class="inline" data-help="For a payee who drafts the payment from your bank account on their own. A bill added for this payee on Bills To Pay then starts out marked Auto Paid, so it is not also sent through Bill Pay."><input type="checkbox" id="meAuto" data-me-auto="1"' + (e.auto_pay ? ' checked' : '') + ' style="width:auto"> Auto Paid (Drafted by the Vendor)</label><span style="flex:1"></span><span id="meMsg" class="muted">' + esc(e.msg || '') + '</span><button type="submit" class="primary" id="meSave">Save</button><button type="button" id="meCancel">Cancel</button></div></form></td></tr>';
     return h; }
   function memLineSum() { var t = 0, any = false; memo.edit.lines.forEach(function (l) { var v = parseAmt(String(l.amount == null ? '' : l.amount)); if (v != null && isFinite(v)) { t += v; any = true; } }); return any ? Math.round(t * 100) / 100 : ''; }
   function memEditOpen(id) { var v = memo.all.filter(function (x) { return x.id === id; })[0]; if (!v) return;
     if (memo.edit && memo.edit.id === id) { memo.edit = null; paintMemorized(); return; }
-    memo.edit = { id: v.id, payee: v.payee, label: v.label || '', memo: v.memo || '', amount: v.amount == null ? '' : v.amount, msg: '',
+    memo.edit = { id: v.id, payee: v.payee, label: v.label || '', memo: v.memo || '', amount: v.amount == null ? '' : v.amount, msg: '', auto_pay: !!v.auto_pay,
       lines: (v.lines && v.lines.length ? v.lines : [{}]).map(function (l) { return { target: l.target || '', tags: l.tags || '', memo: l.memo || '', amount: l.amount == null ? '' : l.amount, entity: l.entity || '' }; }) };
     var top = $('main').scrollTop; paintMemorized(); $('main').scrollTop = top; if ($('meP')) $('meP').focus(); }
   function memEditWire() { var f = $('memEditForm'); if (!f) return; var e = memo.edit;
-    f.oninput = function (ev) { var t = ev.target; if (t.dataset.me) e[t.dataset.me] = t.value; else if (t.dataset.meLine != null) { e.lines[Number(t.dataset.meLine)][t.dataset.k] = t.value; if (t.dataset.k === 'amount' && e.lines.length > 1) $('meA').value = memLineSum(); } };
+    f.oninput = function (ev) { var t = ev.target; if (t.dataset.meAuto) { e.auto_pay = t.checked; return; } if (t.dataset.me) e[t.dataset.me] = t.value; else if (t.dataset.meLine != null) { e.lines[Number(t.dataset.meLine)][t.dataset.k] = t.value; if (t.dataset.k === 'amount' && e.lines.length > 1) $('meA').value = memLineSum(); } };
     f.onkeydown = function (ev) { if (ev.key === 'Escape') { memo.edit = null; paintMemorized(); } };
     var redraw = function (focusSel) { var top = $('main').scrollTop; paintMemorized(); $('main').scrollTop = top; var el = focusSel && document.querySelector(focusSel); if (el) el.focus(); };
     $('meCancel').onclick = function () { memo.edit = null; redraw(); };
@@ -7475,7 +7476,7 @@ def convert(text, opts_json='{}'):
         lines.push({ target: tg, tags: tags.map(tagCanon).join(', '), memo: String(l.memo || '').trim(), amount: amt == null ? null : Math.round(amt * 100) / 100, entity: l.entity || '' }); }
       if (split) { total = memLineSum(); if (total === '') total = 0; }
       $('meSave').disabled = true;
-      try { await rpc('memorize', { p: { id: e.id, payee: payee, label: String(e.label || '').trim(), amount: total == null || total === '' ? null : total, memo: String(e.memo || '').trim(), lines: lines } });
+      try { await rpc('memorize', { p: { id: e.id, payee: payee, label: String(e.label || '').trim(), amount: total == null || total === '' ? null : total, memo: String(e.memo || '').trim(), lines: lines, auto_pay: !!($('meAuto') ? $('meAuto').checked : e.auto_pay) } });
         memo.edit = null; var top = $('main').scrollTop; await loadMemorized(); $('main').scrollTop = top; }
       catch (err) { $('meSave').disabled = false; fail1(fail(err)); } };
   }

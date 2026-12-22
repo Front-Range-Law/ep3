@@ -2390,7 +2390,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '280';
+  var APP_VERSION = '281';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -4403,7 +4403,7 @@ def convert(text, opts_json='{}'):
       if (mine) { if (amt === 0) sg = $('eType').value === 'in' ? 1 : -1; var tv = parseAmt(typed); if (amt !== 0 && tv != null && isFinite(tv)) k = Math.abs(tv) / Math.abs(amt); }
       else if (amt !== 0) { $('eType').value = amt > 0 ? 'in' : 'out'; $('eAmt').value = filledAmt = Math.abs(amt).toFixed(2); } else { sg = $('eType').value === 'in' ? 1 : -1; }
       if (!mine || !$('eMemo').value.trim()) $('eMemo').value = v.memo || '';
-      var rows = ls.length ? ls.map(function (l) { return { target: l.target, tags: l.tags, memo: l.memo, entity: l.entity, amount: (ls.length > 1 && l.amount != null) ? Math.round(Number(l.amount) * sg * k * 100) / 100 : null }; }) : [{}];
+      var rows = ls.length ? ls.map(function (l) { return { target: l.target, tags: l.tags, memo: l.memo, entity: l.entity, amount: (ls.length > 1 && l.amount != null && Number(l.amount) !== 0) ? Math.round(Number(l.amount) * sg * k * 100) / 100 : null }; }) : [{}];
       if (mine && k !== 1 && rows.length > 1 && rows.every(function (r) { return r.amount != null; })) {   // a split keeps its proportions; the last line takes the rounding so the lines add up to your amount
         var want = Math.round(Math.abs(parseAmt(typed)) * 100) / 100, rest = rows.slice(0, -1).reduce(function (t, r) { return t + r.amount; }, 0); rows[rows.length - 1].amount = Math.round((want - rest) * 100) / 100; }
       $('eLines').innerHTML = rows.map(lineRow).join(''); filled = true; remain();
@@ -7329,9 +7329,9 @@ def convert(text, opts_json='{}'):
     var left = function () { if (!split || !$('bfLeft')) return; keep(); var tot = parseAmt($('bfAmt').value), sum = splitSum(), rem = Math.round(((Number(tot) || 0) - sum) * 100) / 100;
       $('bfLeft').textContent = 'Lines Total ' + money(sum) + (Math.abs(rem) < 0.005 ? ' \u2014 Matches the Amount' : ' \u2014 ' + money(Math.abs(rem)) + (rem > 0 ? ' Left to Assign' : ' Over the Amount')); $('bfLeft').style.color = Math.abs(rem) < 0.005 ? '' : 'var(--neg)'; };
     var useMemo = function (m, force) {   // fill the category, or the split, from a memorized transaction
-      if (!m || !Array.isArray(m.lines) || !m.lines.length) return false; var ls = m.lines.filter(function (l) { return l && l.target && (m.lines.length === 1 || Number(l.amount)); }); if (!ls.length) return false;
+      if (!m || !Array.isArray(m.lines) || !m.lines.length) return false; var ls = m.lines.filter(function (l) { return l && l.target; }); if (!ls.length) return false;
       if (ls.length === 1) { f.splits = null; f.category = ls[0].target; }
-      else { f.category = ''; f.splits = ls.map(function (l) { return { category: l.target, amount: Math.round(-Number(l.amount || 0) * 100) / 100, memo: l.memo || '' }; }); var neg = Number(m.amount) > 0; if (neg) f.splits.forEach(function (l) { l.amount = -l.amount; }); }
+      else { f.category = ''; var neg = Number(m.amount) > 0 ? 1 : -1; f.splits = ls.map(function (l) { return { category: l.target, amount: Number(l.amount) ? Math.round(neg * Number(l.amount) * 100) / 100 : null, memo: l.memo || '' }; }); }
       if ((force || !parseAmt($('bfAmt').value)) && m.amount) f.amount = Math.abs(Number(m.amount)); if (m.memo && !f.memo) f.memo = m.memo; return true; };
     $('bfSplit').onclick = function () { keep(); if (split) { f.category = (f.splits[0] && f.splits[0].category) || f.category || ''; f.splits = null; } else { var amt = parseAmt($('bfAmt').value); f.splits = [{ category: f.category || '', amount: amt || null, memo: '' }, { category: '', amount: null, memo: '' }]; } paintBillForm(); };
     if (split) { $('bfAddLine').onclick = function () { keep(); var tot = parseAmt($('bfAmt').value), rem = Math.round(((Number(tot) || 0) - splitSum()) * 100) / 100; f.splits.push({ category: '', amount: rem > 0 ? rem : null, memo: '' }); paintBillForm(); var c = document.querySelector('[data-bs-cat="' + (f.splits.length - 1) + '"]'); if (c) c.focus(); };
@@ -7395,8 +7395,9 @@ def convert(text, opts_json='{}'):
   });
   function drawMemorized(box) {
     (box || $('main')).innerHTML = '<div class="sub" style="margin:0 0 10px">Typing one of these payees in a new transaction fills in its usual details. A payee can have several versions: the default is filled in first, and the others are offered in the order shown.</div>' +
-      '<div class="toolbar"><input type="search" id="memQ" placeholder="Find a Payee" value="' + esc(memo.q) + '" aria-label="Find a payee"><span class="muted" id="memCount"></span><span style="flex:1"></span><button type="button" id="memExpand">Expand All</button><button type="button" id="memCollapse">Collapse All</button></div><div id="memOut"></div>';
+      '<div class="toolbar"><input type="search" id="memQ" placeholder="Find a Payee" value="' + esc(memo.q) + '" aria-label="Find a payee"><span class="muted" id="memCount"></span><button type="button" class="primary" id="memNew" data-help="Adds a memorized transaction from scratch. For a bill that changes every time, add a line for each category and leave the amounts empty: the split is remembered and you fill in the amounts when you use it.">Add Memorized Transaction</button><span style="flex:1"></span><button type="button" id="memExpand">Expand All</button><button type="button" id="memCollapse">Collapse All</button></div><div id="memOut"></div>';
     $('memQ').oninput = function () { memo.q = this.value; paintMemorized(); };
+    $('memNew').onclick = function () { memo.edit = { id: null, payee: '', label: '', memo: '', amount: '', msg: '', lines: [{ target: '', tags: '', memo: '', amount: '', entity: '' }] }; paintMemorized(); $('main').scrollTop = 0; if ($('meP')) $('meP').focus(); };
     $('memExpand').onclick = function () { var q = memo.q.trim().toLowerCase(); Object.keys(memo.by).forEach(function (k) { if (memo.by[k].length > 1 && (!q || k.indexOf(q) >= 0)) memo.open[k] = 1; }); paintMemorized(); };
     $('memCollapse').onclick = function () { memo.open = {}; paintMemorized(); };
     paintMemorized();
@@ -7404,8 +7405,9 @@ def convert(text, opts_json='{}'):
   function paintMemorized() {
     var q = memo.q.trim().toLowerCase(), keys = Object.keys(memo.by).filter(function (k) { return !q || k.indexOf(q) >= 0; }), shown = keys.slice(0, 150);
     $('memCount').textContent = keys.length.toLocaleString() + ' payees' + (keys.length > shown.length ? ', showing the first ' + shown.length + '. Type to narrow the list.' : '');
-    if (!shown.length) { $('memOut').innerHTML = '<div class="empty">' + (memo.all.length ? 'No payee matches.' : 'Nothing memorized yet.') + '</div>'; return; }
-    var h = '<table><thead><tr><th>Payee</th><th>Category or Transfer</th><th>Memo</th><th class="num">Amount</th><th>Default</th><th>Order</th><th></th></tr></thead><tbody>';
+    var adding = memo.edit && !memo.edit.id;   // a new one is written in a row of its own at the top
+    if (!shown.length && !adding) { $('memOut').innerHTML = '<div class="empty">' + (memo.all.length ? 'No payee matches.' : 'Nothing memorized yet.') + '</div>'; return; }
+    var h = '<table><thead><tr><th>Payee</th><th>Category or Transfer</th><th>Memo</th><th class="num">Amount</th><th>Default</th><th>Order</th><th></th></tr></thead><tbody>' + (adding ? memEditRow() : '');
     shown.forEach(function (k) {
       var vs = memo.by[k], multi = vs.length > 1, open = !!memo.open[k];
       if (multi) {
@@ -7435,7 +7437,7 @@ def convert(text, opts_json='{}'):
       '<div><label for="meL">Label</label><input id="meL" data-me="label" style="width:160px" autocomplete="off" placeholder="Optional" value="' + esc(e.label || '') + '"></div>' +
       '<div><label for="meM">Memo</label><input id="meM" data-me="memo" style="width:260px" autocomplete="off" value="' + esc(e.memo || '') + '"></div>' +
       '<div><label for="meA">Amount</label><input id="meA" data-me="amount" inputmode="decimal" style="width:120px;text-align:right" autocomplete="off"' + (split ? ' readonly title="The total of the lines below"' : '') + ' placeholder="None" value="' + esc(split ? num(memLineSum()) : num(e.amount)) + '"></div></div>' +
-      '<div class="muted" style="font-size:12px;margin:0 0 6px">A payment is a negative amount and a deposit is positive. Leave the amount empty if it changes every time.</div>' +
+      '<div class="muted" style="font-size:12px;margin:0 0 6px">A payment is a negative amount and a deposit is positive. Leave the amount empty if it changes every time. For a split bill that varies, leave the line amounts empty too: the categories are remembered with a total of zero, and you fill in the amounts each time.</div>' +
       '<table id="memLines" style="width:auto;min-width:760px"><thead><tr><th>Category or Transfer</th><th>Tag</th><th>Line Memo</th>' + (split ? '<th class="num">Amount</th>' : '') + '<th></th></tr></thead><tbody>' +
       e.lines.map(function (l, i) { return '<tr><td><input data-me-line="' + i + '" data-k="target" list="targets" autocomplete="off" style="width:300px" aria-label="Category or transfer account" value="' + esc(l.target || '') + '"></td><td><input data-me-line="' + i + '" data-k="tags" list="memTagNames" autocomplete="off" style="width:140px" aria-label="Tag" value="' + esc(l.tags || '') + '"></td><td><input data-me-line="' + i + '" data-k="memo" autocomplete="off" style="width:220px" aria-label="Line memo" value="' + esc(l.memo || '') + '"></td>' +
         (split ? '<td class="num"><input data-me-line="' + i + '" data-k="amount" inputmode="decimal" autocomplete="off" style="width:110px;text-align:right" aria-label="Line amount" value="' + esc(num(l.amount)) + '"></td>' : '') +
@@ -7463,9 +7465,10 @@ def convert(text, opts_json='{}'):
       for (var i = 0; i < e.lines.length; i++) { var l = e.lines[i], tg = String(l.target || '').trim(); if (!tg) return fail1(split ? 'Line ' + (i + 1) + ' needs a category or transfer account.' : 'Choose a category or transfer account.', '[data-me-line="' + i + '"][data-k="target"]');
         var tags = String(l.tags || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean), bad = tags.filter(function (x) { return !tagCanon(x); });
         if (bad.length) return fail1('\u201C' + bad[0] + '\u201D is not on the Tag List. Add it on the Tags tab first, or correct the spelling.', '[data-me-line="' + i + '"][data-k="tags"]');
-        var amt = total; if (split) { amt = parseAmt(String(l.amount == null ? '' : l.amount)); if (amt == null || !isFinite(amt)) return fail1('Line ' + (i + 1) + ' needs an amount.', '[data-me-line="' + i + '"][data-k="amount"]'); }
+        var amt = total; if (split) { var rawL = String(l.amount == null ? '' : l.amount).trim(); amt = rawL === '' ? 0 : parseAmt(rawL);   // an empty line amount is saved as zero, for a bill that varies
+          if (amt == null || !isFinite(amt)) return fail1('The amount on line ' + (i + 1) + ' is not a number.', '[data-me-line="' + i + '"][data-k="amount"]'); }
         lines.push({ target: tg, tags: tags.map(tagCanon).join(', '), memo: String(l.memo || '').trim(), amount: amt == null ? null : Math.round(amt * 100) / 100, entity: l.entity || '' }); }
-      if (split) total = memLineSum();
+      if (split) { total = memLineSum(); if (total === '') total = 0; }
       $('meSave').disabled = true;
       try { await rpc('memorize', { p: { id: e.id, payee: payee, label: String(e.label || '').trim(), amount: total == null || total === '' ? null : total, memo: String(e.memo || '').trim(), lines: lines } });
         memo.edit = null; var top = $('main').scrollTop; await loadMemorized(); $('main').scrollTop = top; }

@@ -2393,7 +2393,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '285';
+  var APP_VERSION = '286';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7075,6 +7075,11 @@ def convert(text, opts_json='{}'):
     };
   }
   $('main').addEventListener('change', function (ev) { var s = ev.target.closest('select.asub'); if (s) setSubtype([s.dataset.id], s.value); });
+  $('main').addEventListener('change', async function (ev) {   // Auto Paid ticked or unticked right in the Bills To Pay list
+    var c = ev.target.closest('input[data-bill-autopay]'); if (!c) return; var to = c.checked; c.disabled = true;
+    var r = await sb.from('bill_to_pay').update({ auto_pay: to, updated_at: new Date().toISOString() }).eq('id', c.dataset.billAutopay);
+    if (r.error) { c.checked = !to; c.disabled = false; window.alert(fail(r.error)); return; }
+    bill.list.forEach(function (y) { if (y.id === c.dataset.billAutopay) y.auto_pay = to; }); if (bill.form && bill.form.id === c.dataset.billAutopay) { bill.form.auto_pay = to; paintBillForm(); } paintBills(); });
   // the category chooser closes when you click or tab away from it
   function closeAssetCats() {
     if (!ast.picking) return; ast.picking = false;
@@ -7270,12 +7275,12 @@ def convert(text, opts_json='{}'):
       var d = x.due_date ? days(x.due_date) : null, open = x.status === 'to_initiate';
       var due = !x.due_date ? '' : fmtDate(x.due_date) + (open && d < 0 ? ' <span class="tag" style="background:#fde2e0;color:#8a1c12">Past Due</span>' : open && d === 0 ? ' <span class="tag" style="background:#fff3c4;color:#6b5200">Due Today</span>' : open && d <= 7 ? ' <span class="tag">In ' + d + (d === 1 ? ' Day' : ' Days') + '</span>' : '');
       var st = BILL_STATUS[x.status] || x.status, stc = x.status === 'to_initiate' ? 'background:#fff3c4;color:#6b5200' : x.status === 'initiated' ? '' : x.status === 'cleared' ? 'background:#e5f3ea;color:#2f7d4f' : 'opacity:.7';
-      if (x.auto_pay && open) { st = 'Auto Paid'; stc = 'background:#dcefe4;color:#1d5a37'; } else if (x.auto_pay && x.status === 'initiated') st = 'Drafted';   // the vendor drafts it; it is never sent through Bill Pay
+      if (x.auto_pay && open) { st = 'To Be Drafted'; stc = 'background:#dcefe4;color:#1d5a37'; } else if (x.auto_pay && x.status === 'initiated') st = 'Drafted';   // the vendor drafts it; it is never sent through Bill Pay
       var from = x.pay_from_name ? esc(x.pay_from_name) + (x.fund_from_name ? '<div class="muted">Transfer first from ' + esc(x.fund_from_name) + '</div>' : '') : '<span class="error" style="margin:0">Choose an account</span>';
       var bank = x.auto_pay ? (open ? '<span class="muted" data-bill-nosend="1" style="margin-right:8px" title="The vendor drafts this from the account on its own. Do not also pay it through Bill Pay.">Do Not Send</span>' : '') : open && x.pay_from_name ? billBtn(x.pay_from_name, x.pay_from_institution) + (x.fund_from_name && billBank(x.fund_from_institution, x.fund_from_name) !== billBank(x.pay_from_institution, x.pay_from_name) ? billBtn(x.fund_from_name, x.fund_from_institution, 'Go Transfer At ' + (billBank(x.fund_from_institution, x.fund_from_name) || {}).name) : '') : '';
       h += '<tr' + (x.status === 'cancelled' || x.status === 'cleared' ? ' style="opacity:.65"' : '') + '><td style="white-space:nowrap">' + due + '</td><td><strong>' + esc(x.payee) + '</strong>' + (x.memo ? '<div class="muted">' + esc(x.memo) + '</div>' : '') +
         (x.doc_link ? '<div><a href="' + esc(x.doc_link) + '" target="_blank" rel="noopener noreferrer" class="muted">' + esc(x.doc_name || 'View Bill') + ' \u2197</a></div>' : x.doc_name ? '<div class="muted">' + esc(x.doc_name) + '</div>' : '') + '</td><td>' + from + '</td><td>' + (Array.isArray(x.splits) && x.splits.length ? '<span data-bill-split="1" title="' + esc(x.splits.map(function (l) { return l.category + ' ' + money(l.amount); }).join('\n')) + '">Split</span><div class="muted" style="font-size:12px">' + esc(x.splits.map(function (l) { return l.category; }).join(', ')) + '</div>' : esc(x.category || '')) + (x.tags ? '<div class="muted" data-bill-tag="1" style="font-size:12px">Tag: ' + esc(x.tags) + '</div>' : '') + '</td>' + moneyCell(-Number(x.amount)) +
-        '<td><span class="tag" style="' + stc + '">' + esc(st) + '</span>' + (x.initiated_on ? '<div class="muted" style="font-size:12px">' + fmtDate(x.initiated_on) + (x.confirmation ? ' \u00b7 ' + esc(x.confirmation) : '') + '</div>' : '') + '</td><td class="num" style="white-space:nowrap">' + bank +
+        '<td><span class="tag" style="' + stc + '">' + esc(st) + '</span>' + (open ? '<label class="inline noprint" style="display:block;margin:4px 0 0;font-size:12px;font-weight:400;white-space:nowrap" data-help="Tick for a bill the vendor drafts from the account on its own, so it is not also sent through Bill Pay. Untick to pay it yourself."><input type="checkbox" data-bill-autopay="' + esc(x.id) + '"' + (x.auto_pay ? ' checked' : '') + ' style="width:auto"> Auto Paid</label>' : '') + (x.initiated_on ? '<div class="muted" style="font-size:12px">' + fmtDate(x.initiated_on) + (x.confirmation ? ' \u00b7 ' + esc(x.confirmation) : '') + '</div>' : '') + '</td><td class="num" style="white-space:nowrap">' + bank +
         (open ? '<button type="button" class="primary" data-bill-init="' + esc(x.id) + '" style="padding:3px 10px">' + (x.auto_pay ? 'Mark Drafted' : 'Mark Initiated') + '</button> <button type="button" data-bill-edit="' + esc(x.id) + '" style="padding:3px 10px">Edit</button> <button type="button" data-bill-cancel="' + esc(x.id) + '" style="padding:3px 10px">Cancel Bill</button>' : '') +
         (x.status === 'initiated' ? '<button type="button" data-bill-clear="' + esc(x.id) + '" style="padding:3px 10px">Mark Cleared</button>' : '') +
         (x.status === 'cancelled' ? '<button type="button" class="danger" data-bill-del="' + esc(x.id) + '" style="padding:3px 10px">Delete</button>' : '') + '</td></tr>';

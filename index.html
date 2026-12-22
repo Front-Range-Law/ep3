@@ -2390,7 +2390,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '279';
+  var APP_VERSION = '280';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7295,8 +7295,8 @@ def convert(text, opts_json='{}'):
     var soon = due.filter(function (x) { return !x.is_automatic; }), auto = due.filter(function (x) { return x.is_automatic; });   // automatic ones pay themselves, so there is nothing to send
     var autoNote = auto.length ? '<div class="muted" id="billAuto" style="font-size:12px;margin:0 0 12px">' + auto.length + (auto.length === 1 ? ' automatic payment is' : ' automatic payments are') + ' also due in the next 10 days (' + esc(auto.slice(0, 4).map(function (x) { return x.payee || 'No Payee'; }).join(', ')) + (auto.length > 4 ? ', and ' + (auto.length - 4) + ' more' : '') + '). Nothing needs to be sent for ' + (auto.length === 1 ? 'it; enter it' : 'them; enter them') + ' on the Scheduled tab.</div>' : '';
     if (!soon.length) { box.innerHTML = autoNote; return; }
-    box.innerHTML = '<div class="notice" style="margin:0 0 12px;color:var(--ink)"><strong>Scheduled Bills Coming Due</strong><div class="muted" style="font-size:12px;margin-bottom:6px">From the Scheduled tab, due in the next 10 days. Add one to the list to pay it at the bank.</div>' +
-      soon.map(function (x) { return '<div style="display:flex;gap:10px;align-items:center;padding:3px 0"><span style="min-width:90px">' + fmtDate(x.next_date) + '</span><strong style="min-width:180px">' + esc(x.payee || '') + '</strong><span class="muted" style="min-width:160px">' + esc(x.account_name) + '</span><span class="num" style="min-width:90px">' + money(x.amount) + '</span><button type="button" data-bill-sched="' + esc(x.id) + '" style="padding:3px 10px">Add To Bills To Pay</button></div>'; }).join('') + '</div>' + autoNote;
+    box.innerHTML = '<div class="notice" style="margin:0 0 12px;color:var(--ink)"><strong>Scheduled Bills Coming Due</strong><div class="muted" style="font-size:12px;margin-bottom:6px">From the Scheduled tab, due in the next 10 days. Add one to the list to pay it at the bank, or click Scheduled at the Bank for one the bank already pays on its own.</div>' +
+      soon.map(function (x) { return '<div style="display:flex;gap:10px;align-items:center;padding:3px 0"><span style="min-width:90px">' + fmtDate(x.next_date) + '</span><strong style="min-width:180px">' + esc(x.payee || '') + '</strong><span class="muted" style="min-width:160px">' + esc(x.account_name) + '</span><span class="num" style="min-width:90px">' + money(x.amount) + '</span><button type="button" data-bill-sched="' + esc(x.id) + '" style="padding:3px 10px">Add To Bills To Pay</button><button type="button" data-bill-auto="' + esc(x.id) + '" style="padding:3px 10px" data-help="For a payment the bank already makes on its own schedule, such as a recurring payment set up in Bill Pay. It marks the schedule Automatic, which takes it off this list now and each time it comes due. To undo it, edit the schedule on the Scheduled tab and untick Automatic.">Scheduled at the Bank</button></div>'; }).join('') + '</div>' + autoNote;
   }
   function paintBillForm() {
     var box = $('billForm'); if (!box) return; var f = bill.form; if (!f) { box.innerHTML = ''; return; }
@@ -7375,6 +7375,9 @@ def convert(text, opts_json='{}'):
     bill.open = null; setView('bills');
   }
   $('main').addEventListener('click', async function (ev) {
+    var au = ev.target.closest('button[data-bill-auto]');
+    if (au) { au.disabled = true; var ra = await sb.from('scheduled_txn').update({ is_automatic: true }).eq('id', au.dataset.billAuto); if (ra.error) { au.disabled = false; window.alert(fail(ra.error)); return; }
+      sch.list.forEach(function (y) { if (y.id === au.dataset.billAuto) y.is_automatic = true; }); paintBillSoon(); return; }
     var s = ev.target.closest('button[data-bill-sched]');
     if (s) { var x = sch.list.filter(function (y) { return y.id === s.dataset.billSched; })[0]; if (!x) return;
       var row = { payee: x.payee || 'Scheduled Bill', amount: Math.abs(Number(x.amount)), due_date: x.next_date, pay_from_id: x.account_id, category: x.line_count === 1 ? x.category : null, memo: x.memo || null, scheduled_id: x.id, source: 'scheduled' };

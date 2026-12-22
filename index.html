@@ -2241,12 +2241,18 @@ def convert(text, opts_json='{}'):
       var mask = function (n) { n = String(n || ''); if (!n) return '&mdash;'; return bank.show ? esc(n) : (n.length > 4 ? '&bull;&bull;&bull;&bull; ' + esc(n.slice(-4)) : '&bull;&bull;&bull;&bull;'); };
       var st = function (k, html) { return '<div class="stat"><div class="k">' + k + '</div><div class="v" style="font-size:15px">' + html + '</div></div>'; };
       var site = bankUrl(row.website), cons = Array.isArray(row.contacts) ? row.contacts : [];
-      box.innerHTML = '<div class="ins-panel"><div class="ins-head"><strong>Account Details</strong>' + (a.kind === 'insurance' ? '' : '<button id="bankShow" style="padding:3px 10px;font-size:13px">' + (bank.show ? 'Hide Numbers' : 'Show Numbers') + '</button>') + '<button id="bankEdit" style="padding:3px 10px;font-size:13px">Edit</button></div>' +
+      var bOpen = store.get('fa_bankopen') === '1', last4 = String(row.account_number || '').replace(/\s+/g, '').slice(-4);   // folded to one line until opened, like Estate Details
+      var bSum = [row.institution || '', last4 ? 'Ending ' + last4 : '', cons.length ? cons.length + (cons.length === 1 ? ' Contact' : ' Contacts') : ''].filter(Boolean).join(' \u00b7 ');
+      var bTog = '<span id="bankTog" role="button" tabindex="0" aria-expanded="' + (bOpen ? 'true' : 'false') + '" title="' + (bOpen ? 'Hide' : 'Show') + ' the account details" style="cursor:pointer;user-select:none"><span class="tw" style="display:inline-block;width:16px">' + (bOpen ? '&#9662;' : '&#9656;') + '</span><strong>Account Details</strong></span>';
+      var bWire = function () { var t = $('bankTog'); if (!t) return; var flip = function (kbd) { store.set('fa_bankopen', store.get('fa_bankopen') === '1' ? '0' : '1'); drawBankDetail(); stickLayout(); if (kbd && $('bankTog')) $('bankTog').focus(); }; t.onclick = function () { flip(false); }; t.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); flip(true); } }; };
+      if (!bOpen) { box.innerHTML = '<div class="ins-panel" id="bankFolded"><div class="ins-head" style="margin:0">' + bTog + '<span class="muted">' + esc(bSum) + '</span><button id="bankEdit" style="padding:3px 10px;font-size:13px">Edit</button></div></div>';
+        bWire(); $('bankEdit').onclick = function () { bank.editing = true; drawBankDetail(); }; return; }
+      box.innerHTML = '<div class="ins-panel"><div class="ins-head">' + bTog + (a.kind === 'insurance' ? '' : '<button id="bankShow" style="padding:3px 10px;font-size:13px">' + (bank.show ? 'Hide Numbers' : 'Show Numbers') + '</button>') + '<button id="bankEdit" style="padding:3px 10px;font-size:13px">Edit</button></div>' +
         (a.kind === 'insurance' ? '' : '<div class="stats" style="margin:6px 0 0">' + st(a.kind === 'liability' ? 'Lender' : a.kind === 'credit_card' ? 'Card Issuer' : 'Institution', esc(row.institution || '') || '&mdash;') + (a.kind === 'bank' || a.kind === 'investment' ? st('Routing Number', row.routing_number ? esc(row.routing_number) : '&mdash;') : '') + st(a.kind === 'liability' ? 'Loan Number' : 'Account Number', mask(row.account_number)) + '<div id="bankOnline" style="display:none"></div></div>' + loanStats(row.loan, st)) +
         (site ? '<div style="margin-top:8px"><span class="muted">Website</span> <a href="' + esc(site) + '" target="_blank" rel="noopener noreferrer" id="bankSite">' + esc(row.website) + '</a></div>' : '') +
         (cons.length ? '<table style="margin-top:8px"><thead><tr><th>Contact</th><th>Title</th><th>Phone</th><th>Mobile</th><th>Email</th><th>Note</th></tr></thead><tbody>' + cons.map(function (c) { var tel = function (n) { return n ? '<a href="tel:' + esc(String(n).replace(/[^0-9+]/g, '')) + '">' + esc(n) + '</a>' : ''; }; return '<tr><td>' + esc(c.name || '') + '</td><td class="muted">' + esc(c.title || '') + '</td><td>' + tel(c.phone) + '</td><td>' + tel(c.mobile) + '</td><td>' + (c.email && /^[^\s@<>"']+@[^\s@<>"']+$/.test(c.email) ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : esc(c.email || '')) + '</td><td class="muted">' + esc(c.note || '') + '</td></tr>'; }).join('') + '</tbody></table>' : '') +
         (row.note ? '<div class="muted" style="margin-top:6px">' + esc(row.note) + '</div>' : '') + '</div>';
-      if ($('bankShow')) $('bankShow').onclick = function () { bank.show = !bank.show; drawBankDetail(); };
+      bWire(); if ($('bankShow')) $('bankShow').onclick = function () { bank.show = !bank.show; drawBankDetail(); };
       bankOnlineLoad();
       $('bankEdit').onclick = function () { bank.editing = true; drawBankDetail(); }; return;
     }
@@ -2393,7 +2399,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '287';
+  var APP_VERSION = '288';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

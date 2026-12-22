@@ -2390,7 +2390,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '277';
+  var APP_VERSION = '278';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7176,7 +7176,7 @@ def convert(text, opts_json='{}'):
     var h = '<table><thead><tr><th>Next Date</th><th>Payee</th><th>Account</th><th>Category</th><th class="num">Amount</th><th>How Often</th><th>Ends</th><th></th></tr></thead><tbody>';
     rows.forEach(function (x) {
       var n = soon(x.next_date), tag = !x.is_active ? '<span class="tag">' + (x.end_date && x.next_date > x.end_date || x.frequency === 'once' ? 'Finished' : 'Paused') + '</span>' : n < 0 ? '<span class="tag" style="background:#fde2e0;color:#8a1c12">Overdue</span>' : n === 0 ? '<span class="tag" style="background:#fff3c4;color:#6b5200">Due Today</span>' : n <= 7 ? '<span class="tag">In ' + n + (n === 1 ? ' Day' : ' Days') + '</span>' : '';
-      h += '<tr data-sch="' + esc(x.id) + '"' + (!x.is_active ? ' style="opacity:.6"' : '') + '><td>' + fmtDate(x.next_date) + ' ' + tag + '</td><td><strong>' + esc(x.payee || '') + '</strong>' + (x.memo ? '<div class="muted">' + esc(x.memo) + '</div>' : '') + '</td><td>' + esc(x.account_name) + '</td><td>' + esc(x.category || '') + '</td>' + moneyCell(x.amount) +
+      h += '<tr data-sch="' + esc(x.id) + '"' + (!x.is_active ? ' style="opacity:.6"' : '') + '><td>' + fmtDate(x.next_date) + ' ' + tag + '</td><td><strong>' + esc(x.payee || '') + '</strong>' + (x.is_automatic ? ' <span class="tag" data-sch-auto="1" style="background:#dcefe4;color:#1d5a37" title="Paid or received automatically at the bank; it is not sent to Bill Pay by hand">Automatic</span>' : '') + (x.memo ? '<div class="muted">' + esc(x.memo) + '</div>' : '') + '</td><td>' + esc(x.account_name) + '</td><td>' + esc(x.category || '') + '</td>' + moneyCell(x.amount) +
         '<td>' + esc(freqName(x.frequency)) + '</td><td>' + (x.end_date ? fmtDate(x.end_date) : '') + '</td><td class="num" style="white-space:nowrap">' + (x.is_active ? '<button type="button" class="primary" data-sch-enter="' + esc(x.id) + '" style="padding:3px 10px">Enter</button> <button type="button" data-sch-skip="' + esc(x.id) + '" style="padding:3px 10px">Skip</button> ' : '') +
         '<button type="button" data-sch-edit="' + esc(x.id) + '" style="padding:3px 10px">Edit</button> <button type="button" class="danger" data-sch-del="' + esc(x.id) + '" style="padding:3px 10px">Delete</button></td></tr>';
       if (sch.open === x.id) h += '<tr><td colspan="8" style="background:#f3f6f9"><form class="toolbar" id="schEnterForm" style="margin:0"><label for="schDate" class="muted" style="margin:0">Date</label><input type="date" id="schDate" value="' + esc(x.next_date) + '" required style="width:160px">' +
@@ -7185,6 +7185,7 @@ def convert(text, opts_json='{}'):
       if (sch.edit === x.id) h += '<tr><td colspan="8" style="background:#f3f6f9"><form class="toolbar" id="schEditForm" style="margin:0;flex-wrap:wrap"><input type="text" id="sePayee" value="' + esc(x.payee || '') + '" placeholder="Payee" aria-label="Payee" style="width:230px">' +
         '<input type="text" id="seAmt" class="num" inputmode="decimal" aria-label="Amount" value="' + Math.abs(Number(x.amount)).toFixed(2) + '"' + (x.line_count > 1 ? ' disabled' : '') + ' style="width:120px"><select id="seFreq" aria-label="How often" style="width:auto">' + SCHED_FREQ.filter(function (f) { return f[0]; }).map(function (f) { return '<option value="' + f[0] + '"' + (f[0] === x.frequency ? ' selected' : '') + '>' + (f[0] === 'once' ? 'One Time' : f[1]) + '</option>'; }).join('') + '</select>' +
         '<label for="seNext" class="muted" style="margin:0">Next Date</label><input type="date" id="seNext" value="' + esc(x.next_date) + '" required style="width:160px"><label for="seEnd" class="muted" style="margin:0">Ends</label><input type="date" id="seEnd" value="' + esc(x.end_date || '') + '" style="width:160px">' +
+        '<label class="inline" data-help="For a payment or deposit that happens by itself at the bank, such as a recurring payment already set up in Bill Pay or an automatic draft. It is marked Automatic in this list and is left off Scheduled Bills Coming Due, since there is nothing to send. You still click Enter to put it in the register."><input type="checkbox" id="seAuto"' + (x.is_automatic ? ' checked' : '') + ' style="width:auto"> Automatic</label>' +
         '<label class="inline"><input type="checkbox" id="sePause"' + (x.is_active ? '' : ' checked') + ' style="width:auto"> Paused</label><button class="primary">Save</button><button type="button" id="seNo">Cancel</button><span class="error" id="seErr" style="margin:0"></span>' +
         '<div class="muted" style="flex-basis:100%;font-size:12px">To change the account, category or split lines, delete this one and schedule a new transaction.</div></form></td></tr>';
     });
@@ -7197,7 +7198,7 @@ def convert(text, opts_json='{}'):
       $('schEditForm').onsubmit = async function (ev) { ev.preventDefault(); var amt = parseAmt($('seAmt').value); if (amt == null || isNaN(amt) || amt < 0) { $('seErr').textContent = 'Enter the amount as a positive number.'; return; }
         var end = $('seEnd').value || null, next = $('seNext').value; if (end && end < next) { $('seErr').textContent = 'The schedule cannot end before its next date.'; return; }
         var signed = Number(cur.amount) < 0 ? -amt : amt, tpl = JSON.parse(JSON.stringify(cur.template)); tpl.payee = $('sePayee').value.trim(); if (cur.line_count === 1) tpl.lines[0].amount = signed;
-        var r = await sb.from('scheduled_txn').update({ payee: tpl.payee || null, amount: cur.line_count === 1 ? signed : cur.amount, template: tpl, frequency: $('seFreq').value, next_date: next, anchor_day: Number(next.split('-')[2]), end_date: end, is_active: !$('sePause').checked }).eq('id', cur.id);
+        var r = await sb.from('scheduled_txn').update({ payee: tpl.payee || null, amount: cur.line_count === 1 ? signed : cur.amount, template: tpl, frequency: $('seFreq').value, next_date: next, anchor_day: Number(next.split('-')[2]), end_date: end, is_active: !$('sePause').checked, is_automatic: $('seAuto').checked }).eq('id', cur.id);
         if (r.error) { $('seErr').textContent = fail(r.error); return; } await schAfter(); }; }
   }
   $('main').addEventListener('click', async function (ev) {
@@ -7290,10 +7291,12 @@ def convert(text, opts_json='{}'):
     var lim = new Date(today() + 'T00:00:00'); lim.setDate(lim.getDate() + 10); var limit = lim.getFullYear() + '-' + String(lim.getMonth() + 1).padStart(2, '0') + '-' + String(lim.getDate()).padStart(2, '0');
     var have = {}; bill.list.forEach(function (b) { if (b.scheduled_id && b.status === 'to_initiate') have[b.scheduled_id] = 1; });
     var acct = {}; accounts.forEach(function (a) { acct[a.id] = a; });
-    var soon = sch.list.filter(function (x) { return x.is_active && Number(x.amount) < 0 && x.next_date <= limit && !have[x.id] && (!acct[x.account_id] || inEntity(acct[x.account_id])); });
-    if (!soon.length) { box.innerHTML = ''; return; }
+    var due = sch.list.filter(function (x) { return x.is_active && Number(x.amount) < 0 && x.next_date <= limit && !have[x.id] && (!acct[x.account_id] || inEntity(acct[x.account_id])); });
+    var soon = due.filter(function (x) { return !x.is_automatic; }), auto = due.filter(function (x) { return x.is_automatic; });   // automatic ones pay themselves, so there is nothing to send
+    var autoNote = auto.length ? '<div class="muted" id="billAuto" style="font-size:12px;margin:0 0 12px">' + auto.length + (auto.length === 1 ? ' automatic payment is' : ' automatic payments are') + ' also due in the next 10 days (' + esc(auto.slice(0, 4).map(function (x) { return x.payee || 'No Payee'; }).join(', ')) + (auto.length > 4 ? ', and ' + (auto.length - 4) + ' more' : '') + '). Nothing needs to be sent for ' + (auto.length === 1 ? 'it; enter it' : 'them; enter them') + ' on the Scheduled tab.</div>' : '';
+    if (!soon.length) { box.innerHTML = autoNote; return; }
     box.innerHTML = '<div class="notice" style="margin:0 0 12px;color:var(--ink)"><strong>Scheduled Bills Coming Due</strong><div class="muted" style="font-size:12px;margin-bottom:6px">From the Scheduled tab, due in the next 10 days. Add one to the list to pay it at the bank.</div>' +
-      soon.map(function (x) { return '<div style="display:flex;gap:10px;align-items:center;padding:3px 0"><span style="min-width:90px">' + fmtDate(x.next_date) + '</span><strong style="min-width:180px">' + esc(x.payee || '') + '</strong><span class="muted" style="min-width:160px">' + esc(x.account_name) + '</span><span class="num" style="min-width:90px">' + money(x.amount) + '</span><button type="button" data-bill-sched="' + esc(x.id) + '" style="padding:3px 10px">Add To Bills To Pay</button></div>'; }).join('') + '</div>';
+      soon.map(function (x) { return '<div style="display:flex;gap:10px;align-items:center;padding:3px 0"><span style="min-width:90px">' + fmtDate(x.next_date) + '</span><strong style="min-width:180px">' + esc(x.payee || '') + '</strong><span class="muted" style="min-width:160px">' + esc(x.account_name) + '</span><span class="num" style="min-width:90px">' + money(x.amount) + '</span><button type="button" data-bill-sched="' + esc(x.id) + '" style="padding:3px 10px">Add To Bills To Pay</button></div>'; }).join('') + '</div>' + autoNote;
   }
   function paintBillForm() {
     var box = $('billForm'); if (!box) return; var f = bill.form; if (!f) { box.innerHTML = ''; return; }

@@ -74,6 +74,9 @@
   header #subNav button { color: var(--muted); border-radius: 0; padding: 10px 13px 7px; border-bottom: 3px solid transparent; }
   header #subNav button.on { background: none; color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
   header #subNav button.grp-off { display: none !important; }
+  /* until the app has worked out which page is open, the second row stays empty instead of showing every page at once */
+  body:not([data-view]) header #subNav button { display: none !important; }
+  body:not([data-view]) header #subNav { min-height: 38px; }
   header #subNav select { background: var(--panel); color: var(--ink); border-color: var(--line); margin: 4px 0; }
   #rptBar > .seg:first-child { display: none; }   /* the three reports are chosen in the row under the top bar */
   body[data-view=client] #main > :not(h2):not(.sub):not(#ucPanel):not(#ucOff):not(.notice) { display: none; }
@@ -2390,7 +2393,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '284';
+  var APP_VERSION = '285';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

@@ -2393,7 +2393,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '286';
+  var APP_VERSION = '287';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3788,7 +3788,7 @@ def convert(text, opts_json='{}'):
         var mate = inp.parentNode.querySelector('[data-dl-f="' + (f === 'tags' ? 'target' : 'tags') + '"]');
         if (f === 'tags') { v = tg.join(', '); p = { tags: v }; inp.value = v; }
         else { v = ct.cat; p = { target: v }; inp.value = v; if (ct.tags.trim()) { p.tags = tg.join(', '); if (mate) mate.value = p.tags; } } }
-      if (f === 'payee' && v && !r.target && !r.use_split && memo.by[v.toLowerCase()]) { var ms = memo.by[v.toLowerCase()], pick = ms.filter(function (m) { return Number(m.amount) === Number(r.amount); })[0] || ms.filter(function (m) { return m.is_default; })[0] || ms[0];
+      if (f === 'payee' && v && !r.target && !r.use_split && memo.by[v.toLowerCase()]) { var ms = memo.by[v.toLowerCase()], pick = ms.filter(function (m) { return Number(m.amount) === Number(r.amount) && (!m.start_date || m.start_date <= (r.date || today())); })[0] || memoPick(ms, r.date, null);
         try { await rpc('download_use_memorized', { p_id: r.id, p_memorized: pick.id }); await dlLoad(); return; } catch (e0) { /* database step not run yet: just save the payee */ } }
       try { await rpc('download_update', { p_id: r.id, p: p }); r[f] = v || null; if (f === 'target') { if ('tags' in p) r.tags = p.tags || null; r.use_split = false; inp.placeholder = 'Uncategorized'; inp.removeAttribute('title'); } inp.style.outline = ''; }
       catch (e) { inp.style.outline = '2px solid var(--neg)'; inp.title = fail(e); } }; });
@@ -4279,6 +4279,11 @@ def convert(text, opts_json='{}'):
     } catch (e) { /* the form still works; names are checked again when saving */ }
   }
   // ---------- tag boxes: every box with class tag-in looks up the Tag List, accepts only tags on it, and can add a new one ----------
+  // The memorized version to use for a payee on a date: one whose Start Date has arrived wins over one with no Start Date, and the latest start wins.
+  function memoPick(ms, date, amt) { if (!ms || !ms.length) return null; var d = date || today();
+    var ok = ms.filter(function (v) { return !v.start_date || v.start_date <= d; }); if (!ok.length) ok = ms;
+    var top = ok.reduce(function (t, v) { return v.start_date && v.start_date > t ? v.start_date : t; }, ''); if (top) ok = ok.filter(function (v) { return v.start_date === top; });
+    return (amt != null && amt !== '' && ok.filter(function (v) { return Math.abs(Number(v.amount)) === Math.abs(Number(amt)); })[0]) || ok.filter(function (v) { return v.is_default; })[0] || ok[0]; }
   function tagCanon(name) { var low = String(name || '').trim().toLowerCase(); for (var i = 0; i < lists.tags.length; i++) if (String(lists.tags[i]).toLowerCase() === low) return lists.tags[i]; return null; }
   // Tidies a tag box. Returns the tags that are not on the Tag List (they are taken out of the box and offered back with an Add button).
   function tagCheck(inp) {
@@ -4415,7 +4420,7 @@ def convert(text, opts_json='{}'):
       var name = $('ePayee').value.trim(); versions = memo.by[name.toLowerCase()] || [];
       $('eVerBox').classList.toggle('hidden', versions.length < 2);
       $('eVer').innerHTML = versions.map(function (v, i) { return '<option value="' + i + '">' + esc(memoLabel(v)) + (v.is_default ? '  (Default)' : '') + '</option>'; }).join('');
-      var di = Math.max(0, versions.findIndex(function (v) { return v.is_default; })); $('eVer').value = String(di);
+      var di = Math.max(0, versions.indexOf(memoPick(versions, $('eDate') && $('eDate').value, null))); $('eVer').value = String(di);   // the version in force on the transaction's date
       $('eMem').checked = !d && !!name && !versions.length;
       $('eMemLbl').textContent = versions.length ? 'Update the Memorized Version With These Details' : 'Memorize This Payee';
       if (!d && versions.length && untouched()) applyVersion(versions[di]);
@@ -7353,7 +7358,7 @@ def convert(text, opts_json='{}'):
     $('bfFrom').onchange = function () { keep(); paintBillForm(); };
     $('bfNo').onclick = function () { bill.form = null; paintBillForm(); };
     var memoFor = function () { var ms = memo.by[$('bfPayee').value.trim().toLowerCase()]; if (!ms || !ms.length) return null; var amt = parseAmt($('bfAmt').value);
-      return ms.filter(function (v) { return amt && Math.abs(Number(v.amount)) === amt; })[0] || ms.filter(function (v) { return v.is_default; })[0] || ms[0]; };
+      return memoPick(ms, $('bfDue').value || today(), amt || null); };
     $('bfPayee').onchange = function () { keep(); var mm = memoFor(); if (mm && mm.auto_pay) f.auto_pay = true; var has = split ? f.splits.some(function (l) { return (l.category || '').trim(); }) : (f.category || '').trim(); if (has) { paintBillForm(); return; }   // what you already chose is kept
       if (useMemo(memoFor(), false)) paintBillForm(); else if ($('bfMemoUse')) paintBillForm(); };
     if ($('bfMemoUse')) $('bfMemoUse').onclick = function () { keep(); if (useMemo(memoFor(), true)) paintBillForm(); };
@@ -7409,9 +7414,9 @@ def convert(text, opts_json='{}'):
   });
   function drawMemorized(box) {
     (box || $('main')).innerHTML = '<div class="sub" style="margin:0 0 10px">Typing one of these payees in a new transaction fills in its usual details. A payee can have several versions: the default is filled in first, and the others are offered in the order shown.</div>' +
-      '<div class="toolbar"><input type="search" id="memQ" placeholder="Find a Payee" value="' + esc(memo.q) + '" aria-label="Find a payee"><span class="muted" id="memCount"></span><button type="button" class="primary" id="memNew" data-help="Adds a memorized transaction from scratch. For a bill that changes every time, add a line for each category and leave the amounts empty: the split is remembered and you fill in the amounts when you use it.">Add Memorized Transaction</button><span style="flex:1"></span><button type="button" id="memExpand">Expand All</button><button type="button" id="memCollapse">Collapse All</button></div><div id="memOut"></div>';
+      '<div class="toolbar"><input type="search" id="memQ" placeholder="Find a Payee" value="' + esc(memo.q) + '" aria-label="Find a payee"><span class="muted" id="memCount"></span><button type="button" class="primary" id="memNew" data-help="Adds a memorized transaction from scratch. For a bill that changes every time, add a line for each category and leave the amounts empty: the split is remembered and you fill in the amounts when you use it.">Add Memorized Transaction</button><span style="flex:1"></span><button type="button" id="memExpand">Expand All</button><button type="button" id="memCollapse">Collapse All</button></div><div id="memApply"></div><div id="memOut"></div>';
     $('memQ').oninput = function () { memo.q = this.value; paintMemorized(); };
-    $('memNew').onclick = function () { memo.edit = { id: null, payee: '', label: '', memo: '', amount: '', msg: '', lines: [{ target: '', tags: '', memo: '', amount: '', entity: '' }] }; paintMemorized(); $('main').scrollTop = 0; if ($('meP')) $('meP').focus(); };
+    $('memNew').onclick = function () { memo.edit = { id: null, payee: '', label: '', memo: '', amount: '', msg: '', start_date: '', orig_start: '', lines: [{ target: '', tags: '', memo: '', amount: '', entity: '' }] }; paintMemorized(); $('main').scrollTop = 0; if ($('meP')) $('meP').focus(); };
     $('memExpand').onclick = function () { var q = memo.q.trim().toLowerCase(); Object.keys(memo.by).forEach(function (k) { if (memo.by[k].length > 1 && (!q || k.indexOf(q) >= 0)) memo.open[k] = 1; }); paintMemorized(); };
     $('memCollapse').onclick = function () { memo.open = {}; paintMemorized(); };
     paintMemorized();
@@ -7433,7 +7438,7 @@ def convert(text, opts_json='{}'):
       }
       vs.forEach(function (v, i) {
         var ls = v.lines || [], what = ls.length > 1 ? 'Split: ' + ls.map(function (l) { return l.target; }).join(', ') : (ls[0] ? ls[0].target + (ls[0].tags ? '  [' + ls[0].tags + ']' : '') : '');
-        h += '<tr' + (multi ? ' class="mem-ver"' : '') + '><td' + (multi ? ' style="padding-left:34px"' : '') + '>' + (multi ? '<span class="muted">Version ' + (i + 1) + '</span>' : '<span class="tw"></span><strong>' + esc(v.payee) + '</strong>') + (v.label ? ' <span class="tag">' + esc(v.label) + '</span>' : '') + (v.auto_pay ? ' <span class="tag" data-mem-auto="1" style="background:#dcefe4;color:#1d5a37" title="This payee drafts the payment from the bank account. A bill added for them starts out marked Auto Paid.">Auto Paid</span>' : '') + '</td><td>' + esc(what) + '</td><td class="muted">' + esc(v.memo) + '</td>' +
+        h += '<tr' + (multi ? ' class="mem-ver"' : '') + '><td' + (multi ? ' style="padding-left:34px"' : '') + '>' + (multi ? '<span class="muted">Version ' + (i + 1) + '</span>' : '<span class="tw"></span><strong>' + esc(v.payee) + '</strong>') + (v.label ? ' <span class="tag">' + esc(v.label) + '</span>' : '') + (v.start_date ? ' <span class="tag" data-mem-start="1" title="This version is used for transactions dated on or after this date">From ' + fmtDate(v.start_date) + '</span>' : '') + (v.auto_pay ? ' <span class="tag" data-mem-auto="1" style="background:#dcefe4;color:#1d5a37" title="This payee drafts the payment from the bank account. A bill added for them starts out marked Auto Paid.">Auto Paid</span>' : '') + '</td><td>' + esc(what) + '</td><td class="muted">' + esc(v.memo) + '</td>' +
              (v.amount == null ? '<td></td>' : moneyCell(v.amount)) +
              '<td>' + (vs.length > 1 ? '<label><input type="radio" name="def_' + esc(k) + '" data-mem-def="' + esc(v.id) + '"' + (v.is_default ? ' checked' : '') + ' aria-label="Make this the default for ' + esc(v.payee) + '"> ' + (v.is_default ? 'Default' : '') + '</label>' : '') + '</td>' +
              '<td style="white-space:nowrap">' + (vs.length > 1 ? '<button data-mem-up="' + esc(v.id) + '"' + (i === 0 ? ' disabled' : '') + ' title="Move up" aria-label="Move up">&#9650;</button> <button data-mem-down="' + esc(v.id) + '"' + (i === vs.length - 1 ? ' disabled' : '') + ' title="Move down" aria-label="Move down">&#9660;</button>' : '') + '</td>' +
@@ -7442,7 +7447,24 @@ def convert(text, opts_json='{}'):
       });
     });
     $('memOut').innerHTML = h + '</tbody></table>';
-    memEditWire();
+    memEditWire(); paintMemApply();
+  }
+  // ---------- after a change with a Start Date: the entered transactions it would change ----------
+  function paintMemApply() { var box = $('memApply'); if (!box) return; var a = memo.apply; if (!a) { box.innerHTML = ''; return; }
+    var r = a.res || {}, ch = r.changed || [], sk = r.skipped || [], head = '<strong>' + esc(a.payee) + '</strong>, From ' + fmtDate(a.from);
+    var kept = a.kept ? ' The version as it was is kept for earlier dates.' : '';
+    if (a.err) { box.innerHTML = '<div class="notice" style="margin:0 0 12px">' + head + ': the memorized transaction was saved, but the entered transactions could not be checked. ' + esc(a.err) + ' <button type="button" id="maNo">Close</button></div>'; }
+    else if (a.done) { box.innerHTML = '<div class="notice ok" id="maDone" style="margin:0 0 12px">' + head + ': ' + a.done.toLocaleString() + (a.done === 1 ? ' entered transaction was' : ' entered transactions were') + ' changed to match. <button type="button" id="maNo">Close</button></div>'; }
+    else if (!ch.length) { box.innerHTML = '<div class="notice" id="maNone" style="margin:0 0 12px;color:var(--ink)">' + head + ': saved.' + kept + ' ' + esc(r.note || (Number(r.same) ? 'The ' + r.same + ' entered ' + (Number(r.same) === 1 ? 'transaction' : 'transactions') + ' on or after that date already match.' : 'No transactions have been entered for this payee on or after that date.')) + (sk.length ? ' ' + sk.length + ' left alone (' + esc(sk.map(function (x) { return x.why; }).filter(function (v, i, l) { return l.indexOf(v) === i; }).join(', ')) + ').' : '') + ' <button type="button" id="maNo">Close</button></div>'; }
+    else { box.innerHTML = '<div class="notice" id="maBox" style="margin:0 0 12px;color:var(--ink);background:#f3f6f9;border-color:var(--line)">' + head + ': saved.' + kept + ' <strong>' + ch.length.toLocaleString() + '</strong> ' + (ch.length === 1 ? 'transaction' : 'transactions') + ' already entered on or after that date ' + (ch.length === 1 ? 'does' : 'do') + ' not match it. Each keeps its date, amount and cleared mark; only the category, tag and line memo change, and a split is divided in the same proportions.' +
+        '<div style="max-height:320px;overflow:auto;margin:8px 0"><table><thead><tr><th>Date</th><th>Account</th><th class="num">Amount</th><th>Now Filed Under</th><th>Will Be</th></tr></thead><tbody>' +
+        ch.map(function (x) { return '<tr><td style="white-space:nowrap">' + fmtDate(x.date) + '</td><td>' + esc(x.account || '') + '</td>' + moneyCell(x.amount) + '<td class="muted">' + esc(x.was || '') + '</td><td>' + esc(x.now || '') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+        (sk.length ? '<div class="muted" style="font-size:12px;margin-bottom:8px">' + sk.length + ' left alone: ' + esc(sk.slice(0, 6).map(function (x) { return fmtDate(x.date) + ' ' + x.why; }).join(', ')) + (sk.length > 6 ? ', and ' + (sk.length - 6) + ' more' : '') + '.</div>' : '') +
+        '<button type="button" class="primary" id="maGo">Change ' + (ch.length === 1 ? 'This Transaction' : 'These ' + ch.length.toLocaleString() + ' Transactions') + '</button> <button type="button" id="maNo">Leave Them As They Are</button> <span class="error" id="maErr" style="margin:0"></span></div>'; }
+    if ($('maNo')) $('maNo').onclick = function () { memo.apply = null; paintMemApply(); };
+    if ($('maGo')) $('maGo').onclick = async function () { var b = this; b.disabled = true; $('maErr').textContent = 'Changing...';
+      try { var out = await rpc('memorized_apply', { p_id: a.id, p_from: a.from, p_run: true }); a.done = ((out && out.changed) || []).length; a.res = out; paintMemApply(); await refreshAccountsOnly(); drawSidebar(); }
+      catch (e3) { b.disabled = false; $('maErr').textContent = fail(e3); } };
   }
   // ---------- editing one memorized transaction in place ----------
   function memEditRow() { var e = memo.edit, split = e.lines.length > 1, num = function (v) { return v === '' || v == null ? '' : String(v); };
@@ -7450,7 +7472,8 @@ def convert(text, opts_json='{}'):
       '<div class="toolbar" style="align-items:flex-end;margin:0 0 8px"><div><label for="meP">Payee</label><input id="meP" data-me="payee" style="width:260px" autocomplete="off" value="' + esc(e.payee) + '"></div>' +
       '<div><label for="meL">Label</label><input id="meL" data-me="label" style="width:160px" autocomplete="off" placeholder="Optional" value="' + esc(e.label || '') + '"></div>' +
       '<div><label for="meM">Memo</label><input id="meM" data-me="memo" style="width:260px" autocomplete="off" value="' + esc(e.memo || '') + '"></div>' +
-      '<div><label for="meA">Amount</label><input id="meA" data-me="amount" inputmode="decimal" style="width:120px;text-align:right" autocomplete="off"' + (split ? ' readonly title="The total of the lines below"' : '') + ' placeholder="None" value="' + esc(split ? num(memLineSum()) : num(e.amount)) + '"></div></div>' +
+      '<div><label for="meA">Amount</label><input id="meA" data-me="amount" inputmode="decimal" style="width:120px;text-align:right" autocomplete="off"' + (split ? ' readonly title="The total of the lines below"' : '') + ' placeholder="None" value="' + esc(split ? num(memLineSum()) : num(e.amount)) + '"></div>' +
+      '<div><label for="meS" data-help="The date this version takes effect. Leave it empty to simply correct this memorized transaction. Enter a date when something changes from then on, such as a new category or a new split: the version as it was is kept for earlier dates, this one is used from that date, and you are shown the transactions already entered on or after it so they can be changed to match.">Start Date</label><input type="date" id="meS" data-me="start_date" style="width:160px" value="' + esc(e.start_date || '') + '"></div></div>' +
       '<div class="muted" style="font-size:12px;margin:0 0 6px">A payment is a negative amount and a deposit is positive. Leave the amount empty if it changes every time. For a split bill that varies, leave the line amounts empty too: the categories are remembered with a total of zero, and you fill in the amounts each time.</div>' +
       '<table id="memLines" style="width:auto;min-width:760px"><thead><tr><th>Category or Transfer</th><th>Tag</th><th>Line Memo</th>' + (split ? '<th class="num">Amount</th>' : '') + '<th></th></tr></thead><tbody>' +
       e.lines.map(function (l, i) { return '<tr><td><input data-me-line="' + i + '" data-k="target" list="targets" autocomplete="off" style="width:300px" aria-label="Category or transfer account" value="' + esc(l.target || '') + '"></td><td><input data-me-line="' + i + '" data-k="tags" list="memTagNames" autocomplete="off" style="width:140px" aria-label="Tag" value="' + esc(l.tags || '') + '"></td><td><input data-me-line="' + i + '" data-k="memo" autocomplete="off" style="width:220px" aria-label="Line memo" value="' + esc(l.memo || '') + '"></td>' +
@@ -7461,7 +7484,7 @@ def convert(text, opts_json='{}'):
   function memLineSum() { var t = 0, any = false; memo.edit.lines.forEach(function (l) { var v = parseAmt(String(l.amount == null ? '' : l.amount)); if (v != null && isFinite(v)) { t += v; any = true; } }); return any ? Math.round(t * 100) / 100 : ''; }
   function memEditOpen(id) { var v = memo.all.filter(function (x) { return x.id === id; })[0]; if (!v) return;
     if (memo.edit && memo.edit.id === id) { memo.edit = null; paintMemorized(); return; }
-    memo.edit = { id: v.id, payee: v.payee, label: v.label || '', memo: v.memo || '', amount: v.amount == null ? '' : v.amount, msg: '', auto_pay: !!v.auto_pay,
+    memo.edit = { id: v.id, payee: v.payee, label: v.label || '', memo: v.memo || '', amount: v.amount == null ? '' : v.amount, msg: '', auto_pay: !!v.auto_pay, start_date: v.start_date || '', orig_start: v.start_date || '',
       lines: (v.lines && v.lines.length ? v.lines : [{}]).map(function (l) { return { target: l.target || '', tags: l.tags || '', memo: l.memo || '', amount: l.amount == null ? '' : l.amount, entity: l.entity || '' }; }) };
     var top = $('main').scrollTop; paintMemorized(); $('main').scrollTop = top; if ($('meP')) $('meP').focus(); }
   function memEditWire() { var f = $('memEditForm'); if (!f) return; var e = memo.edit;
@@ -7484,8 +7507,12 @@ def convert(text, opts_json='{}'):
         lines.push({ target: tg, tags: tags.map(tagCanon).join(', '), memo: String(l.memo || '').trim(), amount: amt == null ? null : Math.round(amt * 100) / 100, entity: l.entity || '' }); }
       if (split) { total = memLineSum(); if (total === '') total = 0; }
       $('meSave').disabled = true;
-      try { await rpc('memorize', { p: { id: e.id, payee: payee, label: String(e.label || '').trim(), amount: total == null || total === '' ? null : total, memo: String(e.memo || '').trim(), lines: lines, auto_pay: !!($('meAuto') ? $('meAuto').checked : e.auto_pay) } });
-        memo.edit = null; var top = $('main').scrollTop; await loadMemorized(); $('main').scrollTop = top; }
+      var sd = String(e.start_date || '').trim(), asNew = !!(e.id && sd && sd !== (e.orig_start || ''));   // a change with a new Start Date is saved beside the version it changes, which stays in force for earlier dates
+      try { var saved = await rpc('memorize', { p: { id: asNew ? null : e.id, payee: payee, label: String(e.label || '').trim(), amount: total == null || total === '' ? null : total, memo: String(e.memo || '').trim(), lines: lines, auto_pay: !!($('meAuto') ? $('meAuto').checked : e.auto_pay), start_date: sd || null } });
+        var sid = typeof saved === 'string' ? saved : (saved && saved.id) || e.id;
+        memo.edit = null; memo.apply = null; if (asNew) memo.open[payee.toLowerCase()] = 1;
+        if (sd && sid) { try { var pre = await rpc('memorized_apply', { p_id: sid, p_from: sd, p_run: false }); memo.apply = { id: sid, from: sd, payee: payee, res: pre, kept: asNew }; } catch (e2) { memo.apply = { id: sid, from: sd, payee: payee, err: fail(e2) }; } }
+        var top = $('main').scrollTop; await loadMemorized(); $('main').scrollTop = memo.apply ? 0 : top; }
       catch (err) { $('meSave').disabled = false; fail1(fail(err)); } };
   }
   function toggleMem(k) { if (memo.open[k]) delete memo.open[k]; else memo.open[k] = 1; var top = $('main').scrollTop; paintMemorized(); $('main').scrollTop = top; var h = document.querySelector('tr.mem-head[data-mem-toggle="' + (window.CSS && CSS.escape ? CSS.escape(k) : k) + '"]'); if (h) h.focus(); }

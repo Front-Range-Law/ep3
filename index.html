@@ -1291,8 +1291,18 @@ def convert(text, opts_json='{}'):
     } catch (e) { if (e && e.name === 'AbortError') { leap.files = true; leap.msg = 'No folder was opened. The browser will not open folders inside AppData, which is where LEAP Desktop keeps its lists. Choose the two files below instead.'; } else leap.msg = esc(e.message || String(e)); }
     leap.busy = false; drawEntities(); if ($('leapQ')) $('leapQ').focus();
   }
-  function leapFind() { var q = leap.q.trim().toLowerCase().split(/\s+/).filter(Boolean); if (!q.length) return [];
-    return leap.groups.filter(function (g) { var t = (g.name + ' ' + g.matters.map(function (m) { return m.number + ' ' + m.client + ' ' + m.description; }).join(' ')).toLowerCase(); return q.every(function (w) { return t.indexOf(w) >= 0; }); }); }
+  // The firm's matter reference: Client - Description (File Number).
+  function leapRef(m) { return (m.client || 'No Client') + ' - ' + (m.description || '') + (m.number ? ' (' + m.number + ')' : ''); }
+  // MatRef lookup: type parts of the client, the matter description or the matter number, in any order. Every word must be found in the same matter.
+  function matRefWords(q) { return String(q || '').toLowerCase().split(/[\s,]+/).filter(Boolean); }
+  function matRefHit(m, words, extra) { var hay = ((m.client || '') + ' ' + (m.description || '') + ' ' + (m.number || '') + ' ' + (extra || '')).toLowerCase(), tight = hay.replace(/[^a-z0-9]/g, '');
+    return words.every(function (w) { return hay.indexOf(w) >= 0 || (/\d/.test(w) && tight.indexOf(w.replace(/[^a-z0-9]/g, '')) >= 0); }); }
+  function matRefFind(q, limit) { var words = matRefWords(q); if (!words.length || !leap.ok) return [];
+    var ucOf = {}; leap.groups.forEach(function (g) { g.matters.forEach(function (m) { (ucOf[m.guid] = ucOf[m.guid] || []).push(g.name); }); });
+    var first = words[0], rank = function (m) { var n = String(m.number || '').toLowerCase(), c = String(m.client || '').toLowerCase(); return n === first ? 0 : n.indexOf(first) === 0 ? 1 : c.indexOf(first) === 0 ? 2 : 3; };
+    return leap.matters.filter(function (m) { return matRefHit(m, words, (ucOf[m.guid] || []).join(' ')); }).sort(function (a, b) { return rank(a) - rank(b) || leapRef(a).localeCompare(leapRef(b), undefined, { sensitivity: 'base' }); }).slice(0, limit || 500); }
+  function leapFind() { var q = matRefWords(leap.q); if (!q.length) return [];
+    return leap.groups.filter(function (g) { g.hit = g.matters.filter(function (m) { return matRefHit(m, q, g.name); }); return g.hit.length > 0; }); }
   function leapPanel() {
     if (!leap.open) return '';
     var h = '<div id="leapBox" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Add From LEAP</strong>' +
@@ -1305,9 +1315,9 @@ def convert(text, opts_json='{}'):
         '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" id="leapPickM"' + (leap.mx ? '' : ' class="primary"') + '>' + (leap.mx ? '\u2713 ' : '1. ') + 'Choose MatterList.xml</button><span class="muted">in the <strong>Matters</strong> folder</span>' +
         '<button type="button" id="leapPickC"' + (leap.mx && !leap.cx ? ' class="primary"' : '') + '>' + (leap.cx ? '\u2713 ' : '2. ') + 'Choose CardList.xml</button><span class="muted">in the <strong>Cards</strong> folder</span></div></div>' : '');
     if (leap.ok && !leap.pick) { var hits = leapFind();
-      h += '<div style="margin-top:8px"><input type="search" id="leapQ" placeholder="Type a Name or Matter Number" aria-label="Find a client or matter in LEAP" style="width:340px" autocomplete="off" value="' + esc(leap.q) + '"></div>' +
-        (leap.q.trim() ? (hits.length ? '<table id="leapHits" style="margin-top:6px"><thead><tr><th>Ultimate Client</th><th>From</th><th class="num">Matters</th><th>Matter Numbers</th><th></th></tr></thead><tbody>' + hits.slice(0, 40).map(function (g) {
-          return '<tr><td>' + esc(g.name) + '</td><td class="muted">' + Object.keys(g.via).join(', ') + '</td><td class="num">' + g.matters.length + '</td><td class="muted">' + esc(g.matters.slice(0, 6).map(function (m) { return m.number; }).join(', ') + (g.matters.length > 6 ? '\u2026' : '')) + '</td><td><button type="button" data-leap-pick="' + esc(g.card) + '" style="padding:1px 8px;font-size:12px">Choose</button></td></tr>'; }).join('') + '</tbody></table>' + (hits.length > 40 ? '<div class="muted">' + (hits.length - 40) + ' more. Type more to narrow the list.</div>' : '')
+      h += '<div style="margin-top:8px"><input type="search" id="leapQ" placeholder="Type Part of a Client, Matter or Matter Number" aria-label="Find a client or matter in LEAP" title="Type parts of the client name, the matter description or the matter number, in any order" style="width:400px" autocomplete="off" value="' + esc(leap.q) + '"></div>' +
+        (leap.q.trim() ? (hits.length ? '<table id="leapHits" style="margin-top:6px"><thead><tr><th>Ultimate Client</th><th>From</th><th class="num">Matters</th><th>Matching Matters</th><th></th></tr></thead><tbody>' + hits.slice(0, 40).map(function (g) {
+          return '<tr><td>' + esc(g.name) + '</td><td class="muted">' + Object.keys(g.via).join(', ') + '</td><td class="num">' + g.matters.length + '</td><td>' + (g.hit || []).slice(0, 4).map(function (m) { return '<div>' + esc(leapRef(m)) + '</div>'; }).join('') + ((g.hit || []).length > 4 ? '<div class="muted">and ' + ((g.hit || []).length - 4) + ' more</div>' : '') + '</td><td><button type="button" data-leap-pick="' + esc(g.card) + '" style="padding:1px 8px;font-size:12px">Choose</button></td></tr>'; }).join('') + '</tbody></table>' + (hits.length > 40 ? '<div class="muted">' + (hits.length - 40) + ' more. Type more to narrow the list.</div>' : '')
           : '<div class="muted" style="margin-top:6px">Nothing in LEAP matches that.</div>') : ''); }
     if (leap.ok && leap.pick) { var g = leap.groups.filter(function (x) { return x.card === leap.pick; })[0], have = {}, haveNum = {}; uc.matters.forEach(function (m) { if (m.leap_guid) have[m.leap_guid] = 1; if (m.number) haveNum[m.number.toLowerCase()] = 1; });
       var exists = uc.list.filter(function (x) { return x.leap_card_guid === g.card || x.name.toLowerCase() === g.name.toLowerCase(); })[0], n = g.matters.filter(function (m) { return !leap.off[m.guid]; }).length;
@@ -1639,7 +1649,10 @@ def convert(text, opts_json='{}'):
         return '<tr' + (m.status === 'Closed' ? ' class="muted"' : '') + ' title="' + esc(matterRef(m)) + '"><td>' + esc(m.number || '') + '</td><td>' + esc(ucClientName(m)) + '</td><td>' + esc(m.description) + '</td><td>' + esc(m.status) + '</td><td>' + (m.opened ? fmtDate(m.opened) : '') + '</td><td style="white-space:nowrap"><button type="button" data-mat-edit="' + esc(m.id) + '" style="padding:1px 8px;font-size:12px">Edit</button> <button type="button" data-mat-del="' + esc(m.id) + '" style="padding:1px 8px;font-size:12px">Delete</button> ' + histBtn('matter', m.id, matterRef(m), 'padding:1px 8px;font-size:12px') + '</td></tr>'; }).join('') + '</tbody></table>'
         : '<div class="muted" style="margin-top:4px">No matters yet.</div>');
     if (uc.mForm) { var m = uc.mForm;
-      h += '<form id="matForm" class="toolbar" style="margin:8px 0 0;align-items:flex-end"><div><label for="matNum">Matter Number</label><input id="matNum" style="width:120px" autocomplete="off" value="' + esc(m.number || '') + '"></div>' +
+      h += (m.id ? '' : '<div id="matLookRow" style="margin:8px 0 0;padding:8px 10px;background:#f3f6f9;border-radius:6px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label for="matLook" style="margin:0;font-weight:600" data-help="Finds the matter in LEAP\u2019s list and fills in the boxes below. Type parts of the client name, the matter description or the matter number, in any order, such as eden org or 2100.">Look Up Matter</label>' +
+          (leap.ok ? '<input type="search" id="matLook" autocomplete="off" placeholder="Type Part of a Client, Matter or Matter Number" style="width:400px"><span class="muted" id="matLookMsg">' + leap.matters.length.toLocaleString() + ' current matters from LEAP</span>'
+                   : '<span class="muted">The lookup uses LEAP\u2019s matter list, which has not been read on this computer yet.</span><button type="button" id="matLookLoad">Load LEAP Data</button>') + '</div><div id="matLookHits"></div></div>') +
+        '<form id="matForm" class="toolbar" style="margin:8px 0 0;align-items:flex-end"><div><label for="matNum">Matter Number</label><input id="matNum" style="width:120px" autocomplete="off" value="' + esc(m.number || '') + '"></div>' +
         '<div><label for="matClient">Client</label><select id="matClient" style="width:auto"><option value="">' + esc(ucName()) + ' (Household)</option>' + entities.map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === m.entity_id ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join('') + '</select></div>' +
         '<div><label for="matDesc">Description</label><input id="matDesc" style="width:320px" autocomplete="off" value="' + esc(m.description || '') + '"></div>' +
         '<div><label for="matStatus">Status</label><select id="matStatus" style="width:auto"><option' + (m.status !== 'Closed' ? ' selected' : '') + '>Open</option><option' + (m.status === 'Closed' ? ' selected' : '') + '>Closed</option></select></div>' +
@@ -1654,7 +1667,7 @@ def convert(text, opts_json='{}'):
     if (uc.msg && uc.msgAt && Date.now() - uc.msgAt > 10000) uc.msg = '';   // a note stays through any redraws for a few seconds, then goes
     var again = async function (msg) { uc.msg = msg || ''; uc.msgAt = Date.now(); await ucLoad2(); drawEntities(); };
     $('hhAdd').onclick = function () { uc.hForm = !uc.hForm; drawEntities(); if ($('hhName')) $('hhName').focus(); };
-    $('matAdd').onclick = function () { uc.mForm = uc.mForm && !uc.mForm.id ? null : { status: 'Open' }; drawEntities(); if ($('matNum')) $('matNum').focus(); };
+    $('matAdd').onclick = function () { uc.mForm = uc.mForm && !uc.mForm.id ? null : { status: 'Open' }; drawEntities(); if ($('matLook')) $('matLook').focus(); else if ($('matNum')) $('matNum').focus(); };
     Array.prototype.forEach.call(document.querySelectorAll('[data-hh-role]'), function (el) { el.onchange = async function () { try { var r = await sb.from('household_member').update({ role: this.value }).eq('id', this.dataset.hhRole); if (r.error) throw r.error; await again(); } catch (e) { await again(fail(e)); } }; });
     Array.prototype.forEach.call(document.querySelectorAll('[data-hh-del]'), function (el) { el.onclick = async function () { try { var r = await sb.from('household_member').delete().eq('id', this.dataset.hhDel); if (r.error) throw r.error; await again(); } catch (e) { await again(fail(e)); } }; });
     Array.prototype.forEach.call(document.querySelectorAll('[data-mat-edit]'), function (el) { el.onclick = function () { var id = this.dataset.matEdit; uc.mForm = Object.assign({}, uc.matters.filter(function (m) { return m.id === id; })[0]); drawEntities(); if ($('matDesc')) $('matDesc').focus(); }; });
@@ -1672,12 +1685,26 @@ def convert(text, opts_json='{}'):
           var r = await sb.from('household_member').insert({ id: newId(), contact_id: c.id, role: $('hhRole').value }); if (r.error) throw r.error;
           uc.hDraft = { name: '', role: 'Client' }; await again(); if ($('hhName')) $('hhName').focus();
         } catch (e) { $('hhMsg').textContent = fail(e); } }; }
+    if ($('matLookLoad')) $('matLookLoad').onclick = function () { leap.open = true; leap.files = true; leap.mx = ''; leap.cx = ''; leap.msg = ''; leap.pick = null; drawEntities(); if ($('leapBox')) $('leapBox').scrollIntoView({ block: 'center' }); };
+    if ($('matLook')) { var have = {}, haveNum = {}; uc.matters.forEach(function (x) { if (x.leap_guid) have[x.leap_guid] = 1; if (x.number) haveNum[String(x.number).toLowerCase()] = 1; });
+      var lookPaint = function () { var q = $('matLook').value, hits = matRefFind(q, 13), box = $('matLookHits');
+        if (!matRefWords(q).length) { box.innerHTML = ''; return; }
+        box.innerHTML = hits.length ? '<div style="margin-top:6px;display:flex;flex-direction:column;gap:2px;align-items:flex-start">' + hits.slice(0, 12).map(function (x) { var here = have[x.guid] || (x.number && haveNum[String(x.number).toLowerCase()]);
+            return '<button type="button" class="link" data-mat-look="' + esc(x.guid) + '"' + (here ? ' disabled title="This matter is already on this client"' : '') + ' style="text-align:left">' + esc(leapRef(x)) + (x.status === 'Closed' ? ' <span class="muted">(Closed)</span>' : '') + (here ? ' <span class="muted">Already Here</span>' : '') + '</button>'; }).join('') + (hits.length > 12 ? '<span class="muted">More match. Type more to narrow the list.</span>' : '') + '</div>'
+          : '<div class="muted" style="margin-top:6px">No current matter in LEAP matches that.</div>';
+        Array.prototype.forEach.call(box.querySelectorAll('[data-mat-look]'), function (b) { b.onclick = function () { var x = leap.matters.filter(function (y) { return y.guid === b.dataset.matLook; })[0]; if (!x) return;
+          $('matNum').value = x.number || ''; $('matDesc').value = x.description || ''; $('matStatus').value = x.status === 'Closed' ? 'Closed' : 'Open'; $('matOpened').value = x.opened || '';
+          var en = entities.filter(function (e) { return e.name.toLowerCase() === String(x.client || '').toLowerCase(); })[0]; $('matClient').value = en ? en.id : '';
+          uc.mForm.leap_guid = x.guid; uc.mForm.client_name = en ? null : (x.client || null);
+          box.innerHTML = '<div class="muted" style="margin-top:6px">Filled in from ' + esc(leapRef(x)) + '. ' + (en ? '' : 'The client is set to the household, since no entity here is named ' + esc(x.client || '') + '. ') + 'Check the boxes below and click Save.</div>'; $('matLook').value = ''; $('matNum').focus(); }; }); };
+      var lt = null; $('matLook').oninput = function () { clearTimeout(lt); lt = setTimeout(lookPaint, 150); }; $('matLook').onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); var b1 = document.querySelector('#matLookHits [data-mat-look]:not([disabled])'); if (b1) b1.click(); } }; }
     if ($('matForm')) { $('matCancel').onclick = function () { uc.mForm = null; drawEntities(); };
       $('matForm').oninput = $('matForm').onchange = function () { if (!uc.mForm) return; uc.mForm.number = $('matNum').value; uc.mForm.entity_id = $('matClient').value || null; uc.mForm.description = $('matDesc').value; uc.mForm.status = $('matStatus').value; uc.mForm.opened = $('matOpened').value; };
       $('matForm').onkeydown = function (ev) { if (ev.key === 'Escape') { uc.mForm = null; drawEntities(); } };
       $('matForm').onsubmit = async function (ev) { ev.preventDefault(); var num = $('matNum').value.trim(), desc = $('matDesc').value.trim(); if (!desc) { $('matMsg').textContent = 'Type a description.'; $('matDesc').focus(); return; }
         var cur = uc.mForm || {}; if (num && uc.matters.some(function (m) { return m.id !== cur.id && (m.number || '').toLowerCase() === num.toLowerCase(); })) { $('matMsg').textContent = 'There is already a matter numbered ' + num + '.'; return; }
         var row = { number: num || null, entity_id: $('matClient').value || null, description: desc, status: $('matStatus').value, opened: $('matOpened').value || null };
+        if (!cur.id && cur.leap_guid) { row.leap_guid = cur.leap_guid; if (cur.client_name && !row.entity_id) row.client_name = cur.client_name; }   // looked up in LEAP: the matter stays tied to its LEAP record
         try { var r = cur.id ? await sb.from('matter').update(row).eq('id', cur.id) : await sb.from('matter').insert(Object.assign({ id: newId() }, row)); if (r.error) throw r.error; uc.mForm = null; await again(); }
         catch (e) { $('matMsg').textContent = fail(e); } }; }
   }
@@ -2404,7 +2431,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '296';
+  var APP_VERSION = '297';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

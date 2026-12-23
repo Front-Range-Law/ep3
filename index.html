@@ -1274,7 +1274,8 @@ def convert(text, opts_json='{}'):
       matters.push(row);
       (ac.length ? ac : cl).forEach(function (r) { var g = groups[r] || (groups[r] = { card: r, name: cards[r], via: {}, matters: [] }); g.via[ac.length ? 'Additional Contact' : 'Client'] = 1; if (g.matters.indexOf(row) < 0) g.matters.push(row); }); });
     leap.matters = matters; leap.groups = Object.keys(groups).map(function (k) { return groups[k]; }).sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
-    leap.ok = true; leap.when = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    leap.ok = true; leap.when = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); leap.cached = false;
+    try { localStorage.setItem('fa_leaplists', JSON.stringify({ at: today(), matters: matters, groups: leap.groups.map(function (g) { return { card: g.card, name: g.name, via: g.via, m: g.matters.map(function (x) { return x.guid; }) }; }) })); } catch (e) { /* too large or storage is off: the lists are simply read again next time */ }
   }
   async function leapLoad(fresh) {
     leap.busy = true; leap.msg = ''; drawEntities();
@@ -1292,6 +1293,13 @@ def convert(text, opts_json='{}'):
     leap.busy = false; drawEntities(); if ($('leapQ')) $('leapQ').focus();
   }
   // The firm's matter reference: Client - Description (File Number).
+  // The matter and contact lists read from LEAP earlier on this computer, so a lookup works without choosing the two files again.
+  function leapRestore() { if (leap.ok || leap.tried) return; leap.tried = true;
+    try { var raw = localStorage.getItem('fa_leaplists'); if (!raw) return; var d = JSON.parse(raw); if (!d || !Array.isArray(d.matters) || !Array.isArray(d.groups)) return;
+      var by = {}; d.matters.forEach(function (m) { by[m.guid] = m; });
+      leap.matters = d.matters; leap.groups = d.groups.map(function (g) { return { card: g.card, name: g.name, via: g.via || {}, matters: (g.m || []).map(function (id) { return by[id]; }).filter(Boolean) }; });
+      leap.ok = true; leap.cached = true; leap.when = fmtDate(d.at); } catch (e) { /* unreadable: read the files again */ } }
+  function leapForget() { try { localStorage.removeItem('fa_leaplists'); } catch (e) {} leap.ok = false; leap.cached = false; leap.matters = []; leap.groups = []; leap.pick = null; leap.q = ''; leap.tried = true; }
   function leapRef(m) { return (m.client || 'No Client') + ' - ' + (m.description || '') + (m.number ? ' (' + m.number + ')' : ''); }
   // MatRef lookup: type parts of the client, the matter description or the matter number, in any order. Every word must be found in the same matter.
   function matRefWords(q) { return String(q || '').toLowerCase().split(/[\s,]+/).filter(Boolean); }
@@ -1304,11 +1312,12 @@ def convert(text, opts_json='{}'):
   function leapFind() { var q = matRefWords(leap.q); if (!q.length) return [];
     return leap.groups.filter(function (g) { g.hit = g.matters.filter(function (m) { return matRefHit(m, q, g.name); }); return g.hit.length > 0; }); }
   function leapPanel() {
+    leapRestore();
     if (!leap.open) return '';
     var h = '<div id="leapBox" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Add From LEAP</strong>' +
       '<button type="button" id="leapLoad"' + (leap.busy ? ' disabled' : '') + ' data-help="Reads LEAP Desktop\u2019s matter list and contact list from this computer. You choose two files: MatterList.xml and CardList.xml.">' + (leap.ok ? 'Reload From LEAP' : 'Load LEAP Data') + '</button>' +
-      '<button type="button" id="leapOther" class="link" data-help="For a copy of LEAP\u2019s Data folder kept somewhere other than AppData. The browser will not open folders inside AppData, so this does not work on LEAP\u2019s own folder.">Choose a Folder Instead</button><button type="button" id="leapClose">Close</button>' +
-      '<span class="muted">' + (leap.busy ? 'Reading\u2026' : leap.ok ? leap.matters.length + ' current matters read at ' + esc(leap.when) + '. They stay on this computer; only what you add is saved.' : 'Reads the lists LEAP Desktop keeps on this computer. Nothing is saved until you choose what to add.') + '</span>' +
+      '<button type="button" id="leapOther" class="link" data-help="For a copy of LEAP\u2019s Data folder kept somewhere other than AppData. The browser will not open folders inside AppData, so this does not work on LEAP\u2019s own folder.">Choose a Folder Instead</button>' + (leap.ok ? '<button type="button" id="leapForget" class="link" data-help="Removes the copy of LEAP\u2019s matter and contact lists this browser keeps so that lookups work without choosing the files again. Nothing in LEAP or in the app\u2019s database is touched.">Forget LEAP Data</button>' : '') + '<button type="button" id="leapClose">Close</button>' +
+      '<span class="muted">' + (leap.busy ? 'Reading\u2026' : leap.ok ? leap.matters.length.toLocaleString() + ' current matters read ' + (leap.cached ? 'on ' : 'at ') + esc(leap.when) + '. They stay on this computer; only what you add is saved.' : 'Reads the lists LEAP Desktop keeps on this computer. Nothing is saved until you choose what to add.') + '</span>' +
       '<input type="file" id="leapFileM" accept=".xml" class="hidden" aria-label="Choose MatterList.xml"><input type="file" id="leapFileC" accept=".xml" class="hidden" aria-label="Choose CardList.xml"></div>' + (leap.msg ? '<div class="notice" id="leapMsg" style="margin-top:8px">' + leap.msg + '</div>' : '') +
       (leap.files && !leap.pick ? '<div id="leapSteps" style="margin-top:10px;max-width:900px"><div class="muted" style="margin-bottom:8px">LEAP Desktop keeps the two lists in separate folders, so they are chosen one at a time. In the file window, click the address bar, paste the path below and press Enter. Open the folder with the long name, then <strong>Data</strong>.</div>' +
         '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><code id="leapPath" style="padding:4px 8px;background:var(--bg);border:1px solid var(--line);border-radius:4px">%LOCALAPPDATA%\\LEAP Desktop\\User</code><button type="button" id="leapCopy">Copy Path</button></div>' +
@@ -1341,6 +1350,7 @@ def convert(text, opts_json='{}'):
     if ($('leapOpen')) $('leapOpen').onclick = function () { leap.open = !leap.open; drawEntities(); if (leap.open && $('leapQ')) $('leapQ').focus(); };
     if (!$('leapBox')) return;
     $('leapClose').onclick = function () { leap.open = false; drawEntities(); };
+    if ($('leapForget')) $('leapForget').onclick = function () { leapForget(); drawEntities(); };
     $('leapLoad').onclick = function () { leap.files = true; leap.mx = ''; leap.cx = ''; leap.msg = ''; leap.pick = null; drawEntities(); }; if ($('leapOther')) $('leapOther').onclick = function () { leapLoad(true); };
     if ($('leapPickM')) $('leapPickM').onclick = function () { $('leapFileM').value = ''; $('leapFileM').click(); }; if ($('leapPickC')) $('leapPickC').onclick = function () { $('leapFileC').value = ''; $('leapFileC').click(); };
     if ($('leapCopy')) $('leapCopy').onclick = function () { var b = this; try { navigator.clipboard.writeText('%LOCALAPPDATA%\\LEAP Desktop\\User').then(function () { b.textContent = 'Copied'; }); } catch (e) {} };
@@ -1649,15 +1659,14 @@ def convert(text, opts_json='{}'):
         return '<tr' + (m.status === 'Closed' ? ' class="muted"' : '') + ' title="' + esc(matterRef(m)) + '"><td>' + esc(m.number || '') + '</td><td>' + esc(ucClientName(m)) + '</td><td>' + esc(m.description) + '</td><td>' + esc(m.status) + '</td><td>' + (m.opened ? fmtDate(m.opened) : '') + '</td><td style="white-space:nowrap"><button type="button" data-mat-edit="' + esc(m.id) + '" style="padding:1px 8px;font-size:12px">Edit</button> <button type="button" data-mat-del="' + esc(m.id) + '" style="padding:1px 8px;font-size:12px">Delete</button> ' + histBtn('matter', m.id, matterRef(m), 'padding:1px 8px;font-size:12px') + '</td></tr>'; }).join('') + '</tbody></table>'
         : '<div class="muted" style="margin-top:4px">No matters yet.</div>');
     if (uc.mForm) { var m = uc.mForm;
-      h += (m.id ? '' : '<div id="matLookRow" style="margin:8px 0 0;padding:8px 10px;background:#f3f6f9;border-radius:6px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label for="matLook" style="margin:0;font-weight:600" data-help="Finds the matter in LEAP\u2019s list and fills in the boxes below. Type parts of the client name, the matter description or the matter number, in any order, such as eden org or 2100.">Look Up Matter</label>' +
-          (leap.ok ? '<input type="search" id="matLook" autocomplete="off" placeholder="Type Part of a Client, Matter or Matter Number" style="width:400px"><span class="muted" id="matLookMsg">' + leap.matters.length.toLocaleString() + ' current matters from LEAP</span>'
-                   : '<span class="muted">The lookup uses LEAP\u2019s matter list, which has not been read on this computer yet.</span><button type="button" id="matLookLoad">Load LEAP Data</button>') + '</div><div id="matLookHits"></div></div>') +
-        '<form id="matForm" class="toolbar" style="margin:8px 0 0;align-items:flex-end"><div><label for="matNum">Matter Number</label><input id="matNum" style="width:120px" autocomplete="off" value="' + esc(m.number || '') + '"></div>' +
+      h += '<form id="matForm" class="toolbar" style="margin:8px 0 0;align-items:flex-end"><div><label for="matNum" data-help="The matter\u2019s file number. To find a matter, type parts of the client name, the matter description or the number, in any order, such as eden org or 2100, and pick it from the list. The rest of the boxes are then filled in from LEAP.">Matter</label><input id="matNum" style="width:' + (m.id ? 150 : 300) + 'px" autocomplete="off" placeholder="' + (m.id ? '' : 'Number, or Type to Look Up') + '" value="' + esc(m.number || '') + '"></div>' +
         '<div><label for="matClient">Client</label><select id="matClient" style="width:auto"><option value="">' + esc(ucName()) + ' (Household)</option>' + entities.map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === m.entity_id ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join('') + '</select></div>' +
         '<div><label for="matDesc">Description</label><input id="matDesc" style="width:320px" autocomplete="off" value="' + esc(m.description || '') + '"></div>' +
         '<div><label for="matStatus">Status</label><select id="matStatus" style="width:auto"><option' + (m.status !== 'Closed' ? ' selected' : '') + '>Open</option><option' + (m.status === 'Closed' ? ' selected' : '') + '>Closed</option></select></div>' +
         '<div><label for="matOpened">Opened</label><input type="date" id="matOpened" style="width:auto" value="' + esc(m.opened || '') + '"></div>' +
-        '<button type="submit" class="primary">Save</button><button type="button" id="matCancel">Cancel</button><span id="matMsg" class="muted"></span></form>'; }
+        '<button type="submit" class="primary">Save</button><button type="button" id="matCancel">Cancel</button><span id="matMsg" class="muted"></span></form>' +
+        (m.id ? '' : '<div id="matLookHits"></div>' + (leap.ok ? '<div class="muted" id="matLookMsg" style="font-size:12px;margin-top:4px">Looking up in ' + leap.matters.length.toLocaleString() + ' current matters read from LEAP ' + (leap.cached ? 'on ' : 'at ') + esc(leap.when) + '.</div>'
+          : '<div id="matLookRow" class="muted" style="font-size:12px;margin-top:4px">To look a matter up by client, description or number, LEAP\u2019s matter list has to be read on this computer once. <button type="button" id="matLookLoad" style="padding:1px 8px;font-size:12px">Load LEAP Data</button></div>')); }
     return h + '</div>'; }
   // Opens one contact's record on the Contacts page, from anywhere in the app.
   function conGo(cid) { setView('contacts'); var n = 0, iv = setInterval(function () { if (view !== 'contacts' || ++n > 80) { clearInterval(iv); return; } if ($('conTable') && $('conEdit') && document.querySelector('#conTable table')) { clearInterval(iv); openContact(cid); $('main').scrollTop = 0; } }, 150); }
@@ -1667,7 +1676,7 @@ def convert(text, opts_json='{}'):
     if (uc.msg && uc.msgAt && Date.now() - uc.msgAt > 10000) uc.msg = '';   // a note stays through any redraws for a few seconds, then goes
     var again = async function (msg) { uc.msg = msg || ''; uc.msgAt = Date.now(); await ucLoad2(); drawEntities(); };
     $('hhAdd').onclick = function () { uc.hForm = !uc.hForm; drawEntities(); if ($('hhName')) $('hhName').focus(); };
-    $('matAdd').onclick = function () { uc.mForm = uc.mForm && !uc.mForm.id ? null : { status: 'Open' }; drawEntities(); if ($('matLook')) $('matLook').focus(); else if ($('matNum')) $('matNum').focus(); };
+    $('matAdd').onclick = function () { uc.mForm = uc.mForm && !uc.mForm.id ? null : { status: 'Open' }; drawEntities(); if ($('matNum')) $('matNum').focus(); };
     Array.prototype.forEach.call(document.querySelectorAll('[data-hh-role]'), function (el) { el.onchange = async function () { try { var r = await sb.from('household_member').update({ role: this.value }).eq('id', this.dataset.hhRole); if (r.error) throw r.error; await again(); } catch (e) { await again(fail(e)); } }; });
     Array.prototype.forEach.call(document.querySelectorAll('[data-hh-del]'), function (el) { el.onclick = async function () { try { var r = await sb.from('household_member').delete().eq('id', this.dataset.hhDel); if (r.error) throw r.error; await again(); } catch (e) { await again(fail(e)); } }; });
     Array.prototype.forEach.call(document.querySelectorAll('[data-mat-edit]'), function (el) { el.onclick = function () { var id = this.dataset.matEdit; uc.mForm = Object.assign({}, uc.matters.filter(function (m) { return m.id === id; })[0]); drawEntities(); if ($('matDesc')) $('matDesc').focus(); }; });
@@ -1686,22 +1695,25 @@ def convert(text, opts_json='{}'):
           uc.hDraft = { name: '', role: 'Client' }; await again(); if ($('hhName')) $('hhName').focus();
         } catch (e) { $('hhMsg').textContent = fail(e); } }; }
     if ($('matLookLoad')) $('matLookLoad').onclick = function () { leap.open = true; leap.files = true; leap.mx = ''; leap.cx = ''; leap.msg = ''; leap.pick = null; drawEntities(); if ($('leapBox')) $('leapBox').scrollIntoView({ block: 'center' }); };
-    if ($('matLook')) { var have = {}, haveNum = {}; uc.matters.forEach(function (x) { if (x.leap_guid) have[x.leap_guid] = 1; if (x.number) haveNum[String(x.number).toLowerCase()] = 1; });
-      var lookPaint = function () { var q = $('matLook').value, hits = matRefFind(q, 13), box = $('matLookHits');
-        if (!matRefWords(q).length) { box.innerHTML = ''; return; }
-        box.innerHTML = hits.length ? '<div style="margin-top:6px;display:flex;flex-direction:column;gap:2px;align-items:flex-start">' + hits.slice(0, 12).map(function (x) { var here = have[x.guid] || (x.number && haveNum[String(x.number).toLowerCase()]);
+    if ($('matNum') && $('matLookHits') && leap.ok) { var have = {}, haveNum = {}; uc.matters.forEach(function (x) { if (x.leap_guid) have[x.leap_guid] = 1; if (x.number) haveNum[String(x.number).toLowerCase()] = 1; });
+      var lookPaint = function () { var q = $('matNum').value, hits = matRefFind(q, 13), box = $('matLookHits');
+        if (!matRefWords(q).length || q.trim().length < 2) { box.innerHTML = ''; return; }
+        if (hits.length === 1 && String(hits[0].number || '').toLowerCase() === q.trim().toLowerCase() && uc.mForm.leap_guid === hits[0].guid) { box.innerHTML = ''; return; }   // the one just picked
+        box.innerHTML = hits.length ? '<div id="matLookList" style="margin-top:6px;padding:6px 10px;background:#f3f6f9;border-radius:6px;display:flex;flex-direction:column;gap:2px;align-items:flex-start">' + hits.slice(0, 12).map(function (x) { var here = have[x.guid] || (x.number && haveNum[String(x.number).toLowerCase()]);
             return '<button type="button" class="link" data-mat-look="' + esc(x.guid) + '"' + (here ? ' disabled title="This matter is already on this client"' : '') + ' style="text-align:left">' + esc(leapRef(x)) + (x.status === 'Closed' ? ' <span class="muted">(Closed)</span>' : '') + (here ? ' <span class="muted">Already Here</span>' : '') + '</button>'; }).join('') + (hits.length > 12 ? '<span class="muted">More match. Type more to narrow the list.</span>' : '') + '</div>'
-          : '<div class="muted" style="margin-top:6px">No current matter in LEAP matches that.</div>';
-        Array.prototype.forEach.call(box.querySelectorAll('[data-mat-look]'), function (b) { b.onclick = function () { var x = leap.matters.filter(function (y) { return y.guid === b.dataset.matLook; })[0]; if (!x) return;
+          : '<div class="muted" style="margin-top:6px">No current matter in LEAP matches that. To add a matter that is not in LEAP, enter its number alone and fill in the other boxes.</div>';
+        Array.prototype.forEach.call(box.querySelectorAll('[data-mat-look]'), function (b2) { b2.onclick = function () { var x = leap.matters.filter(function (y) { return y.guid === b2.dataset.matLook; })[0]; if (!x) return;
           $('matNum').value = x.number || ''; $('matDesc').value = x.description || ''; $('matStatus').value = x.status === 'Closed' ? 'Closed' : 'Open'; $('matOpened').value = x.opened || '';
           var en = entities.filter(function (e) { return e.name.toLowerCase() === String(x.client || '').toLowerCase(); })[0]; $('matClient').value = en ? en.id : '';
           uc.mForm.leap_guid = x.guid; uc.mForm.client_name = en ? null : (x.client || null);
-          box.innerHTML = '<div class="muted" style="margin-top:6px">Filled in from ' + esc(leapRef(x)) + '. ' + (en ? '' : 'The client is set to the household, since no entity here is named ' + esc(x.client || '') + '. ') + 'Check the boxes below and click Save.</div>'; $('matLook').value = ''; $('matNum').focus(); }; }); };
-      var lt = null; $('matLook').oninput = function () { clearTimeout(lt); lt = setTimeout(lookPaint, 150); }; $('matLook').onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); var b1 = document.querySelector('#matLookHits [data-mat-look]:not([disabled])'); if (b1) b1.click(); } }; }
+          box.innerHTML = '<div class="muted" style="margin-top:6px">Filled in from ' + esc(leapRef(x)) + '. ' + (en ? '' : 'Client is set to the household, since no entity here is named ' + esc(x.client || '') + '. ') + 'Check the boxes and click Save.</div>'; $('matDesc').focus(); }; }); };
+      var lt = null; $('matNum').addEventListener('input', function () { if (uc.mForm) { uc.mForm.leap_guid = null; uc.mForm.client_name = null; } clearTimeout(lt); lt = setTimeout(lookPaint, 150); });
+      $('matNum').addEventListener('keydown', function (ev) { if (ev.key !== 'Enter') return; var b1 = document.querySelector('#matLookHits [data-mat-look]:not([disabled])'); if (b1) { ev.preventDefault(); ev.stopPropagation(); b1.click(); } }); }
     if ($('matForm')) { $('matCancel').onclick = function () { uc.mForm = null; drawEntities(); };
       $('matForm').oninput = $('matForm').onchange = function () { if (!uc.mForm) return; uc.mForm.number = $('matNum').value; uc.mForm.entity_id = $('matClient').value || null; uc.mForm.description = $('matDesc').value; uc.mForm.status = $('matStatus').value; uc.mForm.opened = $('matOpened').value; };
       $('matForm').onkeydown = function (ev) { if (ev.key === 'Escape') { uc.mForm = null; drawEntities(); } };
       $('matForm').onsubmit = async function (ev) { ev.preventDefault(); var num = $('matNum').value.trim(), desc = $('matDesc').value.trim(); if (!desc) { $('matMsg').textContent = 'Type a description.'; $('matDesc').focus(); return; }
+        if (uc.mForm && !uc.mForm.id && !uc.mForm.leap_guid && /\s/.test(num)) { $('matMsg').textContent = 'Pick the matter from the list, or enter the matter number alone.'; $('matNum').focus(); return; }
         var cur = uc.mForm || {}; if (num && uc.matters.some(function (m) { return m.id !== cur.id && (m.number || '').toLowerCase() === num.toLowerCase(); })) { $('matMsg').textContent = 'There is already a matter numbered ' + num + '.'; return; }
         var row = { number: num || null, entity_id: $('matClient').value || null, description: desc, status: $('matStatus').value, opened: $('matOpened').value || null };
         if (!cur.id && cur.leap_guid) { row.leap_guid = cur.leap_guid; if (cur.client_name && !row.entity_id) row.client_name = cur.client_name; }   // looked up in LEAP: the matter stays tied to its LEAP record
@@ -2431,7 +2443,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '297';
+  var APP_VERSION = '298';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

@@ -1,1 +1,1 @@
-window.__faLatest && window.__faLatest('300');
+window.__faLatest && window.__faLatest('301');

@@ -2401,7 +2401,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '294';
+  var APP_VERSION = '295';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -6477,6 +6477,7 @@ def convert(text, opts_json='{}'):
   $('main').addEventListener('change', async function (ev) {
     var ks = ev.target.closest('select.ent-kind'); if (ks) { var kr = await sb.from('entity').update({ kind: ks.value }).eq('id', ks.dataset.id);
       if (kr.error) window.alert(/check|constraint/i.test(fail(kr.error)) ? 'The database does not know the ' + KIND_NAMES[ks.value] + ' type yet. Run the Entity Types v2 database step in the Supabase SQL Editor, then try again.' : fail(kr.error));
+      if (!kr.error && ent.conLoaded) await loadContacts();
       await reloadEntities(); return; }
     var i = ev.target.closest('input.own-val'); if (!i) return;
     var e = entities.filter(function (x) { return x.id === own.open; })[0], raw = String(i.value).replace(/[,%\s]/g, ''), num = raw === '' ? null : Number(raw), upd = {};
@@ -6945,7 +6946,9 @@ def convert(text, opts_json='{}'):
     var mine = accounts.filter(function (a) { return a.entity_id === e.id; }).sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }); }), net = Number(e.assets) + Number(e.debts), s = ent.secs;
     return '<div class="entry" id="entDetail" data-id="' + esc(e.id) + '"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h4 style="margin:0;flex:1;font-size:17px">' + esc(e.name) + ' <span class="muted" style="font-weight:400;font-size:13px">' + esc(KIND_NAMES[e.kind] || '') + '</span></h4><button type="button" id="edClose">Close</button></div>' +
       '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:10px"><div><label for="edName">Name</label><input id="edName" value="' + esc(e.name) + '" maxlength="120" style="width:320px"></div>' +
+      '<div><label for="edShort" data-help="A shorter name for this entity, such as 3W Eden Baldy for 3W Eden Baldy, LLC. It is saved when you leave the box, and the entity\u2019s contact is given the same short name, which is the name shown in lists and selectors.">Short Name</label><input id="edShort" maxlength="80" style="width:200px" autocomplete="off" placeholder="Shown in Lists"></div>' +
       '<div><label for="edKind">Type</label><select id="edKind" class="ent-kind" data-id="' + esc(e.id) + '" style="width:auto">' + kindOptions(e.kind) + '</select></div>' +
+      (e.kind === 'llc' ? '<div><label for="edMgmt" data-help="How the limited liability company is managed under its articles and operating agreement: by its members, or by one or more managers. It is saved when you choose.">Management Type</label><select id="edMgmt" style="width:auto"><option value="">Not Chosen</option><option value="member">Member Managed</option><option value="manager">Manager Managed</option></select></div>' : '') +
       '<div><label for="edSos" data-help="The ID the Montana Secretary of State assigned to this entity, as shown on its filings and annual reports. It is saved when you leave the box.">Montana Secretary of State ID</label><input id="edSos" style="width:200px" autocomplete="off" placeholder="Such as C123456"></div>' +
       '<div><label for="edEin" data-help="The Employer Identification Number the IRS assigned to this entity: nine digits, shown as 12-3456789. It is saved when you leave the box.">EIN (Employer ID Number)</label><input id="edEin" style="width:150px" autocomplete="off" inputmode="numeric" placeholder="12-3456789"></div>' +
       '<button type="button" class="primary" id="edSave">Save Name</button><span id="edSosMsg" class="muted" style="font-size:13px" role="status"></span><span id="edErr" role="alert" style="color:var(--neg)"></span></div>' +
@@ -6971,6 +6974,10 @@ def convert(text, opts_json='{}'):
           var u = await write(v || null); if (!$('edSosMsg')) return; if (u.error) { note(''); $('edErr').textContent = fail(u.error); return; }
           was = v; box.value = v; $('edErr').textContent = ''; note(label + (v ? ' saved.' : ' cleared.')); };
         box.onchange = save; box.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); save(); } }; };
+      var conFresh = async function () { if (ent.conLoaded) { try { await loadContacts(); } catch (e9) { /* the contact itself is already in step */ } } };   // the entity's contact changes with it
+      if ($('edShort')) { if (rs.error || !('short_name' in srow)) { off($('edShort')); $('edShort').title = 'Needs the Entity Short Name database step.'; } else wire($('edShort'), srow.short_name || '', 'Short Name', null, async function (v) { var u = await sb.from('entity').update({ short_name: v }).eq('id', e.id); if (!u.error) await conFresh(); return u; }); }
+      if ($('edMgmt')) { if (rs.error || !('management_type' in srow)) { $('edMgmt').disabled = true; $('edMgmt').title = 'Needs the Entity Short Name database step.'; } else { $('edMgmt').value = srow.management_type || '';
+          $('edMgmt').onchange = async function () { var u = await sb.from('entity').update({ management_type: this.value || null }).eq('id', e.id); if (!$('edSosMsg')) return; if (u.error) { $('edErr').textContent = fail(u.error); this.value = srow.management_type || ''; return; } srow.management_type = this.value || null; $('edErr').textContent = ''; note('Management Type ' + (this.value ? 'saved.' : 'cleared.')); }; } }
       if (rs.error || !('sos_id' in srow)) off($('edSos')); else wire($('edSos'), srow.sos_id || '', 'Secretary of State ID', null, function (v) { return sb.from('entity').update({ sos_id: v }).eq('id', e.id); });
       if (rt.error) off($('edEin')); else wire($('edEin'), trow.ein || '', 'EIN',
         function (v) { if (!v) return ''; var d = v.replace(/\D/g, ''); if (d.length !== 9) { note(''); $('edErr').textContent = 'An EIN has nine digits, such as 12-3456789.'; return false; } return d.slice(0, 2) + '-' + d.slice(2); },
@@ -6980,7 +6987,7 @@ def convert(text, opts_json='{}'):
     var save = async function () { var name = $('edName').value.replace(/\s+/g, ' ').trim(); $('edErr').textContent = ''; if (!name) { $('edErr').textContent = 'An entity needs a name.'; return; } if (name === e.name) return;
       var r = await sb.from('entity').update({ name: name }).eq('id', e.id);
       if (r.error) { $('edErr').textContent = /duplicate|unique/i.test(fail(r.error)) ? 'There is already an entity with that name.' : fail(r.error); return; }
-      await reloadEntities(); };
+      if (ent.conLoaded) await loadContacts(); await reloadEntities(); };
     var goCon = function (cid) { setView('contacts'); var n = 0, iv = setInterval(function () { if (view !== 'contacts' || ++n > 80) { clearInterval(iv); return; } if ($('conTable') && $('conEdit') && document.querySelector('#conTable table')) { clearInterval(iv); openContact(cid); $('main').scrollTop = 0; } }, 150); };
     var ob = document.querySelector('#edCon [data-ed-con]'); if (ob) ob.onclick = function () { goCon(ob.dataset.edCon); };
     if ($('edConMake')) $('edConMake').onclick = async function () { this.disabled = true; if (!(con.list || []).length) await loadContacts();
@@ -7181,7 +7188,7 @@ def convert(text, opts_json='{}'):
       if (!name || !name.trim() || name.trim() === e.name) return;
       var r = await sb.from('entity').update({ name: name.trim() }).eq('id', e.id);
       if (r.error) { window.alert(/duplicate|unique/i.test(fail(r.error)) ? 'There is already an entity with that name.' : fail(r.error)); return; }
-      await reloadEntities();
+      if (ent.conLoaded) await loadContacts(); await reloadEntities();
     }
     if (dl) {
       var d = entities.filter(function (x) { return x.id === dl.dataset.entDel; })[0];

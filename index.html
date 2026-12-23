@@ -2401,7 +2401,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '291';
+  var APP_VERSION = '292';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -4811,6 +4811,7 @@ def convert(text, opts_json='{}'):
       var city = [a.city, [a.state, [a.zip, a.zip_plus4].filter(Boolean).join('-')].filter(Boolean).join(' ')].filter(Boolean).join(', '); if (city) out.push(city); }
     var seen = {}, tel = function (label, n) { n = String(n || '').trim(); if (!n || seen[n]) return; seen[n] = 1; out.push(label + ': ' + n); };
     tel('Phone', c.phone_work_main); tel('Direct', c.phone_work_direct); tel('Mobile', c.phone_mobile); tel('Home', c.phone_home);
+    if (fm && !Object.keys(seen).length) { tel('Phone', fm.phone_work_main); if (!Object.keys(seen).length) tel('Phone', bestPhone(fm) || fm.phone_mobile); }   // a person with no number of their own gets the firm's main number
     var es = {}; [c.email_work, c.email_home, c.email_other].forEach(function (e) { e = String(e || '').trim(); if (e && !es[e.toLowerCase()]) { es[e.toLowerCase()] = 1; out.push('Email: ' + e); } });
     return out.join('\n'); };
   var conCopy = function (id, btn) { var c = con.list.filter(function (x) { return x.id === id; })[0], text = conCopyText(c); if (!text) return;

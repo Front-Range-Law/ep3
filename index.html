@@ -1630,7 +1630,7 @@ def convert(text, opts_json='{}'):
     var h = '<div id="hhBox" style="margin-top:12px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Household Members</strong>' +
       '<button type="button" id="hhAdd" data-help="Marks a contact as one of the people who make up this Household.">Add Member</button>' + (uc.msg ? '<span class="muted" id="ucMsg2">' + esc(uc.msg) + '</span>' : '') + '</div>' +
       (hh.length ? '<table id="hhTable" style="margin-top:6px;width:auto;min-width:420px"><thead><tr><th>Name</th><th>Role</th><th></th></tr></thead><tbody>' + hh.map(function (x) {
-        return '<tr><td>' + esc(ucContactName(x.contact_id)) + '</td><td><select data-hh-role="' + esc(x.id) + '" style="width:auto">' + HH_ROLES.concat(HH_ROLES.indexOf(x.role) < 0 ? [x.role] : []).map(function (r) { return '<option' + (r === x.role ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') + '</select></td><td><button type="button" data-hh-del="' + esc(x.id) + '" style="padding:1px 8px;font-size:12px">Remove</button></td></tr>'; }).join('') + '</tbody></table>'
+        return '<tr><td>' + (x.contact_id ? '<a href="#" data-hh-con="' + esc(x.contact_id) + '" title="Open this contact">' + esc(ucContactName(x.contact_id)) + '</a>' : esc(ucContactName(x.contact_id))) + '</td><td><select data-hh-role="' + esc(x.id) + '" style="width:auto">' + HH_ROLES.concat(HH_ROLES.indexOf(x.role) < 0 ? [x.role] : []).map(function (r) { return '<option' + (r === x.role ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') + '</select></td><td><button type="button" data-hh-del="' + esc(x.id) + '" style="padding:1px 8px;font-size:12px">Remove</button></td></tr>'; }).join('') + '</tbody></table>'
         : '<div class="muted" style="margin-top:4px">No one is marked as a member of this Household yet.</div>');
     if (uc.hForm) h += '<form id="hhForm" class="toolbar" style="margin:8px 0 0"><label for="hhName" style="margin:0">Contact</label><input id="hhName" list="hhContacts" style="width:300px" autocomplete="off" placeholder="Type a Name" value="' + esc(uc.hDraft.name) + '"><datalist id="hhContacts">' + uc.contacts.filter(function (c) { return !c.is_archived && !uc.hh.some(function (x) { return x.contact_id === c.id; }); }).map(function (c) { return '<option value="' + esc(c.full_name) + '">'; }).join('') + '</datalist>' +
       '<label for="hhRole" style="margin:0">Role</label><select id="hhRole" style="width:auto">' + HH_ROLES.map(function (r) { return '<option' + (r === uc.hDraft.role ? ' selected' : '') + '>' + r + '</option>'; }).join('') + '</select><button type="submit" class="primary">Add</button><button type="button" id="hhCancel">Cancel</button><span id="hhMsg" class="muted"></span></form>';
@@ -1646,7 +1646,10 @@ def convert(text, opts_json='{}'):
         '<div><label for="matOpened">Opened</label><input type="date" id="matOpened" style="width:auto" value="' + esc(m.opened || '') + '"></div>' +
         '<button type="submit" class="primary">Save</button><button type="button" id="matCancel">Cancel</button><span id="matMsg" class="muted"></span></form>'; }
     return h + '</div>'; }
+  // Opens one contact's record on the Contacts page, from anywhere in the app.
+  function conGo(cid) { setView('contacts'); var n = 0, iv = setInterval(function () { if (view !== 'contacts' || ++n > 80) { clearInterval(iv); return; } if ($('conTable') && $('conEdit') && document.querySelector('#conTable table')) { clearInterval(iv); openContact(cid); $('main').scrollTop = 0; } }, 150); }
   function ucWire2() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-hh-con]'), function (el) { el.onclick = function (ev) { ev.preventDefault(); conGo(el.dataset.hhCon); }; });
     if (!$('hhBox')) return;
     if (uc.msg && uc.msgAt && Date.now() - uc.msgAt > 10000) uc.msg = '';   // a note stays through any redraws for a few seconds, then goes
     var again = async function (msg) { uc.msg = msg || ''; uc.msgAt = Date.now(); await ucLoad2(); drawEntities(); };
@@ -2401,7 +2404,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '295';
+  var APP_VERSION = '296';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

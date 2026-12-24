@@ -2683,7 +2683,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '312';
+  var APP_VERSION = '313';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -6088,7 +6088,7 @@ def convert(text, opts_json='{}'):
       sec('Phones, Email and Web', '<div class="ins-grid">' + f('cnPhWork', 'Work Main', r.phone_work_main, 150) + f('cnPhDirect', 'Work Direct', r.phone_work_direct, 150) + f('cnPhHome', 'Home', r.phone_home, 150) + f('cnPhMobile', 'Mobile', r.phone_mobile, 150) + s('cnPhPref', 'Preferred Phone', pick(r.preferred_phone, [['WorkMain', 'Work Main'], ['WorkDirect', 'Work Direct'], ['Home', 'Home'], ['Mobile', 'Mobile']]), 140) + '</div>' +
         '<div class="ins-grid">' + f('cnEmWork', 'Work Email', r.email_work, 230) + f('cnEmHome', 'Home Email', r.email_home, 230) + f('cnEmOther', 'Other Email', r.email_other, 230) + s('cnEmPref', 'Preferred Email', pick(r.preferred_email, [['Work', 'Work'], ['Home', 'Home'], ['Other', 'Other']]), 120) + '</div>' +
         '<div class="ins-grid">' + f('cnWeb', 'Website', r.web_work, 280) + f('cnWeb2', 'Other Website', r.web_other, 280) + '<span id="cnBioWrap">' + f('cnBio', 'Bio Web Page', r.web_bio, 360, 'www.example.com/people/name') + '</span></div>', true) +
-      sec('Addresses', '<div id="cnAddrs"></div><div style="margin-top:8px;display:flex;gap:12px;flex-wrap:wrap;align-items:center"><button type="button" id="cnAddrAdd" style="padding:3px 10px;font-size:13px">Add Address</button><span class="muted" id="cnLookMsg"></span></div>' +
+      sec('Addresses', '<div id="cnAddrs"></div><div style="margin-top:8px;display:flex;gap:12px;flex-wrap:wrap;align-items:center"><button type="button" id="cnAddrAdd" style="padding:3px 10px;font-size:13px">Add Address</button><button type="submit" class="primary" data-close="0" id="cnAddrSave" style="padding:3px 12px;font-size:13px" data-help="Saves the addresses along with everything else on this contact, and keeps the contact open. It does the same as Save at the top.">Save</button><span class="muted" id="cnLookMsg"></span></div>' +
         '', true) +
       '<div id="cnPersonal">' + sec('Personal Details', '<div class="ins-grid">' + d('cnDob', 'Date of Birth', r.dob) + d('cnDod', 'Date of Death', r.dod) + s('cnGender', 'Gender', codeOpts('Gender', r.gender), 120) + s('cnMarital', 'Marital Status', codeOpts('MaritalStatusCode', r.marital_status_code), 160) +
         '<div><label>&nbsp;</label><label class="inline"><input type="checkbox" id="cnKids"' + (r.has_children ? ' checked' : '') + ' style="width:auto"> Has Children</label></div></div>' +

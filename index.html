@@ -392,6 +392,7 @@
       <button type="button" data-grp="contacts">Contacts</button>
       <button type="button" data-grp="setup">Setup</button>
     </div>
+    <button type="button" class="ghost" id="navBack" disabled aria-label="Back" title="Back to where you just were, such as the entity you opened this contact from (Alt + Left Arrow)" style="padding:3px 10px;margin-left:8px">&#9664;</button><button type="button" class="ghost" id="navFwd" disabled aria-label="Forward" title="Forward again (Alt + Right Arrow)" style="padding:3px 10px;margin-left:4px">&#9654;</button>
     <span class="spacer"></span>
     <select id="dbSel" aria-label="Database" title="The database that is open. Each database has its own sign-in." class="hidden"></select>
     <button class="ghost" id="askBtn" title="Ask Claude a question about your books">Ask Claude</button>
@@ -2297,6 +2298,24 @@ def convert(text, opts_json='{}'):
     navPaint();
   }
 
+  // ---------- Back and Forward: the places visited in this sitting (a section, an open entity, an open contact) ----------
+  var navH = { list: [], at: -1, busy: false };
+  function navPlace() { if (!view) return null; var p = { v: view, d: null }; if (view === 'contacts') p.d = con.edit && !con.edit.isNew ? con.edit.row.id : null; else if (view === 'entities' || view === 'client') p.d = ent.open || null; else if (view === 'accounts') p.d = current ? current.id : null; return p; }
+  function navBtns() { if (!$('navBack')) return; $('navBack').disabled = navH.at < 1; $('navFwd').disabled = navH.at >= navH.list.length - 1; }
+  function navWatch() { if (navH.busy) return; var p = navPlace(); if (!p) return; var top = navH.list[navH.at];
+    if (top && top.v === p.v && top.d === p.d) return;
+    if (top && top.v === p.v && top.d == null && navH.at === navH.list.length - 1) { navH.list[navH.at] = p; navBtns(); return; }   // a list and then the record opened from it are one stop
+    navH.list = navH.list.slice(0, navH.at + 1); navH.list.push(p); if (navH.list.length > 60) navH.list.shift(); navH.at = navH.list.length - 1; navBtns(); }
+  function navGo(step) { var to = navH.at + step; if (to < 0 || to >= navH.list.length || navH.busy) return; if (view === 'contacts' && con.edit && con.leave && $('conForm') && !con.leave()) return;
+    var p = navH.list[to]; navH.at = to; navH.busy = true; navBtns(); var done = function () { navH.busy = false; navBtns(); };
+    if (p.v === 'contacts') { con.edit = null; setView('contacts'); var n = 0, iv = setInterval(function () { if (view !== 'contacts' || ++n > 80) { clearInterval(iv); done(); return; } if ($('conTable') && $('conEdit') && document.querySelector('#conTable table')) { clearInterval(iv); if (p.d) openContact(p.d); else paintContactForm(); $('main').scrollTop = 0; done(); } }, 150); return; }
+    if (p.v === 'entities' || p.v === 'client') { ent.open = p.d && entities.some(function (e) { return e.id === p.d; }) ? p.d : null; if (bs.open && bs.open !== ent.open) bs.open = null; setView(p.v); $('main').scrollTop = 0; setTimeout(done, 400); return; }
+    if (p.v === 'accounts' && p.d && accounts.some(function (a) { return a.id === p.d; })) { view = 'accounts'; navPaint(); openAccount(p.d); setTimeout(done, 400); return; }
+    setView(p.v); setTimeout(done, 400); }
+  setInterval(navWatch, 300);
+  $('navBack').onclick = function () { navGo(-1); }; $('navFwd').onclick = function () { navGo(1); };
+  document.addEventListener('keydown', function (ev) { if (ev.altKey && !ev.ctrlKey && !ev.metaKey && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) { ev.preventDefault(); navGo(ev.key === 'ArrowLeft' ? -1 : 1); } });
+
   // ---------- register ----------
   // The date range chosen in the register's Dates box, as { from, to } (either may be empty).
   var REG_DATES = [['', 'All Dates'], ['month', 'This Month'], ['lastmonth', 'Last Month'], ['d30', 'Last 30 Days'], ['d90', 'Last 90 Days'], ['year', 'This Year'], ['lastyear', 'Last Year'], ['m12', 'Last 12 Months'], ['custom', 'Custom Dates...']];
@@ -2693,7 +2712,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '320';
+  var APP_VERSION = '321';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -6124,7 +6143,7 @@ def convert(text, opts_json='{}'):
     var byName = r.company_name ? firms.filter(function (c) { return c.full_name.toLowerCase() === String(r.company_name).toLowerCase(); })[0] : null;
     var curFirm = empl ? empl.contact_id_b : (byName ? byName.id : (r.company_name ? '__other__' : ''));
     var staff = e.isNew ? [] : staffOf(r.id);
-    var h = '<form class="entry" id="conForm" autocomplete="off"><h4 style="display:flex;align-items:center;gap:12px"><span id="cnHead" style="flex:1">' + (e.isNew ? 'New Contact' : esc(r.full_name || 'Contact')) + (r.leap_card_guid ? ' <span class="muted" id="cnLeapTag" style="font-size:12px;font-weight:400" title="LEAP card ID ' + esc(r.leap_card_guid) + (r.leap_person_guid ? '\nLEAP person ID ' + esc(r.leap_person_guid) : '') + '">Linked to LEAP card' + (leapByG()[r.leap_card_guid] ? ': ' + esc(leapByG()[r.leap_card_guid].n) : '') + '</span>' : '') + '</span>' + (e.isNew ? '' : conCopyBtn(r.id)) + '<button type="submit" class="primary" data-close="0" id="cnSaveTop" style="padding:3px 12px;font-size:13px;font-weight:400">Save</button><button type="submit" data-close="1" id="cnSaveCloseTop" style="padding:3px 10px;font-size:13px;font-weight:400">Save &amp; Close</button><button type="button" id="cnCancelTop" style="padding:3px 10px;font-size:13px;font-weight:400">Cancel</button><span aria-hidden="true" style="width:1px;height:20px;background:var(--line)"></span><button type="button" id="cnSecAll" style="padding:3px 10px;font-size:13px;font-weight:400">Expand All Sections</button><button type="button" id="cnFold" aria-expanded="true" style="padding:3px 10px;font-size:13px;font-weight:400">Collapse</button></h4><div id="cnBody">' + (e.isNew ? '' : leapStatus(r)) + (e.copyOf ? '<div class="notice" id="cnCopyNote" style="margin:0 0 10px">This is a copy of ' + esc(e.copyOf) + '. Change the name and anything else that differs, then click Save.</div>' : '') +
+    var h = '<form class="entry" id="conForm" autocomplete="off"><h4 style="display:flex;align-items:center;gap:12px"><span id="cnHead" style="flex:1">' + (e.isNew ? 'New Contact' : esc(r.full_name || 'Contact')) + (r.leap_card_guid ? ' <span class="muted" id="cnLeapTag" style="font-size:12px;font-weight:400" title="LEAP card ID ' + esc(r.leap_card_guid) + (r.leap_person_guid ? '\nLEAP person ID ' + esc(r.leap_person_guid) : '') + '">Linked to LEAP card' + (leapByG()[r.leap_card_guid] ? ': ' + esc(leapByG()[r.leap_card_guid].n) : '') + '</span>' : '') + '</span>' + (e.isNew ? '' : conCopyBtn(r.id)) + '<button type="submit" class="primary" data-close="0" id="cnSaveTop" style="padding:3px 12px;font-size:13px;font-weight:400">Save</button><button type="submit" data-close="1" id="cnSaveCloseTop" style="padding:3px 10px;font-size:13px;font-weight:400">Save &amp; Close</button><button type="button" id="cnCancelTop" style="padding:3px 10px;font-size:13px;font-weight:400">Cancel</button>' + (r.entity_id && entities.some(function (x) { return x.id === r.entity_id; }) ? '<button type="button" id="cnEntGo" style="padding:3px 10px;font-size:13px;font-weight:400" data-help="Opens the entity this contact belongs to, with its principals, ledger and details.">Open Entity</button>' : '') + '<span aria-hidden="true" style="width:1px;height:20px;background:var(--line)"></span><button type="button" id="cnSecAll" style="padding:3px 10px;font-size:13px;font-weight:400">Expand All Sections</button><button type="button" id="cnFold" aria-expanded="true" style="padding:3px 10px;font-size:13px;font-weight:400">Collapse</button></h4><div id="cnBody">' + (e.isNew ? '' : leapStatus(r)) + (e.copyOf ? '<div class="notice" id="cnCopyNote" style="margin:0 0 10px">This is a copy of ' + esc(e.copyOf) + '. Change the name and anything else that differs, then click Save.</div>' : '') +
       (leapCards().length ? '<div id="cnLeapRow" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 10px;padding:8px 10px;background:#f3f6f9;border-radius:6px"><label for="cnLeap" style="margin:0;font-weight:600">Look Up in LEAP</label><input type="search" id="cnLeap" autocomplete="off" placeholder="Type a name from the firm card list" style="width:340px"><span class="muted" id="cnLeapMsg" style="font-size:12px">' + leapCards().length.toLocaleString('en-US') + ' cards, indexed ' + esc(window.LEAP_CONTACTS.built || '') + '. Picking one copies that card into this contact.</span></div>' : '') + '<div class="ins-grid">' +
       s('cnNature', 'Type of Contact', codeOpts('ContactNature', r.contact_nature, false), 220) + s('cnRole', 'Role', codeOpts('ContactRole', r.contact_role), 200) +
       '<div style="position:relative"><label for="cnXrSum" data-help="A contact can hold more than one role, such as a relative who is also your accountant. Role is the main one; tick any others here. The Contacts list shows them all, and the Role filter finds the contact under each.">Other Roles</label><details id="cnXr"><summary id="cnXrSum" style="width:220px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">None</summary>' +
@@ -6174,7 +6193,8 @@ def convert(text, opts_json='{}'):
     var shareVis = function () { var hide = noShares(); ['cnShAuth', 'cnShIss'].forEach(function (id) { var w = $(id).parentNode; if (w && w.id !== 'cnOrg' && !w.classList.contains('ins-grid')) w.style.display = hide ? 'none' : ''; else $(id).style.display = hide ? 'none' : ''; }); };
     $('cnOrgType').addEventListener('change', shareVis); shareVis();
     var dirty = false; $('conForm').addEventListener('input', function () { dirty = true; }); $('conForm').addEventListener('change', function () { dirty = true; });
-    var leave = function () { return !dirty || window.confirm('You have changes on this contact that are not saved. Leave without saving them?'); };
+    var leave = function () { return !dirty || window.confirm('You have changes on this contact that are not saved. Leave without saving them?'); }; con.leave = leave;
+    if ($('cnEntGo')) $('cnEntGo').onclick = function () { if (!leave()) return; var eid = r.entity_id; con.edit = null; ent.open = eid; setView('entities'); $('main').scrollTop = 0; };
     [].slice.call(box.querySelectorAll('[data-con-copy]')).forEach(function (b) { b.onclick = function () { conCopy(b.dataset.conCopy, b); }; });
     var xrPaint = function () { var main = $('cnRole').value, on = []; [].slice.call(box.querySelectorAll('[data-xr]')).forEach(function (c) { var same = c.dataset.xr === main; c.disabled = same; if (same) c.checked = false; c.parentElement.style.opacity = same ? '.45' : ''; if (c.checked) on.push(codeLabel('ContactRole', c.dataset.xr)); });
       $('cnXrSum').textContent = on.length ? on.join(', ') : 'None'; $('cnXrSum').title = on.join(', '); };   // the main role cannot also be an other role

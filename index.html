@@ -2436,6 +2436,9 @@ def convert(text, opts_json='{}'):
   var bankUrl = function (w) { w = String(w || '').trim(); if (!w) return ''; if (!/^[a-z][a-z0-9+.-]*:/i.test(w)) w = 'https://' + w; return /^https?:\/\/[^\s<>"']+$/i.test(w) ? w : ''; };
   var bankConRow = function (c) { c = c || {}; var f = function (cls, ph, v, w) { return '<input type="text" class="' + cls + '" placeholder="' + ph + '" aria-label="' + ph + '" value="' + esc(v || '') + '" style="width:' + w + 'px">'; };
     return '<div class="bank-con" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">' + f('bc-name', 'Name', c.name, 200) + f('bc-title', 'Title or Department', c.title, 200) + f('bc-phone', 'Phone', c.phone, 140) + f('bc-mobile', 'Mobile', c.mobile, 140) + f('bc-email', 'Email', c.email, 220) + f('bc-note', 'Note', c.note, 220) + '<button type="button" class="link bc-del" title="Remove this contact" aria-label="Remove this contact">&times;</button></div>'; };
+  // Set by Account Details or Asset Details in the list of accounts: the account to open with its details ready to change.
+  var acctWant = null;
+  function acctBankKind(a) { return a.kind === 'bank' || a.kind === 'investment' || a.kind === 'insurance' || a.kind === 'liability' || a.kind === 'credit_card'; }
   async function loadBankDetail() {
     var a = current; if (!a || !$('bankBox')) return;
     bank = { acct: a.id, row: null, ok: true, editing: false, show: false };
@@ -2443,6 +2446,7 @@ def convert(text, opts_json='{}'):
     var r = await sb.from('account_bank_detail').select('*').eq('account_id', a.id);
     if (!current || current.id !== a.id || !$('bankBox')) return;
     if (r.error) bank.ok = false; else bank.row = (r.data || [])[0] || null;
+    if (acctWant && acctWant.id === a.id && acctWant.bank) { acctWant = null; if (bank.ok) { bank.editing = true; store.set('fa_bankopen', '1'); } }
     drawBankDetail();
   }
   // ----- Update Balance (loans and credit cards): one entry for the difference between the books and the statement, in a category the user picks -----
@@ -2689,7 +2693,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '315';
+  var APP_VERSION = '316';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -2943,6 +2947,7 @@ def convert(text, opts_json='{}'):
     if (!current || current.id !== a.id || !$('estBox')) return;
     if (r.error) est.ok = false; else est.row = (r.data || [])[0] || null;
     if (est.ok && a.kind === 'asset') { var h = await sb.from('asset_value').select('*').eq('account_id', a.id).order('as_of', { ascending: false }).limit(8); if (!h.error && h.data) est.hist = h.data.slice().sort(function (x, y) { return x.as_of < y.as_of ? 1 : -1; }); if (!current || current.id !== a.id || !$('estBox')) return; }
+    if (acctWant && acctWant.id === a.id && !acctWant.bank) { acctWant = null; if (est.ok) est.editing = true; }
     drawEstate();
   }
   function drawEstate() {
@@ -5917,7 +5922,7 @@ def convert(text, opts_json='{}'):
     box.innerHTML = '<div class="toolbar"><button type="button" class="primary" id="lsAdd">Add Account</button><button type="button" id="lsAddPol" data-add-policy="1" data-help="Adds an insurance policy of any type. Policies are listed under Insurance in the account list, which appears once there is at least one policy.">Add Insurance Policy</button><input type="search" id="lsQ" placeholder="Find an Account" aria-label="Find an account" value="' + esc(q) + '" style="width:240px"><span class="muted">' + accounts.length + ' accounts' + (nShut ? ', ' + nShut + ' closed or hidden' : '') + '</span></div>' + lst.msg + '<div id="lsEdit"></div>' +
       '<table id="lsTable"><thead><tr><th>Account</th><th>Type</th><th>Entity</th><th>Owned By</th><th class="num">Balance</th><th class="num">Transaction Lines</th><th>Last Activity</th><th>Status</th><th></th></tr></thead><tbody>' +
       shown.map(function (a) { var st = [a.is_closed ? 'Closed' : '', a.is_hidden ? 'Hidden' : ''].filter(Boolean).join(', ');
-        return '<tr data-id="' + esc(a.id) + '"' + (st ? ' class="muted"' : '') + '><td><strong>' + esc(a.name) + '</strong></td><td>' + esc(labelFor(a.kind)) + '</td><td>' + esc(entName(a.entity_id)) + '</td><td>' + esc(ownedBy(a)) + '</td>' + moneyCell(acctValue(a)) + '<td class="num">' + Number(a.line_count || 0).toLocaleString('en-US') + '</td><td>' + lstDate(a.last_date) + '</td><td>' + (st || 'Open') + '</td><td style="white-space:nowrap">' + lstBtn('edit', a.id, 'Edit') + ' ' + lstBtn('open', a.id, 'Open Register') + '</td></tr>'; }).join('') +
+        return '<tr data-id="' + esc(a.id) + '"' + (st ? ' class="muted"' : '') + '><td><strong>' + esc(a.name) + '</strong></td><td>' + esc(labelFor(a.kind)) + '</td><td>' + esc(entName(a.entity_id)) + '</td><td>' + esc(ownedBy(a)) + '</td>' + moneyCell(acctValue(a)) + '<td class="num">' + Number(a.line_count || 0).toLocaleString('en-US') + '</td><td>' + lstDate(a.last_date) + '</td><td>' + (st || 'Open') + '</td><td style="white-space:nowrap">' + lstBtn('edit', a.id, 'Edit') + ' ' + lstBtn('details', a.id, acctBankKind(a) ? 'Account Details' : 'Asset Details', ' title="Opens this ' + (acctBankKind(a) ? 'account' : 'asset') + ' with its details ready to change"') + ' ' + lstBtn('open', a.id, 'Open Register') + ' ' + lstBtn('del', a.id, 'Delete', ' class="danger"') + '</td></tr>'; }).join('') +
       (shown.length ? '' : '<tr><td colspan="9" class="muted">No accounts match.</td></tr>') + '</tbody></table>';
     var tm; $('lsQ').oninput = function () { clearTimeout(tm); var v = this.value.trim().toLowerCase(); tm = setTimeout(function () { lst.q = v; paintAcctList(); var el = $('lsQ'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 200); };
     var form = function (a) { var isNew = !a; a = a || { name: '', kind: 'bank' }; lstMsg(''); if ($('lsMsg')) $('lsMsg').remove();
@@ -5936,9 +5941,17 @@ def convert(text, opts_json='{}'):
         catch (e) { $('acSave').disabled = false; $('acErr').textContent = lstMissing(e) ? 'This needs the Lists Menu database step, which has not been run yet.' : fail(e); } };
     };
     if ($('lsAddPol')) $('lsAddPol').onclick = function () { addPolicy(); }; $('lsAdd').onclick = function () { form(null); };
-    $('lsTable').onclick = function (ev) { var b = ev.target.closest('[data-ls]'); if (!b) return; var a = lstFind(accounts, b.dataset.id); if (!a) return;
+    $('lsTable').onclick = async function (ev) { var b = ev.target.closest('[data-ls]'); if (!b) return; var a = lstFind(accounts, b.dataset.id); if (!a) return;
       if (b.dataset.ls === 'edit') form(a);
       if (b.dataset.ls === 'open') { current = a; setView('accounts'); drawSidebar(); }
+      if (b.dataset.ls === 'details') { acctWant = { id: a.id, bank: acctBankKind(a) }; current = a; setView('accounts'); drawSidebar(); }   // the account opens with its details in their editing form
+      if (b.dataset.ls === 'del') { var n = Number(a.line_count || 0), ask = 'Delete ' + a.name + '?\n\n' + (n ? 'Its ' + n.toLocaleString('en-US') + (n === 1 ? ' transaction line is' : ' transaction lines are') + ' deleted with it, along with its values and details.' : 'Its values and details are deleted with it.') + ' This cannot be undone.' + (n ? '' : '\n\nTo keep the history and just take it off the lists, cancel and mark it Closed under Edit.');
+        if (n) { var typed = window.prompt(ask + '\n\nTo keep the history and just take it off the lists, cancel and mark it Closed under Edit.\n\nTo delete it, type the account name:', ''); if (typed == null) return; if (typed.trim().toLowerCase() !== String(a.name).trim().toLowerCase()) { lstMsg('The name typed does not match ' + a.name + ', so nothing was deleted.', true); paintAcctList(); return; } }
+        else if (!window.confirm(ask)) return;
+        b.disabled = true;
+        try { var out = await rpc('account_delete', { p_id: a.id, p_confirm: a.name }), nt = Number((out && out.transactions) || 0); if (current && current.id === a.id) current = null;
+          lstMsg(a.name + ' was deleted' + (nt ? ', with ' + nt.toLocaleString('en-US') + (nt === 1 ? ' transaction.' : ' transactions.') : '.')); await refreshAccountsOnly(); drawSidebar(); await lstAfter(); drawLists(); }
+        catch (e) { lstMsg(lstMissing(e) ? 'Deleting an account needs the Account Delete database step, which has not been run yet.' : fail(e), true); paintAcctList(); } }
     };
   }
 

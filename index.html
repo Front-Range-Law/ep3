@@ -2712,7 +2712,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '323';
+  var APP_VERSION = '324';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7233,8 +7233,14 @@ def convert(text, opts_json='{}'):
     var eqShut = !!bs.shut['s:Equity'];
     h += rootHead('data-bs-tog', 's:Equity', 'Equity', eqShut, 2, eqShut ? '<td class="num' + (equity < -0.004 ? ' neg' : '') + '" style="' + ROOT_CSS + ';font-size:14px;text-transform:none;letter-spacing:0">' + money(equity) + '</td>' : '');
     var owners = (bs.open !== 'none' && bs.open !== 'all' && bs.open !== 'assigned' && bs.open !== 'owners') ? ownersOf(bs.open).filter(function (o) { return o.interest_percent != null; }) : [];
-    if (!eqShut) owners.forEach(function (o) { h += '<tr><td style="padding-left:36px">' + esc(o.owner_name) + ' <span class="muted">' + pct(Math.round(Number(o.interest_percent) * 10000) / 10000) + '</span></td>' + moneyCell(Math.round(equity * Number(o.interest_percent)) / 100) + '</tr>'; });
+    if (!eqShut) owners.forEach(function (o) { h += '<tr><td style="padding-left:36px">' + esc(ownRowDisp(o)) + ' <span class="muted">' + pct(Math.round(Number(o.interest_percent) * 10000) / 10000) + '</span></td>' + moneyCell(Math.round(equity * Number(o.interest_percent)) / 100) + '</tr>'; });
     if (!eqShut) h += '<tr><td style="font-weight:700">Total equity (assets less liabilities)</td><td class="num' + (equity < -0.004 ? ' neg' : '') + '" style="font-weight:700;border-top:2px solid var(--ink);border-bottom:3px double var(--ink)">' + money(equity) + '</td></tr>';
+    // value of one unit of ownership: per share or unit when the entity is held in shares or units, per one percent otherwise
+    var bsEnt = entities.filter(function (x) { return x.id === bs.open; })[0];
+    if (!eqShut && bsEnt && bsEnt.kind !== 'household') { var byUnits = bsEnt.ownership_basis === 'units', nUnits = ownersOf(bsEnt.id).reduce(function (t, o) { return t + (Number(o.units) || 0); }, 0), unitWord = bsEnt.kind === 'corporation' ? 'Share' : 'Unit';
+      if (byUnits && nUnits > 0) h += '<tr id="bsPerUnit"><td style="padding-left:18px">Value per ' + unitWord + ' <span class="muted">(' + nUnits.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 }) + ' ' + unitWord + 's Held)</span></td>' + moneyCell(Math.round(equity / nUnits * 100) / 100) + '</tr>';
+      else if (byUnits) h += '<tr id="bsPerUnit"><td style="padding-left:18px" class="muted" colspan="2">Value per ' + unitWord + ' appears once the principals\u2019 ' + unitWord.toLowerCase() + 's are entered.</td></tr>';
+      else h += '<tr id="bsPerUnit"><td style="padding-left:18px">Value per 1% Interest</td>' + moneyCell(Math.round(equity) / 100) + '</tr>'; }
     h += '</tbody></table>';
     var notes = [];
     if (past) notes.push('For a past date, investments are shown at cost, because the app does not yet rebuild share counts and prices for earlier dates.');

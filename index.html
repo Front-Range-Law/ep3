@@ -1394,7 +1394,7 @@ def convert(text, opts_json='{}'):
 
   // ---------- HotDocs answer file (EPMain): people, entities, their ownership ledgers and the matter. Read in the browser; ----------
   // ---------- nothing leaves this computer except the rows chosen, which go into the database that is open.               ----------
-  var hd = { data: null, file: '', msg: '', busy: false, dev: store.get('fa_hddev') === '1' };
+  var hd = { data: null, file: '', msg: '', busy: false, dev: store.get('fa_hddev') === '1', only: store.get('fa_hdonly') === '1' };
   // For testing: where each HotDocs answer goes. Anything not listed here is not imported.
   var HD_PARTY = { Name_Full_TE: 'contact.full_name', Name_First_TE: 'contact.first_name', Name_Middle_TE: 'contact.middle_name', Name_Last_TE: 'contact.last_name', Name_Suffix_MC: 'contact.suffix', Name_Salutation_TE: 'contact.salutation', Gender_MC: 'contact.gender', DOB_DT: 'contact.dob', DOD_DT: 'contact.dod',
     Deceased_DOD_DT: 'contact.dod', Address_Street1_TE: 'contact_address.street1', Address_Street2_TE: 'contact_address.street2', Address_City_TE: 'contact_address.city', Address_State_MC: 'contact_address.state', Address_Zip_TE: 'contact_address.zip', 'Family_Marital Status_MC': 'contact.marital_status_code (Client and Spouse)',
@@ -1428,12 +1428,17 @@ def convert(text, opts_json='{}'):
     return 'Not Imported'; }
   function hdShow(v) { return v == null ? '' : v === true ? 'Yes' : v === false ? 'No' : Array.isArray(v) ? v.map(hdShow).filter(function (x) { return x !== ''; }).join(v.rpt ? ' | ' : ', ') : String(v); }
   // the answers as they came in for one person, entity or asset, beside where each one goes
+  // an answer that is not saved anywhere: not imported at all, or only shown in the import list
+  function hdNotIn(to) { return /^Not Imported/.test(to) || to === 'Shown in the list only'; }
+  function hdMissing(row, isEnt) { return (row.raw || []).filter(function (x) { return hdNotIn(hdGoes(x[0], isEnt)); }).length; }
   function hdSrcRow(row, span, isEnt, isPerson) { if (!hd.dev || !row.open) return '';
-    return '<tr data-hd-src><td></td><td colspan="' + span + '" style="background:#f6f8fa;padding:8px 10px"><table style="width:auto;font-size:13px"><thead><tr><th>HotDocs Answer</th><th>Value in the File</th><th>Goes To</th></tr></thead><tbody>' + (row.raw || []).map(function (x) {
-      var to = hdGoes(x[0], isEnt), val = isPerson && /SSN/.test(x[0]) ? 'Answered (Not Shown)' : hdShow(x[1]);
-      return '<tr><td><code>' + esc(x[0]) + '</code></td><td style="max-width:420px;overflow-wrap:anywhere">' + esc(val) + '</td><td' + (/^Not Imported/.test(to) ? ' class="muted"' : '') + '>' + esc(to) + '</td></tr>'; }).join('') + '</tbody></table>' +
-      ((row.raw || []).length ? '' : '<span class="muted">No answers were found for this one.</span>') + '</td></tr>'; }
-  function hdSrcBtn(kind, i, row) { return hd.dev ? ' <button type="button" class="link" data-hd-open="' + kind + '" data-i="' + i + '" style="font-size:12px">' + (row.open ? 'Hide Fields' : 'Fields') + '</button>' : ''; }
+    var all = (row.raw || []).map(function (x) { return [x, hdGoes(x[0], isEnt)]; }), miss = all.filter(function (y) { return hdNotIn(y[1]); }), list = hd.only ? miss : all;
+    return '<tr data-hd-src><td></td><td colspan="' + span + '" style="background:#f6f8fa;padding:8px 10px">' + (all.length ? '<div class="muted" data-hd-srccount style="font-size:12px;margin-bottom:4px">' + (miss.length ? miss.length + ' of ' + all.length + (all.length === 1 ? ' answer is' : ' answers are') + ' not imported.' : 'All ' + all.length + (all.length === 1 ? ' answer is' : ' answers are') + ' imported.') + (hd.only ? ' Showing only those not imported.' : '') + '</div>' : '') +
+      (list.length ? '<table style="width:auto;font-size:13px"><thead><tr><th>HotDocs Answer</th><th>Value in the File</th><th>Goes To</th></tr></thead><tbody>' + list.map(function (y) { var x = y[0], to = y[1], val = isPerson && /SSN/.test(x[0]) ? 'Answered (Not Shown)' : hdShow(x[1]);
+        return '<tr><td><code>' + esc(x[0]) + '</code></td><td style="max-width:420px;overflow-wrap:anywhere">' + esc(val) + '</td><td' + (hdNotIn(to) ? ' class="muted"' : '') + '>' + esc(to) + '</td></tr>'; }).join('') + '</tbody></table>' : '') +
+      (all.length ? '' : '<span class="muted">No answers were found for this one.</span>') + '</td></tr>'; }
+  function hdSrcBtn(kind, i, row) { if (!hd.dev) return ''; var n = hdMissing(row, kind === 'e');
+    return ' <button type="button" class="link" data-hd-open="' + kind + '" data-i="' + i + '" style="font-size:12px">' + (row.open ? 'Hide Fields' : 'Fields' + (n ? ' (' + n + ' Not Imported)' : '')) + '</button>'; }
   var HD_KIND = { Corp: 'corporation', Estate: 'estate', Govt: 'govt', IndivFid: 'indivfid', LLC: 'llc', LLP: 'llp', LPshp: 'lpshp', 'H&W': 'household', Pshp: 'partnership', Trust: 'trust', Unincorp: 'unincorp' };
   var HD_KIND_NAME = { corporation: 'Corporation', estate: 'Estate', govt: 'Government', indivfid: 'Individual Fiduciary', llc: 'LLC', llp: 'LLP', lpshp: 'Limited Partnership', household: 'Household', partnership: 'Partnership', trust: 'Trust', unincorp: 'Unincorporated', other: 'Other' };
   // Where an asset goes, from its Form 706 schedule and the words in its description. The schedule alone is not enough: Schedule C holds
@@ -1710,7 +1715,8 @@ def convert(text, opts_json='{}'):
     if (!hd.data && !hd.msg) return '';
     var h = '<div id="hdBox" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Import From HotDocs</strong>' + (hd.file ? '<span class="muted">' + esc(hd.file) + '</span>' : '') +
       '<button type="button" id="hdOther" class="link">Choose a Different File</button><button type="button" id="hdClose">Close</button>' +
-      '<label style="margin:0 0 0 8px;font-weight:400" data-help="For testing. Adds a Fields link to each person, entity and asset that shows every answer the file holds for it and the database field each one goes to."><input type="checkbox" id="hdDev" style="width:auto"' + (hd.dev ? ' checked' : '') + '> Show Fields</label></div>' + (hd.msg ? '<div class="notice' + (hd.ok ? ' ok' : '') + '" id="hdMsg" style="margin-top:8px">' + hd.msg + '</div>' : '');
+      '<label style="margin:0 0 0 8px;font-weight:400" data-help="For testing. Adds a Fields link to each person, entity and asset that shows every answer the file holds for it and the database field each one goes to."><input type="checkbox" id="hdDev" style="width:auto"' + (hd.dev ? ' checked' : '') + '> Show Fields</label>' +
+      (hd.dev ? '<select id="hdOnly" aria-label="Which answers the Fields lists show" style="width:auto;margin-left:6px" data-help="All Answers lists every answer the file holds for a record. Not Imported Only lists just the answers that are not saved anywhere, which is the quick way to see what the import leaves behind."><option value="">All Answers</option><option value="1"' + (hd.only ? ' selected' : '') + '>Not Imported Only</option></select>' : '') + '</div>' + (hd.msg ? '<div class="notice' + (hd.ok ? ' ok' : '') + '" id="hdMsg" style="margin-top:8px">' + hd.msg + '</div>' : '');
     var d = hd.data; if (!d) return h + '</div>';
     hdState(d); var top = h; h = '';   // the buttons go above the lists, which are built first so the counts are known
     var box = function (kind, i, on, off) { var row = kind === 'p' ? d.people[i] : kind === 'e' ? d.ents[i] : kind === 'a' ? d.assets[i] : null;
@@ -1832,6 +1838,7 @@ def convert(text, opts_json='{}'):
     [].slice.call(document.querySelectorAll('[data-hd-upd]')).forEach(function (b) { b.onclick = function () { var row = rowOf(b.dataset.hdUpd, Number(b.dataset.i)); row.uopen = !row.uopen; drawEntities(); }; });
     [].slice.call(document.querySelectorAll('[data-hd-uon]')).forEach(function (c) { c.onchange = function () { var row = rowOf(c.dataset.hdUon, Number(c.dataset.i)), it = row.upd[Number(c.dataset.k)]; row.updOn[it.id] = c.checked; if (c.checked && hdOld(c.dataset.hdUon, row)) row.usel = true; drawEntities(); }; });
     if ($('hdDev')) $('hdDev').onchange = function () { hd.dev = this.checked; store.set('fa_hddev', hd.dev ? '1' : '0'); drawEntities(); };
+    if ($('hdOnly')) $('hdOnly').onchange = function () { hd.only = this.value === '1'; store.set('fa_hdonly', hd.only ? '1' : '0'); drawEntities(); };
     [].slice.call(document.querySelectorAll('[data-hd-open]')).forEach(function (b) { b.onclick = function () { var d = hd.data, i = Number(b.dataset.i), row = b.dataset.hdOpen === 'p' ? d.people[i] : b.dataset.hdOpen === 'e' ? d.ents[i] : d.assets[i]; row.open = !row.open; drawEntities(); }; });
     [].slice.call(document.querySelectorAll('[data-hd-on]')).forEach(function (c) { c.onchange = function () { var d = hd.data, i = Number(c.dataset.i), row = c.dataset.hdOn === 'p' ? d.people[i] : c.dataset.hdOn === 'e' ? d.ents[i] : c.dataset.hdOn === 'a' ? d.assets[i] : c.dataset.hdOn === 'g' ? d.gifts[i] : d.matter; row.on = c.checked; drawEntities(); }; });
     [].slice.call(document.querySelectorAll('[data-hd-ekind]')).forEach(function (s) { s.onchange = function () { var e = hd.data.ents[Number(s.dataset.hdEkind)]; e.kind = s.value; e.guess = false; e.odd = ''; drawEntities(); }; });
@@ -2676,7 +2683,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '311';
+  var APP_VERSION = '312';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

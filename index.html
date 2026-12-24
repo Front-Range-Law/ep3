@@ -2693,7 +2693,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '316';
+  var APP_VERSION = '317';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -6734,14 +6734,14 @@ def convert(text, opts_json='{}'):
     var ppl = (own.people || []).filter(function (x) { return !have[x.name.toLowerCase()]; });
     var ents = entities.filter(function (x) { return x.id !== e.id && !have[x.name.toLowerCase()]; });
     var inList = {}; (own.people || []).forEach(function (x) { inList[x.name.toLowerCase()] = 1; });
-    var inds = (own.contacts || []).filter(function (c) { var k = String(c.full_name || '').toLowerCase(), k2 = conLabel(c).toLowerCase(); return c.contact_nature === 'Indiv' && !c.is_archived && k && !have[k] && !inList[k] && !have[k2] && !inList[k2]; });
+    var inds = (own.contacts || []).filter(function (c) { var k = String(c.full_name || '').toLowerCase(), k2 = conLabel(c).toLowerCase(); return c.contact_nature === 'Indiv' && !c.is_archived && k && !have[k] && !inList[k] && !have[k2] && !inList[k2] && (!con.mine || con.mine[c.id]); });   // con.mine: with more than one Ultimate Client, only the contacts that belong with the one that is open
     var entNames = {}; entities.forEach(function (x) { entNames[x.name.toLowerCase()] = 1; });
-    var orgs = (own.contacts || []).filter(function (c) { var k = String(c.full_name || '').toLowerCase(); return c.contact_nature !== 'Indiv' && !c.is_archived && !c.entity_id && k && !have[k] && !inList[k] && !entNames[k]; });
+    var orgs = (own.contacts || []).filter(function (c) { var k = String(c.full_name || '').toLowerCase(); return c.contact_nature !== 'Indiv' && !c.is_archived && !c.entity_id && k && !have[k] && !inList[k] && !entNames[k] && (!con.mine || con.mine[c.id]); });
     return '<select id="ownName" required aria-label="Principal" style="width:240px"><option value="">Choose a Name</option>' +
-      ppl.map(function (x) { return '<option value="' + esc(x.name) + '">' + esc(x.name) + (x.relation ? ' (' + esc(x.relation) + ')' : '') + '</option>'; }).join('') +
+      ppl.map(function (x) { var c0 = ownFind(x.name); return '<option value="' + esc(x.name) + '"' + (c0 ? ' data-find="' + esc([x.name, c0.full_name, c0.short_name, c0.preferred_name].filter(Boolean).join(' ')) + '"' : '') + '>' + esc(ownDisp(x.name)) + (x.relation ? ' (' + esc(x.relation) + ')' : '') + '</option>'; }).join('') +
       (ents.length ? '<optgroup label="Your Entities">' + ents.map(function (x) { return '<option value="' + esc(x.name) + '">' + esc(x.name) + '</option>'; }).join('') + '</optgroup>' : '') +
-      (inds.length ? '<optgroup label="Individuals From Contacts">' + inds.map(function (c) { var sub = [c.title, c.company_name].filter(Boolean).join(', '); return '<option value="' + esc(conLabel(c)) + '" data-find="' + esc(conAlt(c)) + '">' + esc(conLabel(c)) + (sub ? ' (' + esc(sub) + ')' : '') + '</option>'; }).join('') + '</optgroup>' : '') +
-      (orgs.length ? '<optgroup label="Companies and Trusts From Contacts">' + orgs.map(function (c) { return '<option value="' + esc(c.full_name) + '" data-find="' + esc(conAlt(c)) + '">' + esc(c.full_name) + '</option>'; }).join('') + '</optgroup>' : '') + '<option value="__new__">Add a New Name...</option></select>' +
+      (inds.length ? '<optgroup label="' + (con.mine ? 'People in This Client\u2019s Contacts' : 'Individuals From Contacts') + '">' + inds.map(function (c) { var sub = [c.title, c.company_name].filter(Boolean).join(', '); return '<option value="' + esc(conLabel(c)) + '" data-find="' + esc([c.full_name, c.short_name, c.preferred_name].filter(Boolean).join(' ')) + '">' + esc(ownPrefName(c) || conLabel(c)) + (sub ? ' (' + esc(sub) + ')' : '') + '</option>'; }).join('') + '</optgroup>' : '') +
+      (orgs.length ? '<optgroup label="' + (con.mine ? 'Companies and Trusts in This Client\u2019s Contacts' : 'Companies and Trusts From Contacts') + '">' + orgs.map(function (c) { return '<option value="' + esc(c.full_name) + '" data-find="' + esc(conAlt(c)) + '">' + esc(c.full_name) + '</option>'; }).join('') + '</optgroup>' : '') + '<option value="__new__">Add a New Name...</option></select>' +
       '<input id="ownNew" type="text" class="hidden" autocomplete="off" placeholder="Type the new name" aria-label="New name" style="width:220px">';
   }
   function drawPeople() {
@@ -6782,7 +6782,8 @@ def convert(text, opts_json='{}'):
       (ol.ent === e.id && ol.ok && ol.rows.length ? '<button type="button" id="ownFromLed" data-help="Sets each principal\u2019s holding to what the Ownership Ledger adds up to: starting balances and issues, less surrenders. A principal the ledger does not name is left as it is. Use it once the ledger is complete, or after a holding was changed here by hand.">Update Ownership From Ledger</button><span class="muted" style="font-size:13px">' + ol.rows.length + (ol.rows.length === 1 ? ' Ledger Entry' : ' Ledger Entries') + '</span>' : '') + '</div>' + (own.note && own.noteFor === e.id ? own.note : '');
     h += '<table><thead><tr><th>Name</th><th>Roles</th>' + (units ? '<th class="num">' + esc(label.charAt(0).toUpperCase() + label.slice(1)) + '</th>' : '') + '<th class="num">Interest</th><th class="num">Share of Net Value</th><th></th></tr></thead><tbody>';
     list.forEach(function (x) {
-      h += '<tr><td>' + esc(x.owner_name) + (x.owner_entity_id ? ' <span class="tag">Entity</span>' : '') + '</td><td>' + rolePick('rp_' + x.id, x.role, x.id, e.kind) + '</td>' +
+      var shownAs = x.owner_entity_id ? x.owner_name : ownDisp(x.owner_name);
+      h += '<tr><td' + (shownAs !== x.owner_name ? ' title="Entered as ' + esc(x.owner_name) + '"' : '') + ' data-own-shown>' + esc(shownAs) + (x.owner_entity_id ? ' <span class="tag">Entity</span>' : '') + '</td><td>' + rolePick('rp_' + x.id, x.role, x.id, e.kind) + '</td>' +
            (units ? '<td class="num"><input class="num own-val" data-id="' + esc(x.id) + '" style="width:130px" inputmode="decimal" value="' + esc(x.units == null ? '' : Number(x.units)) + '" aria-label="' + esc(label) + ' held by ' + esc(x.owner_name) + '"></td><td class="num">' + pct(x.interest_percent) + '</td>'
                   : '<td class="num"><input class="num own-val" data-id="' + esc(x.id) + '" style="width:110px" inputmode="decimal" value="' + esc(x.percent == null ? '' : Number(x.percent)) + '" aria-label="Percentage held by ' + esc(x.owner_name) + '"> %</td>') +
            (x.share_of_net == null ? '<td></td>' : moneyCell(x.share_of_net)) + '<td class="num"><button class="danger" data-own-del="' + esc(x.id) + '">Remove</button></td></tr>';
@@ -6793,7 +6794,7 @@ def convert(text, opts_json='{}'):
     if (!units && anyP && Math.abs(totP - 100) > 0.0001) h += '<div class="notice" style="margin:10px 0 0">The percentages add up to ' + pct(Math.round(totP * 10000) / 10000) + ', not 100%.</div>';
     h += '<form class="toolbar" id="ownAdd" style="margin-bottom:0">' + ownerPicker(e, list) +
          rolePick('ownRole', '', '', e.kind) + '<input id="ownVal" class="num" inputmode="decimal" placeholder="' + (units ? esc(label) : 'Percent') + '" aria-label="' + (units ? esc(label) : 'Percent') + '" style="width:120px">' +
-         '<button class="primary">Add Principal</button><span class="error" id="ownErr" style="margin:0"></span></form><div class="muted" style="margin-top:6px;font-size:12px">Choose a name from your Principal List, your entities, or the individuals in Contacts, or pick Add a New Name to type one; new names are added to the list. Tick every role the person holds; the choices follow the entity type shown in the list above. Leave the interest blank for an officer, director or manager who is not an owner. <button type="button" class="link" id="ownToList">Edit Principal List</button></div></div>';
+         '<button class="primary">Add Principal</button><span class="error" id="ownErr" style="margin:0"></span></form><div class="muted" style="margin-top:6px;font-size:12px">Choose a name from your Principal List, your entities, or ' + (con.mine ? 'the contacts that belong with this client (its household, people related to them, and anyone tied to its accounts or entities)' : 'the individuals in Contacts') + ', or pick Add a New Name to type one; new names are added to the list. Tick every role the person holds; the choices follow the entity type shown in the list above. Leave the interest blank for an officer, director or manager who is not an owner. <button type="button" class="link" id="ownToList">Edit Principal List</button></div></div>';
     box.innerHTML = h; $('ownBasis').value = units ? 'units' : 'percent';
     var roleSave = async function (d) { var v = roleShow(d); if (!d.dataset.row) return; var r = await sb.from('entity_owner').update({ role: v || null }).eq('id', d.dataset.row); if (r.error) { window.alert(fail(r.error)); return; }
       own.all.forEach(function (x) { if (x.id === d.dataset.row) x.role = v || null; }); };
@@ -6883,6 +6884,10 @@ def convert(text, opts_json='{}'):
     var w = t.split(/\s+/); return w.length >= 2 && w.length <= 4 ? w[0].replace(/,$/, '') : '';
   }
   function ownFull(n) { var c = ownFind(n); return c && c.short_name ? c.short_name : String(n || ''); }
+  // The name a principal is shown under: a person's Preferred Name (with the last name, when the preferred name is a first name alone),
+  // else the Short Name, else the name as it was entered. Companies, trusts and other entities keep their own names.
+  function ownPrefName(c) { if (!c || (c.contact_nature && c.contact_nature !== 'Indiv')) return ''; var p = String(c.preferred_name || '').trim(); if (!p) return ''; return /\s/.test(p) ? p : [p, String(c.last_name || '').trim()].filter(Boolean).join(' '); }
+  function ownDisp(n) { var c = ownFind(n); return ownPrefName(c) || (c && c.short_name) || String(n || ''); }
   function ownShow(n) {
     var f = ownFirst(n); if (!f) return ownFull(n);
     var me = ownIdent(n), clash = ownDefaults().some(function (d) { return ownIdent(d) !== me && ownFirst(d).toLowerCase() === f.toLowerCase(); });
@@ -7233,7 +7238,7 @@ def convert(text, opts_json='{}'):
   async function entSyncContacts() {
     if (ent.syncing) return; ent.syncing = true;
     try {
-      var first = !ent.conLoaded; if (first) { await loadContacts(); ent.conLoaded = true; }
+      var first = !ent.conLoaded; if (first) { await loadContacts(); ent.conLoaded = true; } if (first && con.mine && own.open && $('ownPanel')) drawOwners();   // the Add Principal list narrows to this client's contacts once they are known
       if (!con.v2) return;
       ent.failed = ent.failed || {};
       var missing = entities.filter(function (e) { return !ent.failed[e.id] && !con.list.some(function (c) { return c.entity_id === e.id; }); }), made = 0, linked = 0, used = {};

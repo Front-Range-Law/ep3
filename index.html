@@ -2719,7 +2719,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '326';
+  var APP_VERSION = '327';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -5469,7 +5469,7 @@ def convert(text, opts_json='{}'):
   // ---------- Activity log: who added, changed or deleted a record, when, and what it said before and after ----------
   var HIST_T = { account: 'Account', account_estate: 'Estate Details', account_vehicle: 'Vehicle Details', account_owner: 'Owned By', account_bank_detail: 'Bank Details', insurance_policy: 'Insurance Details', asset_value: 'Value', txn: 'Transaction', line: 'Transaction Line',
     investment_txn: 'Securities Transaction', reconciliation: 'Reconciliation', scheduled_txn: 'Scheduled Transaction', memorized: 'Memorized Transaction', category: 'Category', tag: 'Tag', contact: 'Contact', contact_address: 'Address',
-    contact_relationship: 'Relationship', contact_alias: 'Other Name', entity: 'Entity', entity_owner: 'Principal', entity_owner_txn: 'Ownership Ledger Entry', household_member: 'Household Member', matter: 'Matter', gift: 'Gift', ultimate_client: 'Ultimate Client',
+    contact_relationship: 'Relationship', contact_alias: 'Other Name', entity: 'Entity', entity_owner: 'Principal', entity_owner_discount: 'Owner Discount', entity_owner_txn: 'Ownership Ledger Entry', household_member: 'Household Member', matter: 'Matter', gift: 'Gift', ultimate_client: 'Ultimate Client',
     app_member: 'Member', app_setting: 'Setting' };
   var HIST_ACT = { add: 'Added', change: 'Changed', 'delete': 'Deleted' };
   var HIST_SKIP = { id: 1, uc_id: 1, created_at: 1, updated_at: 1, created_date: 1, modified_date: 1, modified_by: 1, created_by: 1, updated_by: 1 };
@@ -7364,7 +7364,8 @@ def convert(text, opts_json='{}'):
   async function olLoad(e, touched) {
     if (!$('olPanel')) return; if (ol.ent !== e.id) ol = { ent: e.id, rows: [], ok: true, edit: null, msg: '' };
     var r = await sb.from('entity_owner_txn').select('*').eq('entity_id', e.id).order('txn_date');
-    if (!$('olPanel') || ent.open !== e.id) return;
+    var dq = await sb.from('entity_owner_discount').select('*').eq('entity_id', e.id);
+    if (!$('olPanel') || ent.open !== e.id) return; ol.disc = dq.error ? null : (dq.data || []);   // null: the discount database step has not been run
     if (r.error) { ol.ok = false; ol.rows = []; } else { ol.ok = true; ol.rows = (r.data || []).slice().sort(function (x, y) { return x.txn_date < y.txn_date ? -1 : x.txn_date > y.txn_date ? 1 : String(x.created_at) < String(y.created_at) ? -1 : 1; }); }
     if (touched && ol.ok) { var m = await olSync(e, touched); ol.msg = m; if (/notice ok/.test(m)) { await reloadEntities(); return; } }   // reloading repaints the entity, which loads the ledger again
     olPaint(e); if (own.open === e.id && $('ownPanel') && !$('ownFromLed') === !!ol.rows.length) drawOwners();   // the Principals list shows its ledger button once the ledger is known
@@ -7398,15 +7399,37 @@ def convert(text, opts_json='{}'):
       '<div><label for="olStat">Certificate Status</label><select id="olStat" style="width:auto"><option value=""></option>' + OL_STATUS.map(function (s) { return '<option' + (s === ed.cert_status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>' +
       '<div style="flex:1;min-width:220px"><label for="olNote">Comments</label><input id="olNote" style="width:100%" value="' + esc(ed.comments || '') + '"></div>' +
       '<div><button class="primary" type="submit" id="olSave">' + (ol.edit ? 'Save' : 'Add Entry') + '</button>' + (ol.edit ? ' <button type="button" id="olCancel">Cancel</button>' : '') + '</div></div><div id="olErr" role="alert" style="color:var(--neg);margin-top:6px"></div></form>';
-    if (order.length) h += '<div style="margin-top:14px"><div style="font-weight:600;margin-bottom:4px">Holdings From the Ledger</div><table style="width:auto"><thead><tr><th>' + w.owner + '</th><th>Class</th><th class="num">' + w.qty + '</th>' + (w.pct ? '' : '<th class="num">Share of Total</th>') + '</tr></thead><tbody>' +
-      order.map(function (k) { var x = hold[k]; return '<tr><td>' + nameLink(x.row, x.owner) + '</td><td>' + (x.cls === 'NonVoting' ? 'Non-Voting' : 'Voting') + '</td><td class="num' + (x.q < -0.0000005 ? ' neg' : '') + '">' + num(Math.round(x.q * 1e6) / 1e6) + '</td>' + (w.pct ? '' : '<td class="num">' + (total > 0 ? (Math.round(x.q / total * 1e6) / 1e4) + '%' : '') + '</td>') + '</tr>'; }).join('') +
-      '<tr><td style="font-weight:700">Total</td><td></td><td class="num" style="font-weight:700;border-top:2px solid var(--ink)">' + num(Math.round(total * 1e6) / 1e6) + '</td>' + (w.pct ? '' : '<td></td>') + '</tr></tbody></table>' +
+    // each holding's part of the entity's net value, and what is left of it after the discount typed for that owner and class
+    var netVal = Number(e.assets) + Number(e.debts);
+    var propVal = function (x) { var part = w.pct ? x.q / 100 : (total > 0 ? x.q / total : 0); return Math.round(netVal * part * 100) / 100; };
+    var discRow = function (x) { var k = ownRowKey(x.row); return (ol.disc || []).filter(function (d) { return d.class === x.cls && ownRowKey(d) === k; })[0]; };
+    var discPct = function (x) { var d = discRow(x); return d && d.discount_percent != null ? Number(d.discount_percent) : null; };
+    var discVal = function (x) { return Math.round(propVal(x) * (1 - (discPct(x) || 0) / 100) * 100) / 100; };
+    var sumOf = function (f) { return order.reduce(function (t, k) { return t + f(hold[k]); }, 0); };
+    if (order.length) h += '<div style="margin-top:14px"><div style="font-weight:600;margin-bottom:4px">Holdings From the Ledger</div><table style="width:auto"><thead><tr><th>' + w.owner + '</th><th>Class</th><th class="num">' + w.qty + '</th>' + (w.pct ? '' : '<th class="num">Share of Total</th>') + '<th class="num" title="The owner\u2019s share of the entity\u2019s net value: its assets less its debts">Proportionate Value</th><th class="num">Discount</th><th class="num" title="Proportionate Value less the discount">Discounted Value</th></tr></thead><tbody>' +
+      order.map(function (k) { var x = hold[k]; return '<tr><td>' + nameLink(x.row, x.owner) + '</td><td>' + (x.cls === 'NonVoting' ? 'Non-Voting' : 'Voting') + '</td><td class="num' + (x.q < -0.0000005 ? ' neg' : '') + '">' + num(Math.round(x.q * 1e6) / 1e6) + '</td>' + (w.pct ? '' : '<td class="num">' + (total > 0 ? (Math.round(x.q / total * 1e6) / 1e4) + '%' : '') + '</td>') +
+        moneyCell(propVal(x)) + '<td class="num" style="white-space:nowrap">' + (ol.disc ? '<input class="num" data-ol-disc="' + order.indexOf(k) + '" inputmode="decimal" style="width:90px" autocomplete="off" aria-label="Discount percent for ' + esc(x.owner) + '" value="' + (discPct(x) == null ? '' : discPct(x)) + '"> %' : '') + '</td><td class="num" data-ol-dv="' + order.indexOf(k) + '">' + money(discVal(x)) + '</td></tr>'; }).join('') +
+      '<tr><td style="font-weight:700">Total</td><td></td><td class="num" style="font-weight:700;border-top:2px solid var(--ink)">' + num(Math.round(total * 1e6) / 1e6) + '</td>' + (w.pct ? '' : '<td></td>') + '<td class="num" style="font-weight:700;border-top:2px solid var(--ink)">' + money(sumOf(propVal)) + '</td><td></td><td class="num" id="olDvTot" style="font-weight:700;border-top:2px solid var(--ink)">' + money(sumOf(discVal)) + '</td></tr></tbody></table>' +
+      '<div id="olDiscErr" role="alert" style="color:var(--neg);margin-top:6px"></div>' +
       '<div class="muted" style="margin-top:8px;font-size:13px">Principals follow the ledger: each change here updates the holdings under Principals. <button type="button" id="olApply" style="padding:1px 8px;font-size:12px" data-help="Sets the Principals to the ledger totals again, for instance after a holding was changed by hand under Principals.">Update Principals Now</button></div></div>';
     box.innerHTML = h;
     [].slice.call(box.querySelectorAll('[data-ol-edit]')).forEach(function (b) { b.onclick = function () { ol.edit = b.dataset.olEdit; ol.msg = ''; olPaint(e); if ($('olForm').scrollIntoView) $('olForm').scrollIntoView({ block: 'nearest' }); $('olOwner').focus(); }; });
     [].slice.call(box.querySelectorAll('[data-ol-rowcancel]')).forEach(function (b) { b.onclick = function () { ol.edit = null; ol.msg = ''; olPaint(e); }; });
     [].slice.call(box.querySelectorAll('[data-ol-del]')).forEach(function (b) { b.onclick = async function () { if (!window.confirm('Delete this ledger entry? This cannot be undone.')) return; var gone = ol.rows.filter(function (x) { return x.id === b.dataset.olDel; })[0], r = await sb.from('entity_owner_txn').delete().eq('id', b.dataset.olDel); if (ol.edit === b.dataset.olDel) ol.edit = null;
       if (r.error) { ol.msg = '<div class="notice">' + esc(fail(r.error)) + '</div>'; olLoad(e); } else { ol.msg = ''; olLoad(e, gone ? [gone.owner_name] : []); } }; });
+    // a discount saves as soon as its box is left, and only the figures beside it are redrawn, so a ledger entry being typed below is not lost
+    [].slice.call(box.querySelectorAll('[data-ol-disc]')).forEach(function (i) {
+      i.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); i.blur(); } };
+      i.onchange = async function () {
+        var x = hold[order[Number(i.dataset.olDisc)]], raw = i.value.replace(/[,%\s]/g, ''), v = raw === '' ? null : Number(raw), d = discRow(x), was = discPct(x), say = $('olDiscErr'); say.textContent = '';
+        if (v != null && !(v >= 0 && v <= 100)) { say.textContent = 'Enter the discount as a percent from 0 to 100.'; i.value = was == null ? '' : was; return; }
+        if (v != null) v = Math.round(v * 1e4) / 1e4;
+        if (!d && v == null) return;
+        var c = ownRowCon(x.row), row = d || { id: newId(), entity_id: e.id, owner_name: x.row.owner_name, contact_id: c ? c.id : null, class: x.cls };
+        i.disabled = true; var r = d ? await sb.from('entity_owner_discount').update({ discount_percent: v }).eq('id', d.id) : await sb.from('entity_owner_discount').insert(Object.assign({}, row, { discount_percent: v })); i.disabled = false;
+        if (r.error) { say.textContent = 'The discount was not saved: ' + fail(r.error); i.value = was == null ? '' : was; return; }
+        row.discount_percent = v; if (!d) ol.disc.push(row);
+        var cell = box.querySelector('[data-ol-dv="' + i.dataset.olDisc + '"]'); if (cell) cell.textContent = money(discVal(x)); if ($('olDvTot')) $('olDvTot').textContent = money(sumOf(discVal)); }; });
     if ($('olCancel')) $('olCancel').onclick = function () { ol.edit = null; olPaint(e); };
     $('olForm').onsubmit = async function (ev) { ev.preventDefault(); var err = $('olErr'); err.textContent = '';
       var q = Number(String($('olQty').value).replace(/[,%\s]/g, '')), name = $('olOwner').value.replace(/\s+/g, ' ').trim();

@@ -2712,7 +2712,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '321';
+  var APP_VERSION = '322';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -6833,7 +6833,7 @@ def convert(text, opts_json='{}'):
       (ol.ent === e.id && ol.ok && ol.rows.length ? '<button type="button" id="ownFromLed" data-help="Sets each principal\u2019s holding to what the Ownership Ledger adds up to: starting balances and issues, less surrenders. A principal the ledger does not name is left as it is. Use it once the ledger is complete, or after a holding was changed here by hand.">Update Ownership From Ledger</button><span class="muted" style="font-size:13px">' + ol.rows.length + (ol.rows.length === 1 ? ' Ledger Entry' : ' Ledger Entries') + '</span>' : '') + '</div>' + (own.note && own.noteFor === e.id ? own.note : '');
     h += '<table><thead><tr><th>Name</th><th>Roles</th>' + (units ? '<th class="num">' + esc(label.charAt(0).toUpperCase() + label.slice(1)) + '</th>' : '') + '<th class="num">Interest</th><th class="num">Share of Net Value</th><th></th></tr></thead><tbody>';
     list.forEach(function (x) {
-      var shownAs = x.owner_entity_id ? x.owner_name : ownDisp(x.owner_name);
+      var shownAs = ownRowDisp(x);
       h += '<tr><td' + (shownAs !== x.owner_name ? ' title="Entered as ' + esc(x.owner_name) + '"' : '') + ' data-own-shown>' + esc(shownAs) + (x.owner_entity_id ? ' <span class="tag">Entity</span>' : '') + '</td><td>' + rolePick('rp_' + x.id, x.role, x.id, e.kind) + '</td>' +
            (units ? '<td class="num"><input class="num own-val" data-id="' + esc(x.id) + '" style="width:130px" inputmode="decimal" value="' + esc(x.units == null ? '' : Number(x.units)) + '" aria-label="' + esc(label) + ' held by ' + esc(x.owner_name) + '"></td><td class="num">' + pct(x.interest_percent) + '</td>'
                   : '<td class="num"><input class="num own-val" data-id="' + esc(x.id) + '" style="width:110px" inputmode="decimal" value="' + esc(x.percent == null ? '' : Number(x.percent)) + '" aria-label="Percentage held by ' + esc(x.owner_name) + '"> %</td>') +
@@ -6873,7 +6873,9 @@ def convert(text, opts_json='{}'):
       var link = entities.filter(function (x) { return x.name.toLowerCase() === name.toLowerCase() && x.id !== e.id; })[0];
       if (name.toLowerCase() === e.name.toLowerCase()) { $('ownErr').textContent = 'An entity cannot own itself.'; return; }
       var row = { entity_id: e.id, owner_name: name, role: roleValue($('ownRole')) || null, owner_entity_id: link ? link.id : null, sort_order: list.length };
-      row[units ? 'units' : 'percent'] = num;
+      row[units ? 'units' : 'percent'] = num; var rc = link ? null : ownFind(name);
+      if (rc && list.some(function (o) { return ownRowKey(o) === 'c:' + rc.id; })) { $('ownErr').textContent = ownRowDisp({ owner_name: name }) + ' is already listed for this entity. Change the roles or the interest on that row instead.'; return; }
+      if (rc && ownCidOk()) row.contact_id = rc.id;
       if (isNew && !link && own.peopleOk && !(own.people || []).some(function (x) { return x.name.toLowerCase() === name.toLowerCase(); })) {
         var pr = await sb.from('owner_person').insert({ name: name, sort_order: (own.people || []).length });
         if (pr.error && !/duplicate|unique/i.test(fail(pr.error))) { $('ownErr').textContent = fail(pr.error); return; }
@@ -6926,6 +6928,11 @@ def convert(text, opts_json='{}'):
   }
   // one key per person: two spellings that reach the same contact are one owner
   function ownIdent(n) { var c = ownFind(n); return c ? 'c:' + c.id : 'n:' + ownNorm(n); }
+  // A principal or ledger row is identified by its contact's id when it has one, else by the contact its name reaches, else by the name itself.
+  function ownRowCon(r) { var c = r && r.contact_id ? (own.contacts || []).filter(function (x) { return x.id === r.contact_id; })[0] : null; return c || (r && !r.owner_entity_id ? ownFind(r.owner_name) : null); }
+  function ownRowKey(r) { if (r.owner_entity_id) return 'e:' + r.owner_entity_id; var c = ownRowCon(r); return c ? 'c:' + c.id : 'n:' + ownNorm(r.owner_name); }
+  function ownRowDisp(r) { if (r.owner_entity_id) return r.owner_name; var c = ownRowCon(r); return ownPrefName(c) || (c && c.short_name) || String(r.owner_name || ''); }
+  function ownCidOk() { return (own.all || []).some(function (x) { return Object.prototype.hasOwnProperty.call(x, 'contact_id'); }) || (ol.rows || []).some(function (x) { return Object.prototype.hasOwnProperty.call(x, 'contact_id'); }); }
   var OWN_ORG = /\b(llc|l\.l\.c|pllc|inc|corp|corporation|company|co|trust|trustee|estate|partnership|lp|llp|ltd|foundation|bank|colony|church|association|fund|plan)\b/i;
   // An individual's preferred first name; a company, trust or other entity keeps its name.
   function ownFirst(n) {
@@ -7309,22 +7316,33 @@ def convert(text, opts_json='{}'):
   // Principals follow the ledger: after any ledger change, each owner's holding is set to its ledger total.
   // touched: owners named in the change, so one whose last entry was removed is set to zero. Principals never in the ledger are left alone.
   async function olSync(e, touched) {
-    var w = olWords(e), units = e.ownership_basis === 'units', per = {}, ord = [], total = 0;
-    ol.rows.forEach(function (r) { var n = r.owner_name.toLowerCase(), q = (r.action === 'Surrender' ? -1 : 1) * Number(r.quantity); if (!per[n]) { per[n] = { owner: r.owner_name, q: 0 }; ord.push(n); } per[n].q += q; total += q; });
-    (touched || []).forEach(function (t) { var n = String(t || '').toLowerCase(); if (n && !per[n]) { per[n] = { owner: t, q: 0, gone: true }; ord.push(n); } });
+    var w = olWords(e), units = e.ownership_basis === 'units', per = {}, ord = [], total = 0, cidOk = ownCidOk();
+    ol.rows.forEach(function (r) { var n = ownRowKey(r), q = (r.action === 'Surrender' ? -1 : 1) * Number(r.quantity); if (!per[n]) { per[n] = { owner: r.owner_name, q: 0 }; ord.push(n); } per[n].q += q; total += q; });
+    (touched || []).forEach(function (t) { var n = t ? ownRowKey({ owner_name: t }) : ''; if (n && !per[n]) { per[n] = { owner: t, q: 0, gone: true }; ord.push(n); } });
     var fmt = function (v) { return Number(Math.round(v * 1e6) / 1e6).toLocaleString('en-US', { maximumFractionDigits: 6 }) + (w.pct ? '%' : ''); };
+    var shown = function (n) { return ownRowDisp({ owner_name: per[n].owner }); };
     var bad = ord.filter(function (n) { return per[n].q < -0.0000005; })[0];
-    if (bad) return '<div class="notice">Principals were not updated: ' + esc(per[bad].owner) + ' comes to ' + fmt(per[bad].q) + ' in the ledger, which cannot be a holding. Correct the ledger and they will update.</div>';
+    if (bad) return '<div class="notice">Principals were not updated: ' + esc(shown(bad)) + ' comes to ' + fmt(per[bad].q) + ' in the ledger, which cannot be a holding. Correct the ledger and they will update.</div>';
     if (w.pct && total > 100.000001) return '<div class="notice">Principals were not updated: the ledger adds up to ' + fmt(total) + ', which is more than 100%. Correct the ledger and they will update.</div>';
     // a ledger kept in shares feeds a percent-based entity as each owner's share of the total
     var val = function (q) { q = Math.max(0, q); return units || w.pct ? Math.round(q * 1e6) / 1e6 : (total > 0 ? Math.round(q / total * 1e8) / 1e6 : 0); };
-    var cur = ownersOf(e.id), fails = [], changed = 0, col = units ? 'units' : 'percent';
-    for (var i = 0; i < ord.length; i++) { var x = per[ord[i]], v = val(x.q), row = cur.filter(function (o) { return o.owner_name.toLowerCase() === ord[i]; })[0];
-      if (row ? Math.abs(Number(row[col] || 0) - v) < 0.0000005 : x.gone) continue;
-      var set = { as_of: today() }; set[col] = v;
+    var cur = ownersOf(e.id), fails = [], changed = 0, merged = 0, col = units ? 'units' : 'percent';
+    // the same person listed twice under Principals (two spellings of one contact) becomes one row: the first is kept, and a later one is
+    // removed when it carries no role and no notes, which is what a row added by an earlier update looks like
+    var firstOf = {}, extra = [];
+    cur.forEach(function (o) { var k = ownRowKey(o); if (!firstOf[k]) firstOf[k] = o; else extra.push(o); });
+    for (var d = 0; d < extra.length; d++) { var dup = extra[d], keep = firstOf[ownRowKey(dup)]; if (!per[ownRowKey(dup)] || dup.role || dup.notes) continue;
+      var dr = await sb.from('entity_owner').delete().eq('id', dup.id); if (dr.error) fails.push(dup.owner_name + ': ' + fail(dr.error)); else { merged++; changed++; } }
+    for (var i = 0; i < ord.length; i++) { var x = per[ord[i]], v = val(x.q), row = firstOf[ord[i]], cid = ord[i].indexOf('c:') === 0 ? ord[i].slice(2) : null;
+      var same = row && Math.abs(Number(row[col] || 0) - v) < 0.0000005, tag = !!(row && cidOk && cid && row.contact_id !== cid);
+      if (row ? (same && !tag) : x.gone) continue;
+      var set = {}; if (!same || !row) { set.as_of = today(); set[col] = v; } if (cidOk && cid) set.contact_id = cid;
       var r = row ? await sb.from('entity_owner').update(set).eq('id', row.id) : await sb.from('entity_owner').insert(Object.assign({ entity_id: e.id, owner_name: x.owner, sort_order: cur.length + i }, set));
-      if (r.error) fails.push(x.owner + ': ' + fail(r.error)); else changed++; }
-    return fails.length ? '<div class="notice">Principals could not be updated: ' + fails.map(esc).join('; ') + '</div>' : changed ? '<div class="notice ok">Principals were updated from the ledger.</div>' : '';
+      if (r.error) fails.push(x.owner + ': ' + fail(r.error)); else if (!same || !row) changed++; }
+    // ledger entries learn their contact's id as well, so a later change of spelling does not split an owner
+    if (cidOk) { var byCid = {}; ol.rows.forEach(function (r) { if (r.contact_id) return; var c = ownRowCon(r); if (c) (byCid[c.id] = byCid[c.id] || []).push(r.id); });
+      for (var k in byCid) { var lr = await sb.from('entity_owner_txn').update({ contact_id: k }).in('id', byCid[k]); if (!lr.error) ol.rows.forEach(function (r) { if (byCid[k].indexOf(r.id) >= 0) r.contact_id = k; }); } }
+    return fails.length ? '<div class="notice">Principals could not be updated: ' + fails.map(esc).join('; ') + '</div>' : changed ? '<div class="notice ok">Principals were updated from the ledger.' + (merged ? ' ' + merged + (merged === 1 ? ' duplicate principal was' : ' duplicate principals were') + ' combined with the principal for the same contact.' : '') + '</div>' : '';
   }
   async function olLoad(e, touched) {
     if (!$('olPanel')) return; if (ol.ent !== e.id) ol = { ent: e.id, rows: [], ok: true, edit: null, msg: '' };
@@ -7340,12 +7358,12 @@ def convert(text, opts_json='{}'):
     if (!ol.ok) { box.innerHTML = '<div class="notice">The ownership ledger needs the Ownership Ledger database step, which has not been run yet.</div>'; return; }
     var num = function (v) { return Number(v).toLocaleString('en-US', { maximumFractionDigits: 6 }) + (w.pct ? '%' : ''); };
     // what each owner holds according to the ledger: starting balances and issues, less surrenders
-    var hold = {}, order = []; ol.rows.forEach(function (r) { var k = r.owner_name.toLowerCase() + '\u0000' + r.class; if (!hold[k]) { hold[k] = { owner: r.owner_name, cls: r.class, q: 0 }; order.push(k); } hold[k].q += (r.action === 'Surrender' ? -1 : 1) * Number(r.quantity); });
+    var hold = {}, order = []; ol.rows.forEach(function (r) { var k = ownRowKey(r) + '\u0000' + r.class; if (!hold[k]) { hold[k] = { owner: ownRowDisp(r), cls: r.class, q: 0 }; order.push(k); } hold[k].q += (r.action === 'Surrender' ? -1 : 1) * Number(r.quantity); });
     var total = order.reduce(function (t, k) { return t + hold[k].q; }, 0);
     var run = 0, byCls = { Voting: 0, NonVoting: 0 };   // running balance of everything outstanding, all owners together, in date order
     var ed = ol.edit ? (ol.rows.filter(function (r) { return r.id === ol.edit; })[0] || {}) : {}, names = {}; ownersOf(e.id).forEach(function (o) { names[o.owner_name] = 1; }); ol.rows.forEach(function (r) { names[r.owner_name] = 1; });
     var h = ol.msg + (ol.rows.length ? '<table id="olTable"><thead><tr><th>Date</th><th>' + w.owner + '</th><th>Action</th><th>Class</th><th>Certificate No.</th><th class="num">' + w.qty + '</th><th class="num" title="Total outstanding for all ' + w.owner.toLowerCase() + 's after the entry">Balance</th><th>Certificate Status</th><th>Comments</th><th></th></tr></thead><tbody>' +
-        ol.rows.map(function (r) { var chg = (r.action === 'Surrender' ? -1 : 1) * Number(r.quantity); run = Math.round((run + chg) * 1e6) / 1e6; byCls[r.class === 'NonVoting' ? 'NonVoting' : 'Voting'] += chg; return '<tr' + (r.id === ol.edit ? ' style="background:#fff8e1"' : '') + '><td style="white-space:nowrap">' + fmtDate(r.txn_date) + '</td><td>' + esc(r.owner_name) + '</td><td>' + esc((acts.filter(function (a) { return a[0] === r.action; })[0] || ['', r.action])[1]) + '</td><td>' + (r.class === 'NonVoting' ? 'Non-Voting' : 'Voting') + '</td><td>' + esc(r.cert_no || '') + '</td><td class="num' + (r.action === 'Surrender' ? ' neg' : '') + '">' + (r.action === 'Surrender' ? '-' : '') + num(r.quantity) + '</td><td class="num' + (run < -0.0000005 ? ' neg' : '') + '">' + num(run) + '</td><td>' + esc(r.cert_status || '') + '</td><td>' + esc(r.comments || '') + '</td>' +
+        ol.rows.map(function (r) { var chg = (r.action === 'Surrender' ? -1 : 1) * Number(r.quantity); run = Math.round((run + chg) * 1e6) / 1e6; byCls[r.class === 'NonVoting' ? 'NonVoting' : 'Voting'] += chg; return '<tr' + (r.id === ol.edit ? ' style="background:#fff8e1"' : '') + '><td style="white-space:nowrap">' + fmtDate(r.txn_date) + '</td><td' + (ownRowDisp(r) !== r.owner_name ? ' title="Entered as ' + esc(r.owner_name) + '"' : '') + ' data-ol-shown>' + esc(ownRowDisp(r)) + '</td><td>' + esc((acts.filter(function (a) { return a[0] === r.action; })[0] || ['', r.action])[1]) + '</td><td>' + (r.class === 'NonVoting' ? 'Non-Voting' : 'Voting') + '</td><td>' + esc(r.cert_no || '') + '</td><td class="num' + (r.action === 'Surrender' ? ' neg' : '') + '">' + (r.action === 'Surrender' ? '-' : '') + num(r.quantity) + '</td><td class="num' + (run < -0.0000005 ? ' neg' : '') + '">' + num(run) + '</td><td>' + esc(r.cert_status || '') + '</td><td>' + esc(r.comments || '') + '</td>' +
           '<td style="white-space:nowrap">' + (r.id === ol.edit ? '<button type="submit" form="olForm" class="primary" data-ol-rowsave style="padding:2px 9px;font-size:12px">Save</button> <button type="button" data-ol-rowcancel style="padding:2px 9px;font-size:12px">Cancel</button>' : '<button type="button" data-ol-edit="' + esc(r.id) + '" style="padding:2px 9px;font-size:12px">Edit</button> <button type="button" class="danger" data-ol-del="' + esc(r.id) + '" style="padding:2px 9px;font-size:12px">Delete</button>') + '</td></tr>'; }).join('') + '</tbody><tfoot id="olFoot">' +
           (Math.abs(byCls.NonVoting) > 0.0000005 ? [['Voting', byCls.Voting], ['Non-Voting', byCls.NonVoting]].map(function (c) { var v = Math.round(c[1] * 1e6) / 1e6; return '<tr><td colspan="6" class="num muted">' + c[0] + '</td><td class="num' + (v < 0 ? ' neg' : '') + '">' + num(v) + '</td><td colspan="3"></td></tr>'; }).join('') : '') +
           '<tr style="font-weight:700;border-top:2px solid var(--line)"><td colspan="6">Total Outstanding</td><td class="num' + (run < -0.0000005 ? ' neg' : '') + '">' + num(run) + '</td><td colspan="3"></td></tr></tfoot></table>'
@@ -7375,6 +7393,7 @@ def convert(text, opts_json='{}'):
       if (!name) { err.textContent = 'Enter the ' + w.owner.toLowerCase() + '.'; return; } if (!$('olDate').value) { err.textContent = 'Enter the transaction date.'; return; }
       if (!isFinite(q) || q < 0 || $('olQty').value.trim() === '') { err.textContent = 'Enter the ' + w.qty.toLowerCase() + ' as a number.'; return; }
       var vals = { owner_name: name, txn_date: $('olDate').value, action: $('olAct').value, class: $('olClass').value, cert_no: $('olCert').value.trim() || null, quantity: q, cert_status: $('olStat').value || null, comments: $('olNote').value.trim() || null };
+      if (ownCidOk()) { var lc = ownFind(name); vals.contact_id = lc ? lc.id : null; }
       $('olSave').disabled = true;
       var r = ol.edit ? await sb.from('entity_owner_txn').update(vals).eq('id', ol.edit) : await sb.from('entity_owner_txn').insert(Object.assign({ entity_id: e.id }, vals));
       if (r.error) { $('olSave').disabled = false; err.textContent = fail(r.error); return; }

@@ -1658,7 +1658,7 @@ def convert(text, opts_json='{}'):
       if (e.notes && low(er.notes).indexOf(low(e.notes)) < 0) add('entity.notes', er.notes ? 'Notes (Added Below What Is There)' : 'Notes', e.notes, er.notes, 'add', { table: 'entity', key: 'id', id: er.id, col: 'notes', val: er.notes ? er.notes + '\n' + e.notes : e.notes });
       var ein = hdEin(e.ein), curE = ex.tax[er.id] || ''; if (ein && ein.replace(/\D/g, '') !== String(curE).replace(/\D/g, '')) add('ein', 'EIN', ein, curE, curE ? 'differ' : 'add', function (ctx) { return hdTax(er.id, ein, ctx.must); });
       if (c) { cols(add, 'contact', c, 'id', [['org_state', 'State Organized', e.orgState], ['org_date', 'Date of Organization', e.orgDate], ['shares_authorized', 'Authorized Shares', e.sharesAuth], ['shares_issued', 'Shares Issued & Outstanding', e.sharesIss], ['contact_role', 'Role', e.roleCode, hdRoleName]].concat(con.more ? [['tm_sys_id', 'Time Matters ID', e.tm]] : [])); shared(add, e, c, false); }
-      if (e.ledger.length && !ex.led[er.id]) add('ledger', 'Ownership Ledger', e.ledger.length + (e.fromSummary ? (e.ledger.length === 1 ? ' Starting Balance' : ' Starting Balances') : (e.ledger.length === 1 ? ' Entry' : ' Entries')) + ': ' + e.ledger.map(function (r) { return r.owner_name + ' ' + Number(r.quantity).toLocaleString('en-US', { maximumFractionDigits: 4 }) + (e.basis === 'percent' ? '%' : ''); }).join(', '), 'No Entries', 'add', function (ctx) { return hdLedger(er.id, e, ctx.must); });
+      if (e.ledger.length && !ex.led[er.id]) add('ledger', 'Ownership Ledger', e.ledger.length + (e.fromSummary ? (e.ledger.length === 1 ? ' Starting Balance' : ' Starting Balances') : (e.ledger.length === 1 ? ' Entry' : ' Entries')) + ': ' + e.ledger.map(function (r) { return r.owner_name + ' ' + Number(r.quantity).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + (e.basis === 'percent' ? '%' : ''); }).join(', '), 'No Entries', 'add', function (ctx) { return hdLedger(er.id, e, ctx.must); });
       if (c) [['trustee', 'Trustee', e.trustee, 'TRTE', null], ['pr', 'Personal Representative', hd.more2 ? e.pr : null, 'PREP', null], ['agent', 'Authorized Agent', e.agent && e.agent.name, 'OFCR', e.agent && e.agent.title]].forEach(function (t) { if (!t[2]) return; var who = (con.list || []).filter(function (x) { return low(x.full_name) === low(t[2]); })[0];
         if (who && (con.rels || []).some(function (x) { return x.contact_id_a === who.id && x.contact_id_b === c.id && x.rel_type_code === t[3]; })) return;
         add(t[0], t[1], t[2] + (t[4] ? ', ' + t[4] : ''), '', 'add', function (ctx) { return hdNamed(t[2], t[4], c.id, t[3], ctx); }); }); });
@@ -1739,7 +1739,7 @@ def convert(text, opts_json='{}'):
     if (d.ents.length) h += '<div style="font-weight:600;margin:12px 0 4px">Entities</div><table id="hdEnts" style="width:auto"><thead><tr><th>' + allBox('e', d.ents) + '</th><th>Name</th><th>Type</th><th>State</th><th>Ownership Ledger</th><th>Status</th></tr></thead><tbody>' + d.ents.map(function (e, i) {
       return '<tr><td>' + box('e', i, e.on, !!e.entity) + '</td><td>' + esc(e.name) + hdSrcBtn('e', i, e) + '</td><td>' + (e.entity ? esc(KIND_NAMES[e.entity.kind] || e.entity.kind || '') : '<select data-hd-ekind="' + i + '" aria-label="Type of ' + esc(e.name) + '" style="width:auto">' + kindOptions(e.kind) + '</select>') +
           (e.entity ? '' : e.guess ? '<div class="muted" style="max-width:260px">' + (e.code ? 'HotDocs type \u201C' + esc(e.code) + '\u201D is not one the app knows. ' : 'No type in the answer file. ') + 'Chosen from the name; change it if wrong.</div>' : e.odd ? '<div data-hd-warn style="color:#8a5a00;max-width:260px">Check: HotDocs says ' + esc(KIND_NAMES[HD_KIND[e.nature]] || e.nature) + ', but the name reads as ' + esc(KIND_NAMES[e.odd]) + '.</div>' : '') + '</td><td>' + esc(e.orgState || '') + '</td>' +
-        '<td>' + (e.ledger.length ? (e.fromSummary ? '<div class="muted">Starting Balances From the Ownership Summary</div>' : '') + e.ledger.map(function (r) { return esc(r.owner_name) + ': ' + Number(r.quantity).toLocaleString('en-US', { maximumFractionDigits: 4 }) + (e.basis === 'percent' ? '%' : '') + ', ' + fmtDate(r.txn_date); }).join('<br>') : '<span class="muted">None</span>') + '</td>' +
+        '<td>' + (e.ledger.length ? (e.fromSummary ? '<div class="muted">Starting Balances From the Ownership Summary</div>' : '') + e.ledger.map(function (r) { return esc(r.owner_name) + ': ' + Number(r.quantity).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + (e.basis === 'percent' ? '%' : '') + ', ' + fmtDate(r.txn_date); }).join('<br>') : '<span class="muted">None</span>') + '</td>' +
         '<td class="muted">' + (e.entity ? 'Already an Entity' : 'New') + hdUpdBtn('e', i, e) + '</td></tr>' + hdUpdRow('e', i, e, 5) + hdSrcRow(e, 5, true, false); }).join('') + '</tbody></table>';
     if (d.matter) h += '<div style="font-weight:600;margin:12px 0 4px">Matter</div><table id="hdMatter" style="width:auto"><tbody><tr><td>' + box('m', 0, d.matter.on, d.matter.have) + '</td><td>' + esc([d.matter.client, d.matter.description].filter(Boolean).join(' - ') + ' (' + d.matter.number + ')') + '</td><td class="muted">' + (d.matter.have ? 'Already a Matter' : 'New') + '</td></tr></tbody></table>';
     if (d.assets.length) h += '<div style="font-weight:600;margin:12px 0 4px">Assets &amp; Liabilities</div><table id="hdAssets" style="width:auto"><thead><tr><th>' + allBox('a', d.assets) + '</th><th>Description</th><th>706 Schedule</th><th>Owner</th><th class="num">Value</th><th>Goes In</th><th>Status</th></tr></thead><tbody>' + d.assets.map(function (a, i) {
@@ -2693,7 +2693,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '319';
+  var APP_VERSION = '320';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -4181,7 +4181,7 @@ def convert(text, opts_json='{}'):
   function secMissing(e) { return /schema cache|Could not find the function/i.test(fail(e)); }
   var SEC_NEEDS = 'Securities transactions need the Securities Transactions database step (version 2), which has not been run yet.';
   function secNum(v) { v = String(v == null ? '' : v).replace(/[$,\s]/g, ''); if (v === '') return null; var n = Number(v); return isFinite(n) ? n : NaN; }
-  function secShares(n) { return Number(n).toLocaleString('en-US', { maximumFractionDigits: 6 }); }
+  function secShares(n) { return Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 }); }
   async function secForm(ed) {   // ed: an existing entry to change (from security_txn_get), or nothing for a new one
     var a = current, box = $('secEntry'); if (!a || !box) return;
     box.innerHTML = '<div class="entry"><span class="muted">Loading the securities list...</span></div>';
@@ -4324,7 +4324,7 @@ def convert(text, opts_json='{}'):
   function irrTd(x) { if (!x) return '<td></td>';
     var tip = 'Money in ' + money(x.invested) + ', money out ' + money(x.received) + ', held now ' + money(x.value) + (x.since ? ', since ' + fmtDate(x.since) : '') + '.' + (x.partial ? ' Incomplete: shares went in or out on a day with no price on file, what is held has no price, or the entries do not give a single rate.' : '');
     if (x.irr == null) return '<td class="num muted" title="' + esc(tip) + '">' + (x.partial ? 'Incomplete' : '') + '</td>';
-    var v = Number(x.irr); return '<td class="num' + (v < 0 ? ' neg' : '') + '" title="' + esc(tip) + '">' + (v > 9.99 ? 'Over 999%' : (v * 100).toFixed(1) + '%') + (x.partial ? '<span class="muted" title="' + esc(tip) + '">*</span>' : '') + '</td>'; }
+    var v = Number(x.irr); return '<td class="num' + (v < 0 ? ' neg' : '') + '" title="' + esc(tip) + '">' + (v > 9.99 ? 'Over 999%' : (v * 100).toFixed(2) + '%') + (x.partial ? '<span class="muted" title="' + esc(tip) + '">*</span>' : '') + '</td>'; }
   var HOLD_SORT = { irr: function (x) { return x.irr == null ? null : x.irr; }, day: function (x) { return x.dayPct == null ? null : x.dayPct; }, security: function (x) { return x.security || ''; }, gain: function (x) { return x.price == null || x.gain == null ? null : Number(x.gain); } };
   async function loadHoldings(a) {
     try {
@@ -4341,7 +4341,7 @@ def convert(text, opts_json='{}'):
       rows = sortList(rows, holdSort, HOLD_SORT);
       rows.forEach(function (x) {
         var np = x.price == null;
-        h += '<tr><td>' + esc(x.security) + '</td><td>' + esc(x.symbol) + '</td><td class="num">' + Number(x.shares).toLocaleString('en-US', { maximumFractionDigits: 3 }) + '</td><td class="num">' + (np ? '<span class="muted">No Price</span>' : Number(x.price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })) +
+        h += '<tr><td>' + esc(x.security) + '</td><td>' + esc(x.symbol) + '</td><td class="num">' + Number(x.shares).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) + '</td><td class="num">' + (np ? '<span class="muted">No Price</span>' : Number(x.price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })) +
              '</td><td>' + fmtDate(x.price_as_of) + '</td>' + (hasDay ? dayCells(x) : '') + moneyCell(x.cost_basis) + (np ? '<td class="num muted">At Cost</td><td></td>' : moneyCell(x.market_value) + moneyCell(x.gain)) + (irr ? irrTd(irr[x.security_id]) : '') + '<td class="pxw" data-sec="' + esc(x.security_id) + '"></td></tr>';
       });
       if (px.skipAcct !== a.id) { px.skipAcct = a.id; px.skipOpen = false; }
@@ -4657,6 +4657,20 @@ def convert(text, opts_json='{}'):
   })();
   var SCHED_FREQ = [['', 'Does Not Repeat'], ['weekly', 'Weekly'], ['every_2_weeks', 'Every 2 Weeks'], ['twice_monthly', 'Twice a Month'], ['monthly', 'Monthly'], ['every_2_months', 'Every 2 Months'], ['quarterly', 'Quarterly'], ['twice_yearly', 'Twice a Year'], ['yearly', 'Yearly'], ['once', 'One Time, on a Later Date']];
   var today = function () { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  // Number boxes read 123,456.78 whenever they are not being typed in. The commas come off the moment a box is clicked into, and off every
+  // box just before anything reads them (a click, a keystroke, a save), so the code that reads a box sees what it always has.
+  (function () {
+    var boxes = function () { return [].slice.call(document.querySelectorAll('input[inputmode="decimal"]')).filter(function (el) { return el.id !== 'calcExp' && el.type !== 'hidden'; }); };
+    var places = function (el) { var lb = el.id ? document.querySelector('label[for="' + el.id + '"]') : null, t = (el.className + ' ' + el.id + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.placeholder || '') + ' ' + (lb ? lb.textContent : '') + ' ' + Object.keys(el.dataset).join(' ')).toLowerCase(); return /own-val|ownval|percent|pct|%|share|unit|quantity|qty|price|rate|ratio|discount/.test(t) ? 6 : 2; };
+    var plain = function (el) { var v = el.value; if (v.indexOf(',') >= 0 && /^-?[\d,]*\.?\d*$/.test(v.trim())) el.value = v.replace(/,/g, '').trim(); };
+    var pretty = function (el) { if (el === document.activeElement) return; var v = el.value.replace(/[,\s]/g, ''); if (!/^-?(\d+\.?\d*|\.\d+)$/.test(v)) return; var n = Number(v); if (!isFinite(n)) return;
+      var out = n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: places(el) }); if (out !== el.value) el.value = out; };
+    var timer = null, later = function () { if (timer) return; timer = setTimeout(function () { timer = null; boxes().forEach(pretty); }, 0); };
+    ['submit', 'click', 'input', 'change'].forEach(function (ev) { document.addEventListener(ev, function () { boxes().forEach(plain); later(); }, true); });
+    document.addEventListener('focusin', function (ev) { var el = ev.target; if (el && el.tagName === 'INPUT' && el.getAttribute('inputmode') === 'decimal') { var all = el.selectionStart === 0 && el.selectionEnd === el.value.length && el.value !== ''; plain(el); if (all) try { el.select(); } catch (e) { } } later(); }, true);
+    document.addEventListener('focusout', later, true);
+    try { new MutationObserver(later).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { }
+  })();
   var parseAmt = function (v) { v = String(v == null ? '' : v).replace(/[$,\s]/g, ''); if (v === '') return null; var n = Number(v); return isFinite(n) ? Math.round(n * 100) / 100 : NaN; };
   function lineRow(l) {
     l = l || {};
@@ -5806,7 +5820,7 @@ def convert(text, opts_json='{}'):
     box.innerHTML = '<form class="entry" id="balForm" style="display:block"><h4>Update ' + word + '</h4><div style="display:flex;flex-wrap:wrap;gap:12px 14px;align-items:flex-end">' +
       '<div><label for="balDate">As of Date</label><input type="date" id="balDate" required value="' + today() + '" style="width:auto"></div>' +
       '<div><label for="balAmt"' + (debt ? ' data-help="What is owed, as a positive number."' : '') + '>' + word + '</label><input type="text" id="balAmt" inputmode="decimal" required style="width:150px" placeholder="0.00"></div>' +
-      '<div><label for="balSrc" data-help="Where the figure came from, such as a statement or an appraisal.">Source</label><input type="text" id="balSrc" style="width:200px"></div>' +
+      '<div><label for="balSrc" data-help="Where the figure came from. The same list as Value Source under Estate Details, which is the HotDocs list.">Value Source</label><select id="balSrc" style="width:200px"><option value=""></option>' + EST_SRC.map(function (o) { return '<option value="' + o[0] + '">' + esc(o[1]) + '</option>'; }).join('') + '</select></div>' +
       '<div style="flex:1;min-width:200px"><label for="balNote">Note</label><input type="text" id="balNote"></div>' +
       '<div><button type="submit" class="primary" id="balSave">Update</button></div></div><div id="balMsg" role="status" style="margin-top:6px"></div></form>' +
       '<h3 style="margin:16px 0 6px;font-size:15px">' + word + ' History</h3><div id="balHist" class="muted">Loading\u2026</div>';
@@ -5814,12 +5828,12 @@ def convert(text, opts_json='{}'):
     $('balForm').onsubmit = async function (ev) { ev.preventDefault(); var v = parseAmt($('balAmt').value);
       if (v == null || !isFinite(v)) { $('balMsg').innerHTML = '<span style="color:var(--neg)">Enter the ' + word.toLowerCase() + ' as a number.</span>'; $('balAmt').focus(); return; }
       $('balSave').disabled = true;
-      try { await rpc('inventory_set_value', { p_account: a.id, p_balance: debt ? -Math.abs(v) : v, p_as_of: $('balDate').value || today(), p_source: $('balSrc').value.trim(), p_note: $('balNote').value.trim() }); await refreshAccountsOnly(); await openAccount(a.id); }
+      try { await rpc('inventory_set_value', { p_account: a.id, p_balance: debt ? -Math.abs(v) : v, p_as_of: $('balDate').value || today(), p_source: $('balSrc').value, p_note: $('balNote').value.trim() }); await refreshAccountsOnly(); await openAccount(a.id); }
       catch (e) { $('balSave').disabled = false; $('balMsg').innerHTML = '<span style="color:var(--neg)">' + esc(fail(e)) + '</span>'; } };
     try { var r = await sb.from('asset_value').select('as_of,value,source,note').eq('account_id', a.id).order('as_of', { ascending: false }); if (r.error) throw r.error; if (!current || current.id !== a.id || !$('balHist')) return;
       var rows = r.data || [], extra = (Number(a.line_count) || 0) - rows.length;
-      $('balHist').className = ''; $('balHist').innerHTML = (rows.length ? '<table id="balTable" style="width:auto"><thead><tr><th>As of Date</th><th class="num">' + word + '</th><th>Source</th><th>Note</th></tr></thead><tbody>' + rows.map(function (x) { var val = debt ? -Number(x.value) : Number(x.value);
-          return '<tr><td>' + fmtDate(x.as_of) + '</td><td class="num' + (val < -0.004 ? ' neg' : '') + '">' + money(val) + '</td><td>' + esc(x.source || '') + '</td><td>' + esc(x.note || '') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="muted">No ' + word.toLowerCase() + ' has been entered yet.</div>') +
+      $('balHist').className = ''; $('balHist').innerHTML = (rows.length ? '<table id="balTable" style="width:auto"><thead><tr><th>As of Date</th><th class="num">' + word + '</th><th>Value Source</th><th>Note</th></tr></thead><tbody>' + rows.map(function (x) { var val = debt ? -Number(x.value) : Number(x.value);
+          return '<tr><td>' + fmtDate(x.as_of) + '</td><td class="num' + (val < -0.004 ? ' neg' : '') + '">' + money(val) + '</td><td>' + esc(estLabel(EST_SRC, x.source) || x.source || '') + '</td><td>' + esc(x.note || '') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="muted">No ' + word.toLowerCase() + ' has been entered yet.</div>') +
         (extra > 0 ? '<div class="muted" style="margin-top:8px;max-width:760px">This account also has ' + extra + (extra === 1 ? ' entry' : ' entries') + ' in its register. They still count toward the balance and are shown again if individual transactions are turned back on.</div>' : '');
     } catch (e) { if ($('balHist')) $('balHist').innerHTML = '<span style="color:var(--neg)">' + esc(fail(e)) + '</span>'; }
   }
@@ -5840,7 +5854,7 @@ def convert(text, opts_json='{}'):
     var ik = lst.secAcct || 'all';
     if (!lst.irr || lst.irr.key !== ik) { lst.irr = { key: ik, data: null }; (function (key) { sb.rpc('security_irr', { p_account: lst.secAcct || null }).then(function (r) { if (!lst.irr || lst.irr.key !== key) return; lst.irr.data = r.error ? false : (r.data || {}); if (inLists() && lst.tab === 'securities') paintSecList(); }, function () { if (lst.irr && lst.irr.key === key) lst.irr.data = false; }); })(ik); }
     var irr = lst.irr.data, hasIrr = irr !== false, irrOf = function (t) { var x = irr && irr[t.id]; return x && x.irr != null ? Number(x.irr) : null; };
-    var irrPct = function (v) { return v > 9.99 ? 'Over 999%' : (v * 100).toFixed(1) + '%'; };
+    var irrPct = function (v) { return v > 9.99 ? 'Over 999%' : (v * 100).toFixed(2) + '%'; };
     var irrCell = function (t) { if (!irr) return '<td class="num muted">' + (irr === null ? '…' : '') + '</td>'; var x = irr[t.id]; if (!x) return '<td></td>';
       var tip = 'Money in ' + money(x.invested) + ', money out ' + money(x.received) + ', held now ' + money(x.value) + (x.since ? ', since ' + fmtDate(x.since) : '') + '.' + (x.partial ? ' Incomplete: shares went in or out on a day with no price on file, what is held has no price, or the entries do not give a single rate.' : '');
       if (x.irr == null) return '<td class="num muted" title="' + esc(tip) + '">' + (x.partial ? 'Incomplete' : '') + '</td>';

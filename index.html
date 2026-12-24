@@ -265,6 +265,10 @@
   .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 2px 6px 2px 10px; font-size: 13px; }
   #askPanel { position: fixed; top: 50px; right: 0; bottom: 0; width: 480px; max-width: 100vw; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -6px 0 24px rgba(0,0,0,.12); z-index: 40; display: flex; flex-direction: column; }
   #askPanel.hidden { display: none; }
+  #sosPanel { position: fixed; top: 50px; right: 0; bottom: 0; width: 480px; max-width: 100vw; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -6px 0 24px rgba(0,0,0,.12); z-index: 40; display: flex; flex-direction: column; }
+  #sosPanel.hidden { display: none; }
+  #sosPanel iframe { flex: 1; width: 100%; border: 0; border-top: 1px solid var(--line); background: #fff; }
+  @media (min-width: 1200px) { body.sos-open .body { margin-right: 480px; } body.sos-open #sosPanel { box-shadow: none; } }
   .ask-head { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); }
   .ask-head button { padding: 4px 10px; font-size: 13px; }
   .ask-log { flex: 1; overflow-y: auto; padding: 14px; }
@@ -423,6 +427,7 @@
     </nav>
   </header>
   <aside id="askPanel" class="hidden noprint" aria-label="Ask Claude"></aside>
+  <aside id="sosPanel" class="hidden noprint" aria-label="Montana Secretary of State Business Search"></aside>
   <div class="body">
     <aside>
       <div class="worth">
@@ -2650,7 +2655,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '302';
+  var APP_VERSION = '303';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -6040,7 +6045,8 @@ def convert(text, opts_json='{}'):
           '<div><label>&nbsp;</label><label class="inline" data-help="For someone who has died: whether children or other descendants survive them."><input type="checkbox" id="cnIssue"' + (r.has_surviving_issue ? ' checked' : '') + ' style="width:auto"> Has Surviving Issue</label></div>' +
           '<div><label for="cnSsn4" data-help="Only the last four digits are kept. The full number is never stored, and Ask Claude cannot read this.">Social Security Number (Last Four)</label><span style="display:inline-flex;align-items:center;gap:4px"><span class="muted" aria-hidden="true">***-**-</span><input type="text" id="cnSsn4" inputmode="numeric" maxlength="4" autocomplete="off" style="width:70px" value="' + esc((con.priv[r.id] || {}).ssn_last4 || '') + '"></span></div></div>' : ''),
         !!(r.dob || r.dod || r.gender || r.marital_status_code || r.us_citizen != null || r.is_deceased || (con.priv && con.priv[r.id]))) + '</div>' +
-      '<div id="cnOrg">' + sec('Organization Details', '<div class="ins-grid">' + s('cnOrgType', 'Kind of Organization', codeOpts('OrgSubType', r.org_sub_type), 220) + f('cnOrgState', 'State Organized', r.org_state, 90, 'MT') + d('cnOrgDate', 'Date Organized', r.org_date) + f('cnEin', 'EIN', r.ein, 130) + f('cnShAuth', 'Shares Authorized', r.shares_authorized, 120) + f('cnShIss', 'Shares Issued', r.shares_issued, 120) + '</div>' +
+      '<div id="cnOrg">' + sec('Organization Details', '<div class="ins-grid">' + s('cnOrgType', 'Kind of Organization', codeOpts('OrgSubType', r.org_sub_type), 220) + f('cnOrgState', 'State Organized', r.org_state, 90, 'MT') + d('cnOrgDate', 'Date Organized', r.org_date) + f('cnEin', 'EIN', r.ein, 130) + f('cnShAuth', 'Shares Authorized', r.shares_authorized, 120) + f('cnShIss', 'Shares Issued', r.shares_issued, 120) +
+        '<div><label>&nbsp;</label><button type="button" id="cnSosGo" data-help="Opens the Montana Secretary of State\u2019s Business Search in a panel at the right, with this organization\u2019s name copied and ready to paste into the search box.">Search Secretary of State</button></div></div>' +
         '<div class="ins-grid" id="cnTrustRow">' + d('cnTrustDate', 'Trust Date', r.trust_date) + s('cnSettlor', 'Settlor', '<option value=""></option>' + others.map(function (c) { return '<option value="' + esc(c.id) + '"' + (r.trust_settlor_contact_id === c.id ? ' selected' : '') + ' data-find="' + esc(conAlt(c)) + '">' + esc(conLabel(c)) + '</option>'; }).join(''), 260) + '</div>', true) + '</div>' +
       '<div id="cnStaffSec">' + staffHtml() + '</div>' +
       sec('Relationships to Other Contacts', '<div id="cnRels"></div><div class="toolbar" style="margin:8px 0 0"><span class="muted">This contact is the</span><select id="cnRelType" aria-label="Relationship" style="width:200px">' + codeOpts('RelTypeCode', '') + '</select><span class="muted">of</span><select id="cnRelWho" aria-label="Other contact" style="width:260px"><option value=""></option>' + others.map(function (c) { return '<option value="' + esc(c.id) + '" data-find="' + esc(conAlt(c)) + '">' + esc(conLabel(c)) + '</option>'; }).join('') + '<option value="__new__">Add a New Contact...</option></select><span id="cnRel2Wrap" style="display:none;gap:10px;align-items:center"><span class="muted" id="cnRel2Lbl">and</span><select id="cnRelWho2" aria-label="Other parent or grandparent" style="width:240px"><option value=""></option>' + others.map(function (c) { return '<option value="' + esc(c.id) + '" data-find="' + esc(conAlt(c)) + '">' + esc(conLabel(c)) + '</option>'; }).join('') + '<option value="__new__">Add a New Contact...</option></select></span><button type="button" id="cnRelAdd" style="padding:3px 10px;font-size:13px">Add Relationship</button><button type="button" id="cnRelNewBtn" style="padding:3px 10px;font-size:13px" data-help="Adds a person or company that is not in your contacts yet and relates them to this contact in one step. LEAP is checked for a matching card.">Add a Related Contact</button></div><div id="cnRelNew"></div><div id="cnRelExtra"></div><div id="cnRelIn" class="muted" style="margin-top:6px"></div><div class="muted" id="cnRelNote" style="font-size:12px;margin-top:4px"></div>', e.rels.length > 0 || con.rels.some(function (x) { return x.contact_id_b === r.id; })) +
@@ -6079,6 +6085,7 @@ def convert(text, opts_json='{}'):
     var openSecOf = function (id) { var el = $(id), d = el && el.closest('details.con-sec'); if (d) d.open = true; };
     var secs = function () { return [].slice.call(document.querySelectorAll('#conForm details.con-sec')); };
     var secLabel = function () { $('cnSecAll').textContent = secs().some(function (d) { return !d.open; }) ? 'Expand All Sections' : 'Collapse All Sections'; };
+    if ($('cnSosGo')) $('cnSosGo').onclick = function () { var nm = $('cnFull') && $('cnFull').value.trim(), en = r.entity_id && entities.filter(function (x) { return x.id === r.entity_id; })[0]; sosShow(nm || r.full_name, en && en.sos_id); };
     $('cnSecAll').onclick = function () { var open = secs().some(function (d) { return !d.open; }); secs().forEach(function (d) { d.open = open; }); secLabel(); };
     $('conForm').addEventListener('toggle', secLabel, true);
     if ($('cnCopy')) $('cnCopy').onclick = function () { if (!leave()) return; readAddrs(); var nid = newId(), row = Object.assign({}, r, { id: nid, full_name: r.contact_nature === 'Indiv' ? r.full_name : (r.full_name || '') + ' (Copy)', entity_id: null, frl_contact_id: null, source_key: null, is_archived: false }); if (con.guid) { row.leap_card_guid = null; row.leap_person_guid = null; }
@@ -6471,7 +6478,31 @@ def convert(text, opts_json='{}'):
     var sel = $('entSel'), ent = sel && !sel.classList.contains('hidden') && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : '';
     return { today: today(), entity: ent, account: (view === 'accounts' && current) ? current.name : '' };
   }
+  // The Montana Secretary of State's Business Search, in a panel at the right where Ask Claude opens. The state's page has no way to be handed
+  // a name, so the name is copied for pasting into its search box. If the state's site will not show inside another page, the panel's
+  // two buttons open it in a narrow window at the right edge of the screen or in a new tab.
+  var SOS_URL = 'https://biz.sosmt.gov/search/business', sos = { open: false, name: '', id: '', msg: '' };
+  function sosCopy(text, what) { var done = function (ok) { sos.msg = ok ? what + ' copied. Paste it into the search box.' : 'Could not copy; select the ' + what.toLowerCase() + ' above instead.'; if ($('sosMsg')) $('sosMsg').textContent = sos.msg; };
+    try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); }); else done(false); } catch (e) { done(false); } }
+  function sosShow(name, id) { sos.open = true; sos.name = String(name || '').trim(); sos.id = String(id || '').trim(); sos.msg = ''; if (ask.open) { ask.open = false; drawAsk(); } drawSos(true); if (sos.name) sosCopy(sos.name, 'Name'); }
+  function drawSos(fresh) {
+    var p = $('sosPanel'); p.classList.toggle('hidden', !sos.open); document.body.classList.toggle('sos-open', !!sos.open); if (!sos.open) { p.innerHTML = ''; return; }
+    if (!fresh && $('sosFrame')) return;
+    p.innerHTML = '<div class="ask-head"><strong>Montana Secretary of State</strong><span style="flex:1"></span><button type="button" id="sosClose">Close</button></div>' +
+      '<div style="padding:10px 14px;font-size:14px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="muted">Search For</span><strong id="sosName" style="user-select:all">' + esc(sos.name || 'No Name Yet') + '</strong>' + (sos.name ? '<button type="button" id="sosCopyName" style="padding:2px 8px;font-size:12px">Copy Name</button>' : '') + '</div>' +
+      (sos.id ? '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px"><span class="muted">Secretary of State ID</span><strong style="user-select:all">' + esc(sos.id) + '</strong><button type="button" id="sosCopyId" style="padding:2px 8px;font-size:12px">Copy ID</button></div>' : '') +
+      '<div id="sosMsg" class="muted" role="status" style="margin-top:4px;min-height:18px">' + esc(sos.msg) + '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button type="button" id="sosSide" data-help="Opens the state\u2019s Business Search in a narrow window at the right edge of the screen. Use this if the search does not appear in the panel below.">Open in a Side Window</button><button type="button" id="sosTab">Open in a New Tab</button></div>' +
+      '<div class="muted" style="margin-top:6px;font-size:12px">If the search does not appear below, the state\u2019s site does not allow itself to be shown inside another page. Use one of the two buttons.</div></div>' +
+      '<iframe id="sosFrame" title="Montana Secretary of State Business Search" src="' + SOS_URL + '" referrerpolicy="no-referrer"></iframe>';
+    $('sosClose').onclick = function () { sos.open = false; drawSos(); };
+    if ($('sosCopyName')) $('sosCopyName').onclick = function () { sosCopy(sos.name, 'Name'); };
+    if ($('sosCopyId')) $('sosCopyId').onclick = function () { sosCopy(sos.id, 'ID'); };
+    $('sosSide').onclick = function () { var w = 620, sw = (window.screen && screen.availWidth) || 1600, sh = (window.screen && screen.availHeight) || 900; window.open(SOS_URL, 'mtsos', 'popup=yes,width=' + w + ',height=' + sh + ',left=' + Math.max(0, sw - w) + ',top=0'); };
+    $('sosTab').onclick = function () { window.open(SOS_URL, '_blank', 'noopener'); };
+  }
   function drawAsk() {
+    if (ask.open && sos.open) { sos.open = false; drawSos(); }
     var p = $('askPanel'); p.classList.toggle('hidden', !ask.open); document.body.classList.toggle('ask-open', !!ask.open); if (!ask.open) return;
     var hd = document.querySelector('header'); if (hd) p.style.top = hd.offsetHeight + 'px';
     var starters = ['What did we spend on groceries this year, by month?', 'What are my five largest expense categories over the last 12 months?', 'Which accounts are not assigned to an entity?', 'Which insurance policies renew in the next 60 days?', 'Who is the agent on our homeowners policy, and what is the phone number?'];
@@ -7209,6 +7240,7 @@ def convert(text, opts_json='{}'):
       '<div><label for="edKind">Type</label><select id="edKind" class="ent-kind" data-id="' + esc(e.id) + '" style="width:auto">' + kindOptions(e.kind) + '</select></div>' +
       (e.kind === 'llc' ? '<div><label for="edMgmt" data-help="How the limited liability company is managed under its articles and operating agreement: by its members, or by one or more managers. It is saved when you choose.">Management Type</label><select id="edMgmt" style="width:auto"><option value="">Not Chosen</option><option value="member">Member Managed</option><option value="manager">Manager Managed</option></select></div>' : '') +
       '<div><label for="edSos" data-help="The ID the Montana Secretary of State assigned to this entity, as shown on its filings and annual reports. It is saved when you leave the box.">Montana Secretary of State ID</label><input id="edSos" style="width:200px" autocomplete="off" placeholder="Such as C123456"></div>' +
+      '<div><button type="button" id="edSosGo" data-help="Opens the Montana Secretary of State\u2019s Business Search in a panel at the right, with this entity\u2019s name copied and ready to paste into the search box.">Search Secretary of State</button></div>' +
       '<div><label for="edEin" data-help="The Employer Identification Number the IRS assigned to this entity: nine digits, shown as 12-3456789. It is saved when you leave the box.">EIN (Employer ID Number)</label><input id="edEin" style="width:150px" autocomplete="off" inputmode="numeric" placeholder="12-3456789"></div>' +
       '<button type="button" class="primary" id="edSave">Save Name</button><span id="edSosMsg" class="muted" style="font-size:13px" role="status"></span><span id="edErr" role="alert" style="color:var(--neg)"></span></div>' +
       (function () { var c = (con.list || []).filter(function (x) { return x.entity_id === e.id; })[0]; return '<div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap" id="edCon"><span class="muted">Contact</span>' + (c ? '<strong>' + esc(conLabel(c)) + '</strong><button type="button" data-ed-con="' + esc(c.id) + '" style="padding:3px 10px;font-size:13px">Open Contact</button>' : '<span class="muted">None yet</span><button type="button" id="edConMake" style="padding:3px 10px;font-size:13px" data-help="Uses the contact with this exact name if there is one that is not already tied to an entity. Otherwise a new contact is created.">Create or Link Contact</button>') + '</div>'; })() +
@@ -7257,6 +7289,7 @@ def convert(text, opts_json='{}'):
         function (v) { if (!v) return ''; var d = v.replace(/\D/g, ''); if (d.length !== 9) { note(''); $('edErr').textContent = 'An EIN has nine digits, such as 12-3456789.'; return false; } return d.slice(0, 2) + '-' + d.slice(2); },
         async function (v) { var u = hasTax ? await sb.from('entity_tax').update({ ein: v, updated_at: new Date().toISOString() }).eq('entity_id', e.id) : await sb.from('entity_tax').insert({ entity_id: e.id, ein: v }); if (!u.error) hasTax = true; return u; });
       if ($('edSos').disabled || $('edEin').disabled) note(($('edSos').disabled && $('edEin').disabled ? 'These boxes need' : $('edEin').disabled ? 'The EIN needs' : 'The Secretary of State ID needs') + ' the Entity EIN database step.'); })();
+    if ($('edSosGo')) $('edSosGo').onclick = function () { sosShow(($('edName') && $('edName').value) || e.name, $('edSos') ? $('edSos').value : ''); };
     $('edClose').onclick = function () { if (bs.open === e.id) bs.open = null; ent.open = null; own.open = null; drawEntities(); };
     var save = async function () { var name = $('edName').value.replace(/\s+/g, ' ').trim(); $('edErr').textContent = ''; if (!name) { $('edErr').textContent = 'An entity needs a name.'; return; } if (name === e.name) return;
       var r = await sb.from('entity').update({ name: name }).eq('id', e.id);

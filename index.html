@@ -2693,7 +2693,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '317';
+  var APP_VERSION = '318';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -5252,21 +5252,25 @@ def convert(text, opts_json='{}'):
   // A box that holds one or more names (a beneficiary, an insured): as a name is typed, offer matches from Contacts and LEAP.
   // Several names can be separated by commas, semicolons or the word "and"; only the name being typed is looked up and replaced.
   var nameLookPeople = null;
-  function wireNameLookup(inp) { if (!inp) return; inp.setAttribute('autocomplete', 'off');
+  // opts.single: the box holds one name, so the whole of it is looked up. opts.extra: names already in use on this screen, offered first.
+  // opts.onPick(contact, name): called after a name is chosen, with the contact when it came from Contacts, to fill in neighboring boxes.
+  function wireNameLookup(inp, opts) { if (!inp) return; opts = opts || {}; if (!inp.getAttribute('autocomplete')) inp.setAttribute('autocomplete', 'off');
     if (!nameLookPeople) nameLookPeople = sb.from('contact').select('*').order('full_name').then(function (r) { return (!r.error && r.data) ? r.data.filter(function (c) { return !c.is_archived && (c.full_name || c.name); }) : []; }, function () { return []; });
-    var people = []; nameLookPeople.then(function (p) { people = p; });
+    var people = []; nameLookPeople.then(function (p) { people = p; if (document.activeElement === inp && inp.value.trim().length >= 2) inp.dispatchEvent(new Event('input', { bubbles: true })); });   // typing that got ahead of the list is looked up once the list is in
     var OWN = {}, items = [], on = -1, close = function () { items = []; on = -1; addrMenuClose(OWN); };
-    var token = function () { var v = inp.value, m = /^([\s\S]*(?:[,;]|\band\b|&))\s*([^,;&]*)$/i.exec(v); return m && !/\band\b/i.test(m[2]) ? { head: m[1].replace(/\s*$/, ' '), text: m[2].trim() } : { head: '', text: v.trim() }; };
+    var token = function () { var v = inp.value, m = opts.single ? null : /^([\s\S]*(?:[,;]|\band\b|&))\s*([^,;&]*)$/i.exec(v); return m && !/\band\b/i.test(m[2]) ? { head: m[1].replace(/\s*$/, ' '), text: m[2].trim() } : { head: '', text: v.trim() }; };
     var paint = function () { addrMenuClose(); if (!items.length) return; var rc = inp.getBoundingClientRect(), m = document.createElement('div'); m.id = 'addrMenu'; m._own = OWN; m.setAttribute('role', 'listbox');
       m.style.left = Math.max(4, Math.min(rc.left, window.innerWidth - 380)) + 'px'; m.style.top = (rc.bottom + 2) + 'px'; m.style.minWidth = Math.max(rc.width, 340) + 'px';
-      var grp = null; m.innerHTML = items.map(function (c, i) { var g = c._leap ? 'From LEAP' : 'From Your Contacts', head = g !== grp ? '<div class="am-g">' + g + '</div>' : ''; grp = g; return head + '<div class="am-i' + (i === on ? ' on' : '') + '" role="option" data-i="' + i + '">' + esc(c._name) + (c._sub ? ' <small>' + esc(c._sub) + '</small>' : '') + '</div>'; }).join('');
+      var grp = null; m.innerHTML = items.map(function (c, i) { var g = c._used ? 'Already Used Here' : c._leap ? 'From LEAP' : 'From Your Contacts', head = g !== grp ? '<div class="am-g">' + g + '</div>' : ''; grp = g; return head + '<div class="am-i' + (i === on ? ' on' : '') + '" role="option" data-i="' + i + '">' + esc(c._name) + (c._sub ? ' <small>' + esc(c._sub) + '</small>' : '') + '</div>'; }).join('');
       m.onmousedown = function (ev) { ev.preventDefault(); var d = ev.target.closest('.am-i'); if (d) choose(Number(d.dataset.i)); }; document.body.appendChild(m); };
-    var choose = function (i) { var c = items[i]; if (!c) return; var tk = token(); inp.value = tk.head + c._name; close(); inp.dispatchEvent(new Event('change', { bubbles: true })); inp.focus(); };
-    inp.addEventListener('input', function () { var tk = token(), words = tk.text.toLowerCase().split(/\s+/).filter(Boolean); if (tk.text.length < 2) { close(); return; }
+    var busy = false, choose = function (i) { var c = items[i]; if (!c) return; var tk = token(); inp.value = tk.head + c._name; close(); busy = true; inp.dispatchEvent(new Event('input', { bubbles: true })); busy = false; inp.dispatchEvent(new Event('change', { bubbles: true })); if (opts.onPick) { try { opts.onPick(c._c || null, c._name); } catch (e) {} } inp.focus(); };
+    inp.addEventListener('input', function () { if (busy) return; var tk = token(), words = tk.text.toLowerCase().split(/\s+/).filter(Boolean); if (tk.text.length < 2) { close(); return; }
       var seen = {}; items = [];
-      people.forEach(function (c) { if (items.length >= 8) return; var full = c.full_name || c.name || '', t = (full + ' ' + (c.short_name || '') + ' ' + (c.preferred_name || '') + ' ' + (c.company_name || '')).toLowerCase(); if (!words.every(function (w) { return t.indexOf(w) >= 0; })) return;
-        seen[full.toLowerCase()] = 1; items.push({ _name: full, _sub: [c.contact_nature === 'Indiv' ? c.company_name : '', c.city].filter(Boolean).join(', ') }); });
-      if (tk.text.length >= 3 && leapCards().length) leapSearch(tk.text, 30).forEach(function (c) { var add = function (name, sub) { if (!name || seen[name.toLowerCase()] || items.length >= 14) return; seen[name.toLowerCase()] = 1; items.push({ _leap: true, _name: name, _sub: sub || '' }); };
+      (opts.extra || []).forEach(function (nm) { var k = String(nm || '').toLowerCase(); if (!k || seen[k] || items.length >= 6 || !words.every(function (w) { return k.indexOf(w) >= 0; }) || k === tk.text.toLowerCase()) return; seen[k] = 1; items.push({ _used: true, _name: nm, _sub: '' }); });
+      var usedN = items.length;
+      people.forEach(function (c) { if (items.length >= usedN + 8) return; var full = c.full_name || c.name || '', t = (full + ' ' + (c.short_name || '') + ' ' + (c.preferred_name || '') + ' ' + (c.company_name || '')).toLowerCase(); if (!words.every(function (w) { return t.indexOf(w) >= 0; })) return;
+        if (seen[full.toLowerCase()]) return; seen[full.toLowerCase()] = 1; items.push({ _name: full, _c: c, _sub: [c.contact_nature === 'Indiv' ? c.company_name : '', c.city].filter(Boolean).join(', ') }); });
+      if (tk.text.length >= 3 && leapCards().length) leapSearch(tk.text, 30).forEach(function (c) { var add = function (name, sub) { if (!name || seen[name.toLowerCase()] || items.length >= usedN + 14) return; seen[name.toLowerCase()] = 1; items.push({ _leap: true, _name: name, _sub: sub || '' }); };
         var ppl = c.p || []; if (c.t === 'P' && ppl.length <= 1) add(c.n, ''); else { add(c.n, ''); ppl.forEach(function (q) { var nm = leapPersonName(q); if (words.every(function (w) { return nm.toLowerCase().indexOf(w) >= 0; })) add(nm, c.n); }); } });
       on = -1; paint(); });
     inp.addEventListener('keydown', function (ev) { if (!items.length || !$('addrMenu')) return;
@@ -5276,6 +5280,16 @@ def convert(text, opts_json='{}'):
       else if (ev.key === 'Escape') { ev.stopPropagation(); close(); } });
     inp.addEventListener('blur', function () { setTimeout(close, 150); });
   }
+  // Every box where a person's or an organization's name is typed looks in Contacts as you type. The boxes are named here and wired the first
+  // time each one is clicked into, so they keep working however often their screen is redrawn. A box that came with its own short list of
+  // names (the owners already in a ledger, the household for a gift) keeps those, offered first under Already Used Here.
+  var NAME_LOOK = { ownNew: { single: true }, ppName: { single: true }, olOwner: { single: true }, gfDonor: {}, gfDonee: {}, eoAtty: { single: true }, edDn: { single: true }, cnCompany: { single: true },
+    eoPerson: { single: true, onPick: function (c) { var sal = $('eoSalut'); if (!c || !sal || sal.value.trim()) return; var v = c.salutation || c.preferred_name || c.first_name || ''; if (v) { sal.value = v; sal.dispatchEvent(new Event('change', { bubbles: true })); } } } };
+  var nameLookWire = function (ev) { var el = ev.target, o = el && el.id && NAME_LOOK[el.id]; if (!o || el.dataset.nl) return; el.dataset.nl = '1';
+    var opts = Object.assign({}, o); if (el.list) { opts.extra = [].slice.call(el.list.options).map(function (x) { return x.value; }).filter(Boolean); el.removeAttribute('list'); }
+    try { wireNameLookup(el, opts); } catch (e) { return; }
+    if (ev.type === 'input') el.dispatchEvent(new Event('input', { bubbles: true })); };   // a box redrawn while it had the focus is wired on its first keystroke, which is then looked up
+  document.addEventListener('focusin', nameLookWire); document.addEventListener('input', nameLookWire, true);
   function wireBizLookup(inp, active, statusEl, onPick, local) {   // local(text): optional matches from the app's own lists, shown ahead of Google's
     var timer = null, seq = 0, items = [], on = -1, say = function (t) { if (statusEl) statusEl.textContent = t || ''; };
     var OWN = {}; var close = function () { items = []; on = -1; addrMenuClose(OWN); };

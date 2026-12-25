@@ -1,1 +1,1 @@
-window.__faLatest && window.__faLatest('331');
+window.__faLatest && window.__faLatest('332');

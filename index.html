@@ -231,6 +231,9 @@
   #batchBar .grid { grid-template-columns: 1.4fr 1fr 1fr 170px; }
   tr.detail td { background: #fafbfc; padding: 8px 10px 12px 34px; }
   tr.detail table { border-radius: 6px; }
+  #regTable tr.row.inl, #regTable tr.row.inl:hover { background: #eaf2f9; cursor: default; }
+  #regTable tr.row.inl input.inl-in { width: 100%; min-width: 90px; box-sizing: border-box; padding: 4px 6px; font: inherit; }
+  #regTable tr.inl-bar td { background: #eaf2f9; padding: 6px 10px 10px 34px; }
   .tag { display: inline-block; background: var(--accent-soft); color: var(--accent); border-radius: 10px; padding: 0 8px; font-size: 12px; margin-right: 4px; }
   .clr { color: var(--muted); font-size: 12px; }
   .more { margin: 14px 0; text-align: center; }
@@ -2441,6 +2444,7 @@ def convert(text, opts_json='{}'):
     finally { reg.busy = false; if (redo) { reg.rows = []; loadRegister(); } }
   }
   function drawRegister() {
+    var held = inl && inl.tr.isConnected ? inlVals() : null;   // what is being typed in the list survives a redraw
     var isProp = !!(current && current.kind === 'asset');   // a property shows what was paid (Cost) apart from changes in value (FMV Change)
     $('regCount').textContent = reg.total ? 'Showing ' + reg.rows.length.toLocaleString() + ' of ' + reg.total.toLocaleString() + (regFiltered() ? ' matching' : '') + ' entries' : '';
     if (!reg.rows.length) { $('regTable').innerHTML = '<div class="empty">' + (regFiltered() ? 'Nothing matches ' + [reg.search ? 'that search' : '', reg.status ? 'that status' : '', regRange().from || regRange().to ? 'those dates' : ''].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1') + '.' : 'No entries in this account.') + '</div>'; $('regMore').innerHTML = ''; drawBatchBar(); return; }
@@ -2450,11 +2454,13 @@ def convert(text, opts_json='{}'):
     };
     var allOn = reg.rows.length > 0 && reg.rows.every(function (r) { return reg.sel[r.txn_id]; });
     var h = '<table><thead><tr><th style="width:30px"><input type="checkbox" id="selAll" aria-label="Select all entries shown"' + (allOn ? ' checked' : '') + '></th>' + th('date', 'Date') + th('number', 'Number') + th('payee', 'Payee') + th('other', 'Category or Transfer') + th('memo', 'Memo') + th('cleared', 'Clr') + (isProp ? '<th class="num sortable" data-sort="amount" tabindex="0" role="button" title="What was paid for the property, or taken out of it. Click to sort by amount.">Cost</th><th class="num sortable" data-sort="amount" tabindex="0" role="button" title="A change in value, entered with Update Value or booked to FMV Adjustment or Unrealized Gain. Click to sort by amount.">FMV Change</th>' : th('amount', 'Amount', 'num')) + '<th class="num sortable" data-sort="date" tabindex="0" role="button" title="' + (regGaps() ? 'A running total of just the entries shown, oldest first. It ends at the Net in Filter Totals. Clear the search and status filters to see the account balance at each entry.' : regFiltered() ? 'The account balance at each entry. The first entry shown starts from the balance carried in from before these dates.' : 'The balance follows date order.') + ' Click to sort by date.">' + (regGaps() ? 'Running Total' : isProp ? 'FMV' : 'Balance') + '</th></tr></thead><tbody>';
+    var tip = ' title="Double-click to change">', amtCell = function (r) { return moneyCell(r.amount).replace('<td', '<td data-f="amount" title="Double-click to change"'); };
     reg.rows.forEach(function (r) {
-      h += '<tr class="row' + (reg.sel[r.txn_id] ? ' picked' : '') + '" data-txn="' + esc(r.txn_id) + '"><td class="pickcell"><input type="checkbox" class="pick-txn" value="' + esc(r.txn_id) + '"' + (reg.sel[r.txn_id] ? ' checked' : '') + ' aria-label="Select this entry"></td><td>' + fmtDate(r.date) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.payee) + '</td><td>' + esc(r.other) + goXfer(r) + '</td><td class="muted">' + esc(r.memo) +
-           '</td><td class="clr" title="' + (r.cleared === 'r' ? 'Reconciled' : r.cleared === 'c' ? 'Cleared' : 'Not cleared') + '">' + (r.cleared === 'r' ? 'R' : r.cleared === 'c' ? 'c' : '') + '</td>' + (isProp ? (isValueAdj(r) ? '<td></td>' + moneyCell(r.amount) : moneyCell(r.amount) + '<td></td>') : moneyCell(r.amount)) + moneyCell(r.balance) + '</tr>';
+      h += '<tr class="row' + (reg.sel[r.txn_id] ? ' picked' : '') + '" data-txn="' + esc(r.txn_id) + '"><td class="pickcell"><input type="checkbox" class="pick-txn" value="' + esc(r.txn_id) + '"' + (reg.sel[r.txn_id] ? ' checked' : '') + ' aria-label="Select this entry"></td><td data-f="date"' + tip + fmtDate(r.date) + '</td><td>' + esc(r.number) + '</td><td data-f="payee"' + tip + esc(r.payee) + '</td><td data-f="other"' + tip + esc(r.other) + goXfer(r) + '</td><td class="muted" data-f="memo"' + tip + esc(r.memo) +
+           '</td><td class="clr" title="' + (r.cleared === 'r' ? 'Reconciled' : r.cleared === 'c' ? 'Cleared' : 'Not cleared') + '">' + (r.cleared === 'r' ? 'R' : r.cleared === 'c' ? 'c' : '') + '</td>' + (isProp ? (isValueAdj(r) ? '<td></td>' + amtCell(r) : amtCell(r) + '<td></td>') : amtCell(r)) + moneyCell(r.balance) + '</tr>';
     });
     $('regTable').innerHTML = h + '</tbody></table>';
+    if (inl) { var back = held ? document.querySelector('#regTable tr.row[data-txn="' + inl.txn + '"]') : null; if (back) inlPaint(back, held); else inl = null; }
     $('regMore').innerHTML = reg.rows.length < reg.total ? '<button id="moreBtn">Show 200 More Entries</button>' : '';
     if ($('moreBtn')) $('moreBtn').onclick = loadRegister;
     drawBatchBar();
@@ -2722,7 +2728,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '331';
+  var APP_VERSION = '332';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3643,7 +3649,9 @@ def convert(text, opts_json='{}'):
   // click a row to see every line of the transaction
   $('main').addEventListener('click', async function (ev) {
     if (ev.target.closest('.pickcell, a.go-xfer')) return;
-    var tr = ev.target.closest('tr.row[data-txn]'); if (!tr) return;
+    var tr = ev.target.closest('tr.row[data-txn]'); if (!tr || tr.classList.contains('inl')) return;
+    if (tr.closest('#regTable') && ev.target.closest('td[data-f]')) {   // the first click of a double-click, which changes the entry in the list, does not open the detail
+      if (ev.detail > 1) return; tr._dbl = false; await new Promise(function (ok) { setTimeout(ok, 260); }); if (tr._dbl || !tr.isConnected || tr.classList.contains('inl')) return; }
     var next = tr.nextElementSibling;
     if (next && next.classList.contains('detail')) { next.remove(); return; }
     var d = document.createElement('tr'); d.className = 'detail';
@@ -4840,6 +4848,77 @@ def convert(text, opts_json='{}'):
     remain(); box.scrollIntoView({ block: 'nearest' }); (d ? $('ePayee') : $('eDate')).focus();
     return null;
   }
+  // ---------- changing an entry right in the register list ----------
+  // Double-click the date, payee, category, memo or amount. An entry with one category stays in balance because its one line follows the amount.
+  // A split cannot follow, so changing its amount, or its categories, opens the full edit form with what was typed carried over.
+  var inl = null, inlWait = false;
+  function inlVals() { var g = function (f) { return inl.tr.querySelector('[data-inl="' + f + '"]').value.trim(); }; return { date: g('date'), payee: g('payee'), other: g('other'), memo: g('memo'), amount: g('amount') }; }
+  function inlAmt(v) { var n = parseAmt(v); return n != null && !isNaN(n) && n > 0 && inl.was.amount < 0 ? -n : n; }   // a payment stays a payment when the minus sign is left off
+  function inlDirty() { var v = inlVals(), w = inl.was; return v.date !== w.date || v.payee !== w.payee || v.other !== w.other || v.memo !== w.memo || inlAmt(v.amount) !== w.amount; }
+  function inlMsg(t) { var m = $('inlErr'); if (m) m.textContent = t; }
+  function inlClose() { var x = inl; inl = null; if (x && x.tr.isConnected) drawRegister(); }
+  function inlPaint(tr, v) {
+    inl.tr = tr; tr.classList.add('inl'); var split = inl.d.lines.length > 1, next = tr.nextElementSibling; if (next && next.classList.contains('detail')) next.remove();
+    var put = function (f, attrs, label) { var td = tr.querySelector('td[data-f="' + f + '"]'); td.removeAttribute('title'); td.innerHTML = '<input class="inl-in' + (f === 'amount' ? ' num' : '') + '" data-inl="' + f + '" ' + attrs + ' aria-label="' + label + '" value="' + esc(v[f]) + '">'; };
+    put('date', 'type="date"', 'Date'); put('payee', 'list="payees" autocomplete="off"', 'Payee'); put('memo', 'autocomplete="off"', 'Memo');
+    put('other', split ? 'readonly title="This entry is split. Click to open it and change its lines."' : 'list="targets" autocomplete="off" placeholder="Category, or [Account]"', 'Category or transfer');
+    put('amount', 'inputmode="decimal" title="' + (inl.was.amount < 0 ? 'Money out. To make this a deposit, use Open Full Edit.' : 'Money in. Type a minus sign to make this a payment.') + '"', 'Amount');
+    var bar = document.createElement('tr'); bar.className = 'inl-bar'; bar.innerHTML = '<td colspan="' + tr.children.length + '"><button type="button" class="primary" id="inlSave">Save</button> <button type="button" id="inlNo">Cancel</button> <button type="button" id="inlFull">Open Full Edit</button> <span class="error" id="inlErr" role="alert" style="margin:0 0 0 8px"></span></td>'; tr.after(bar);
+    $('inlSave').onclick = inlSave; $('inlNo').onclick = inlClose; $('inlFull').onclick = function () { inlForm(false); };
+    if (split) tr.querySelector('[data-inl="other"]').onclick = function () { inlForm(false); };
+    tr.querySelector('[data-inl="amount"]').onchange = function () { if (!inl || inl.busy) return; var n = inlAmt(this.value); if (n == null || isNaN(n)) return; this.value = n.toFixed(2); if (split && n !== inl.was.amount) inlForm(true); };
+    tr.onkeydown = function (ev) { if (!inl || inl.tr !== tr || !ev.target.closest('[data-inl]')) return; if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); if (split && ev.target.dataset.inl === 'other') inlForm(false); else inlSave(); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); inlClose(); } };
+  }
+  async function inlOpen(tr, f) {
+    if (inlWait || !current || (inl && inl.tr === tr)) return;
+    if (inl) { if (inl.busy) return; if (inlDirty()) { inlMsg('Save or cancel this entry before changing another one.'); inl.tr.scrollIntoView({ block: 'nearest' }); return; } var want = tr.dataset.txn; inlClose(); tr = document.querySelector('#regTable tr.row[data-txn="' + want + '"]'); if (!tr) return; }
+    var a = current, txn = tr.dataset.txn, row = reg.rows.filter(function (x) { return x.txn_id === txn; })[0], d, lm = null, why = ''; if (!row) return;
+    inlWait = true;
+    try { var got = await Promise.all([rpc('txn_for_edit', { p_txn: txn, p_account: a.id }), sb.from('line').select('memo').eq('id', row.line_id)]); d = Array.isArray(got[0]) ? got[0][0] : got[0];
+      if (got[1].error) why = fail(got[1].error); else { lm = ((got[1].data || [])[0] || {}).memo; if (lm === undefined) lm = null; } if (!d.editable) why = d.reason; }
+    catch (e) { why = fail(e); }
+    finally { inlWait = false; }
+    if (!current || current.id !== a.id) return; tr = document.querySelector('#regTable tr.row[data-txn="' + txn + '"]'); if (!tr) return;
+    if (why) { var nx = tr.nextElementSibling; if (nx && nx.classList.contains('detail')) nx.remove(); var no = document.createElement('tr'); no.className = 'detail'; no.innerHTML = '<td colspan="' + tr.children.length + '">' + esc(why) + '</td>'; tr.after(no); return; }
+    if (f === 'other' && d.lines.length > 1) { await openEntry(txn); return; }
+    // the list shows the memo kept on this account's own line when there is one (the far side of a transfer, say), and otherwise the entry's memo
+    inl = { txn: txn, line: row.line_id, acct: a.id, d: d, lineMemo: lm != null, busy: false, tr: tr, was: { date: d.date, payee: (d.payee || '').trim(), other: d.lines.length > 1 ? row.other : d.lines.length ? d.lines[0].target : '', memo: (lm != null ? lm : d.memo || '').trim(), amount: Number(d.amount) } };
+    inlPaint(tr, Object.assign({}, inl.was, { amount: inl.was.amount.toFixed(2) })); var box = tr.querySelector('[data-inl="' + f + '"]'); box.focus(); if (box.type !== 'date') box.select();
+  }
+  async function inlForm(off) {   // the full edit form, with what was typed in the list carried over
+    if (!inl || inl.busy) return; var x = inl, v = inlVals(), n = inlAmt(v.amount); inl = null; drawRegister();
+    var why = await openEntry(x.txn); if (why) { window.alert(why); return; } if (!$('entryForm')) return;
+    if (v.date) $('eDate').value = v.date; $('ePayee').value = v.payee; if (!x.lineMemo) $('eMemo').value = v.memo;
+    if (n != null && !isNaN(n) && n !== x.was.amount) { $('eAmt').value = Math.abs(n).toFixed(2); $('eType').value = n < 0 ? 'out' : 'in'; }
+    var t = document.querySelector('#eLines .e-target'); if (x.d.lines.length <= 1 && v.other !== x.was.other && t) t.value = v.other;
+    $('entryForm').dispatchEvent(new Event('input')); $('entry').scrollIntoView({ block: 'nearest' });
+    var notes = []; if (off) notes.push('The lines no longer add up to the amount. Change the lines to match, then click Save.'); if (x.lineMemo && v.memo !== x.was.memo) notes.push('The memo you typed was not carried over; change it in the list after saving.');
+    $('eErr').textContent = notes.join(' '); if (off) { var la = document.querySelector('#eLines .e-amt'); if (la) la.focus(); } }
+  async function inlSave() {
+    if (!inl || inl.busy) return; var x = inl, d = x.d, w = x.was, v = inlVals(), n = inlAmt(v.amount), fresh = null; inlMsg('');
+    if (n == null || isNaN(n)) { inlMsg('Enter the amount as a number.'); return; }
+    if (!v.date) { inlMsg('Enter a date.'); return; }
+    if (!inlDirty()) { inlClose(); return; }
+    if (d.lines.length > 1 && n !== w.amount) { inlForm(true); return; }
+    var lines = d.lines.length ? d.lines.map(function (l) { return Object.assign({}, l); }) : [{ target: '', memo: '', tags: '', entity: '' }];
+    if (lines.length === 1) { lines[0].amount = n;
+      if (v.other !== w.other || !v.other) { var low = v.other.toLowerCase(); if (!v.other) { inlMsg('Choose a category or a transfer account.'); return; }
+        if (/^\[.*\]$/.test(v.other)) { if (lists.accounts && !lists.accounts.some(function (q) { return '[' + q.toLowerCase() + ']' === low; })) { inlMsg('There is no account named ' + v.other + '.'); return; } }
+        else if (lists.categories && lists.categories.length && !lists.categories.some(function (q) { return q.toLowerCase() === low; })) fresh = v.other;
+        lines[0].target = v.other; } }
+    if (fresh && !window.confirm('Create this new category?\n\n' + fresh)) return;
+    if (d.cleared === 'r' && n !== w.amount && !window.confirm('This entry is reconciled. Changing its amount will put the account out of agreement with the statement it was reconciled to.\n\nChange it from ' + money(w.amount) + ' to ' + money(n) + ' anyway?')) return;
+    if (!inl || inl !== x) return; x.busy = true; $('inlSave').disabled = true; inlMsg('Saving...');
+    var main = v.date !== w.date || v.payee !== w.payee || v.other !== w.other || n !== w.amount || (!x.lineMemo && v.memo !== w.memo), done = false;
+    try {
+      if (main) { await rpc('save_txn', { p: { txn_id: d.txn_id, account_id: x.acct, date: v.date, number: d.number || '', payee: v.payee, memo: x.lineMemo ? d.memo || '' : v.memo, cleared: d.cleared || 'n', lines: lines } }); done = true; }
+      if (x.lineMemo && v.memo !== w.memo) { var u = await sb.from('line').update({ memo: v.memo }).eq('id', x.line); if (u.error) throw u.error; }
+    } catch (e) { x.busy = false; if (done) window.alert('The entry was saved, but its memo was not: ' + fail(e)); else { if (inl === x && $('inlSave')) { $('inlSave').disabled = false; inlMsg(fail(e)); } return; } }
+    if (inl === x) inl = null; if (fresh) loadLists();
+    if (view === 'accounts' && current && current.id === x.acct) await refreshAfterChange(x.txn);
+  }
+  $('main').addEventListener('dblclick', function (ev) { var td = ev.target.closest('#regTable tr.row[data-txn] td[data-f]'); if (!td || ev.target.closest('a, input')) return; var tr = td.parentNode; if (tr.classList.contains('inl')) return;
+    tr._dbl = true; var nx = tr.nextElementSibling; if (nx && nx.classList.contains('detail')) nx.remove(); inlOpen(tr, td.dataset.f); });
   // After a save or delete: reload balances and the register, then bring the saved entry into view and highlight it.
   async function refreshAfterChange(focusTxn) {
     // in the middle of a reconciliation: stay there, and reload its list and totals (the ticks are kept)

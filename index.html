@@ -2229,7 +2229,10 @@ def convert(text, opts_json='{}'):
     });
     if (entFilter === 'assigned' && !mine.length) html = '<div class="acct muted" style="cursor:default;white-space:normal"><span class="name" style="white-space:normal">No accounts are assigned to an entity yet. Open an account and use Assign to an Entity, or use Planning, Entities.</span></div>' + html;
     $('acctList').innerHTML = html;
+    if ($('bfFrom') && bill.fromFill) bill.fromFill();   // the Pay From list on an open bill follows the filters
   }
+  // Whether the Account list's filters (entity, Closed, Hidden and Zero Balance) let an account through. Used by other lists that follow them.
+  function acctListed(a) { return inEntity(a) && (!a.is_closed || $('showClosed').checked) && (!a.is_hidden || $('showHid').checked) && (!$('hideZero').checked || !!newAcctShow[a.id] || Math.abs(acctValue(a)) >= 0.005); }
   $('acctFilter').oninput = drawSidebar; if (store.get('fa_hidezero') === '0') $('hideZero').checked = false;   // remembered, so accounts shown once stay shown next time
   $('hideZero').onchange = function () { store.set('fa_hidezero', this.checked ? '1' : '0'); drawSidebar(); };
   $('sideSearch').onsubmit = function (ev) { ev.preventDefault(); var q = $('sideQ').value.trim(); if (q.length < 2) { $('sideQ').focus(); return; } setView('search'); if ($('allQ')) { $('allQ').value = q; $('allForm').requestSubmit(); } };
@@ -2719,7 +2722,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '329';
+  var APP_VERSION = '330';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7846,14 +7849,15 @@ def convert(text, opts_json='{}'):
     var row = find(); if (!row) return; row.scrollIntoView({ block: 'center' }); var was = row.style.background; row.style.background = '#fff3c4'; setTimeout(function () { row.style.background = was; }, 2500); });
   async function loadBills() {
     var r = await sb.from('bill_list').select('*').order('due_date', { ascending: true, nullsFirst: false }).order('payee'); bill.ok = !r.error; bill.list = (!r.error && r.data) || [];
-    var a = await sb.from('account').select('id,name,kind,institution,is_closed,entity_id').eq('is_closed', false).order('name'); bill.accts = (!a.error && a.data) || [];
+    var a = await sb.from('account').select('id,name,kind,institution,is_closed,entity_id').order('name'); bill.accts = (!a.error && a.data) || [];
     var w = await sb.from('account_bank_detail').select('account_id,website,institution'); bill.sites = {}; ((!w.error && w.data) || []).forEach(function (x) { bill.sites[x.account_id] = x; });
     if (view === 'accounts' && current && $('regTable') && reg.rows.length) drawRegister();
     var n = bill.list.filter(function (x) { return x.status === 'to_initiate'; }).length; if ($('navBills')) $('navBills').textContent = 'Bills To Pay' + (n ? ' (' + n + ')' : '');
     if (view === 'bills' && $('billOut')) paintBills();
   }
-  function billAccts(locOnly, keep) {   // accounts a bill can be paid from: Wells Fargo and First Interstate bank accounts and lines of credit
-    return bill.accts.filter(function (a) { if (a.id === keep) return true; if (locOnly ? !billLoc(a) : !(a.kind === 'bank' || billLoc(a))) return false; return bill.allAccts || !!billBank(a.institution, a.name); });
+  function billAccts(locOnly, keep, listed) {   // accounts a bill can be paid from: Wells Fargo and First Interstate bank accounts and lines of credit
+    var by = {}; if (listed) accounts.forEach(function (a) { by[a.id] = a; });   // listed: only the accounts the Account list's filters let through, unless Show All Accounts is ticked
+    return bill.accts.filter(function (a) { if (a.id === keep) return true; if (listed && !bill.allAccts ? (by[a.id] ? !acctListed(by[a.id]) : a.is_closed) : a.is_closed) return false; if (locOnly ? !billLoc(a) : !(a.kind === 'bank' || billLoc(a))) return false; return bill.allAccts || !!billBank(a.institution, a.name); });
   }
   function drawBills() {
     $('main').innerHTML = '<h2>Bills To Pay</h2><div class="sub">Bills waiting to be paid at the bank. The app does not pay them or move money: click Pay At to open the bank\u2019s sign-in page, set up the payment there, then click Mark Initiated to enter it in the register. It shows as Cleared once the payment clears.</div>' +
@@ -7944,7 +7948,7 @@ def convert(text, opts_json='{}'):
     var opt = function (list, sel, blank) { return (blank ? '<option value="">' + blank + '</option>' : '<option value="">Choose an Account</option>') + list.map(function (a) { var k = billBank(a.institution, a.name); return '<option value="' + esc(a.id) + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.name) + (billLoc(a) ? ' (Line of Credit)' : '') + (k ? '' : ' \u2014 Other Bank') + '</option>'; }).join(''); };
     if (!f.id && f.auto_pay == null) { var mAuto = memo.by && memo.by[String(f.payee || '').trim().toLowerCase()]; f.auto_pay = !!(mAuto && mAuto.some(function (v) { return v.auto_pay; })); }   // a new bill for a payee memorized as Auto Paid starts out that way
     var split = Array.isArray(f.splits) && f.splits.length > 0;
-    var pays = billAccts(false, f.pay_from_id), locs = billAccts(true, f.fund_from_id).filter(function (a) { return a.id !== f.pay_from_id; });
+    var pays = billAccts(false, f.pay_from_id, true), locs = billAccts(true, f.fund_from_id).filter(function (a) { return a.id !== f.pay_from_id; });
     var where = (uc.list.length > 1 ? esc(ucName()) : '') + (dbList().length > 1 ? (uc.list.length > 1 ? ' in ' : '') + esc((dbList().filter(function (d) { return d.url === store.get('fa_url'); })[0] || {}).name || '') : '');
     box.innerHTML = '<div class="notice" style="margin:0 0 12px;background:#f3f6f9;border-color:var(--line);color:var(--ink)"><strong>' + (f.id ? 'Edit Bill' : 'Add Bill') + '</strong>' + (where ? '<span class="muted"> \u00b7 Adding to ' + where + '</span>' : '') +
       (f.source === 'mail_review' && !f.id ? '<div class="muted" style="font-size:12px">From Mail and Filing Review. Check the details; nothing is saved until you click Save Bill.</div>' : '') +
@@ -7952,8 +7956,8 @@ def convert(text, opts_json='{}'):
       '<label style="margin:0">Payee<br><input type="text" id="bfPayee" list="payees" value="' + esc(f.payee || '') + '" required style="width:230px"></label>' +
       '<label style="margin:0">Amount<br><input type="text" id="bfAmt" class="num" inputmode="decimal" value="' + (f.amount ? Number(f.amount).toFixed(2) : '') + '" required style="width:120px"></label>' +
       '<label style="margin:0">Due Date<br><input type="date" id="bfDue" value="' + esc(f.due_date || '') + '" style="width:160px"></label>' +
-      '<label style="margin:0">Pay From<br><select id="bfFrom" style="width:240px">' + opt(pays, f.pay_from_id) + '</select></label>' +
-      '<label style="margin:0">Transfer First From<br><select id="bfFund" style="width:240px" title="A line of credit to move the money from into the Pay From account before paying. Leave blank when the bill is paid straight from Pay From.">' + opt(locs, f.fund_from_id, 'No Transfer') + '</select></label>' +
+      '<label style="margin:0" data-help="Lists the accounts showing under the Filters on the Account list, so closed and zero balance accounts are left out unless you show them there. Type any part of the name, such as the last four digits. Tick Show All Accounts to choose from every open account.">Pay From<br><select id="bfFrom" aria-label="Pay From" style="width:300px">' + opt(pays, f.pay_from_id) + '</select></label>' +
+      '<label style="margin:0">Transfer First From<br><select id="bfFund" aria-label="Transfer First From" style="width:240px" title="A line of credit to move the money from into the Pay From account before paying. Leave blank when the bill is paid straight from Pay From.">' + opt(locs, f.fund_from_id, 'No Transfer') + '</select></label>' +
       (split ? '' : '<label style="margin:0">Category<br><input type="text" id="bfCat" list="targets" value="' + esc(f.category || '') + '" placeholder="Needed before Mark Initiated" style="width:220px"></label>') +
       '<button type="button" id="bfSplit" data-help="' + (split ? 'Goes back to one category for the whole bill.' : 'Divides this bill among several categories, each with its own amount. The lines must add up to the bill\u2019s amount.') + '">' + (split ? 'Remove Split' : 'Split') + '</button>' +
       '<label style="margin:0" data-help="A tag from the Tag List, put on the payment when it is entered in the register. Separate two tags with a comma. On a split bill, a line with its own tag uses that one instead.">Tag<br><input type="text" id="bfTag" list="bfTagNames" autocomplete="off" value="' + esc(f.tags || '') + '" style="width:150px"></label><datalist id="bfTagNames">' + (lists.tags || []).map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>' +
@@ -7985,6 +7989,8 @@ def convert(text, opts_json='{}'):
       [].slice.call(document.querySelectorAll('[data-bs-amt]')).forEach(function (el) { el.oninput = left; }); $('bfAmt').oninput = left; left(); }
     $('bfAll').onchange = function () { keep(); bill.allAccts = this.checked; paintBillForm(); };
     $('bfFrom').onchange = function () { keep(); paintBillForm(); };
+    typeAhead($('bfFrom')); typeAhead($('bfFund'), { blankChoice: true });
+    bill.fromFill = function () { var v = $('bfFrom').value; $('bfFrom').innerHTML = opt(billAccts(false, v || null, true), v); };
     $('bfNo').onclick = function () { bill.form = null; paintBillForm(); };
     var memoFor = function () { var ms = memo.by[$('bfPayee').value.trim().toLowerCase()]; if (!ms || !ms.length) return null; var amt = parseAmt($('bfAmt').value);
       return memoPick(ms, $('bfDue').value || today(), amt || null); };

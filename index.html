@@ -2730,7 +2730,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '335';
+  var APP_VERSION = '336';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3666,7 +3666,7 @@ def convert(text, opts_json='{}'):
         var tags = (l.tags || '').split(', ').filter(Boolean).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + (l.entity ? '<span class="tag" style="background:#f1eadb;color:#6b4e00">' + esc(l.entity) + '</span>' : '');
         h += '<tr><td>' + what + '</td><td class="muted">' + esc(l.memo) + '</td><td>' + tags + '</td>' + moneyCell(l.amount) + '</tr>';
       });
-      var act = (view === 'accounts' && current && tr.closest('#regTable')) ? '<div class="actions"><button data-edit="' + esc(tr.dataset.txn) + '">Edit</button><button class="danger" data-del="' + esc(tr.dataset.txn) + '">Delete</button><span class="muted" data-msg></span></div>' : '';
+      var act = (view === 'accounts' && current && tr.closest('#regTable')) ? '<div class="actions"><button data-edit="' + esc(tr.dataset.txn) + '">Edit</button><button data-move="' + esc(tr.dataset.txn) + '" data-help="Moves this entry to another account\u2019s register without re-entering it.">Move to Another Account</button><button class="danger" data-del="' + esc(tr.dataset.txn) + '">Delete</button><span class="muted" data-msg></span></div><div data-movebox></div>' : '';
       if (!act && tr.closest('.drill-table')) {
         var ga = null; lines.forEach(function (l) { if (!ga && !l.category) ga = accounts.filter(function (a) { return a.name === l.account; })[0]; });
         if (ga) act = '<div class="actions"><button data-goreg="' + esc(ga.id) + '" data-find="' + esc(tr.children[2] ? tr.children[2].textContent : '') + '" data-help="Opens this account and searches for this payee, so you can edit or delete the transaction there.">Open in ' + esc(ga.name) + ' to Edit</button></div>';
@@ -4537,7 +4537,7 @@ def convert(text, opts_json='{}'):
       '<div><label for="bClr">Status</label><select id="bClr"><option value="">Keep as is</option><option value="n">Not Cleared</option><option value="c">Cleared</option><option value="r">Reconciled</option></select></div></div>' +
       '<div style="margin:4px 0 2px"><label class="inline" style="font-weight:normal" data-help="Normally a new category is not applied to transfers. Tick this to change them too. A transfer that gets a category stops being a transfer, so the other account loses its side of it and its balance changes. Only plain transfers of cash qualify; entries that buy, sell or move shares are always left alone."><input type="checkbox" id="bXfer" style="width:auto"> Also Change Transfers</label></div>' +
       '<div class="muted" style="font-size:13px;margin:6px 0 2px">A new category is applied to plain entries with one category. Splits and investment entries are left alone and counted. Transfers are left alone unless you tick Also Change Transfers.</div>' +
-      '<div class="foot"><button type="button" id="bDelete" style="color:var(--neg);border-color:#e0b4b4;margin-right:6px;flex:none" data-help="Deletes every selected entry. You are asked to confirm first. A transfer is removed from the other account as well. Entries that buy, sell or move shares are left alone.">Delete Selected</button><span style="flex:1"></span><span class="error" id="bErr" style="margin:0"></span><button type="button" class="primary" id="bApply">Apply to Selected</button></div><div id="bResult"></div></div>';
+      '<div class="foot"><button type="button" id="bDelete" style="color:var(--neg);border-color:#e0b4b4;margin-right:6px;flex:none" data-help="Deletes every selected entry. You are asked to confirm first. A transfer is removed from the other account as well. Entries that buy, sell or move shares are left alone.">Delete Selected</button><button type="button" id="bMove" style="flex:none" data-help="Moves every selected entry to another account\u2019s register without re-entering it. Reconciled entries, and entries that buy, sell or move shares, are left alone.">Move to Another Account</button><span style="flex:1"></span><span class="error" id="bErr" style="margin:0"></span><button type="button" class="primary" id="bApply">Apply to Selected</button></div><div id="bResult"></div></div>';
     $('bAllWrap').classList.toggle('hidden', !(reg.total > reg.rows.length || n < reg.total));
     $('bClear').onclick = function () { reg.sel = {}; drawRegister(); };
     $('bAll').onclick = async function () {
@@ -4545,6 +4545,7 @@ def convert(text, opts_json='{}'):
       try { var ids = await rpc('register_ids', regArgs({ p_account: id, p_search: reg.search || null })); if (!current || current.id !== id) return; reg.sel = {}; (ids || []).forEach(function (x) { reg.sel[x] = 1; }); box.innerHTML = ''; drawRegister(); }
       catch (e) { $('bErr').textContent = fail(e); }
     };
+    $('bMove').onclick = function () { $('bErr').textContent = ''; moveForm($('bResult'), null); };
     $('bDelete').onclick = async function () {
       var btn = this, err = $('bErr'), ids = Object.keys(reg.sel); err.textContent = ''; if (!ids.length || btn.disabled) return;
       var seen = {}, nRec = 0, nXfer = 0, nLoaded = 0; reg.rows.forEach(function (r) { if (!reg.sel[r.txn_id] || seen[r.txn_id]) return; seen[r.txn_id] = 1; nLoaded++; if (r.cleared === 'r') nRec++; if (/^\[.*\]$/.test(String(r.other || '').trim())) nXfer++; });
@@ -4962,6 +4963,42 @@ def convert(text, opts_json='{}'):
       catch (err) { x.parentNode.querySelector('[data-msg]').textContent = fail(err); }
     }
   });
+
+  // ---------- moving entries to another account's register ----------
+  // one: a transaction id for a single entry; empty to move the entries that are ticked in the register
+  var moveAll = false;
+  function moveForm(box, one) {
+    if (!box || !current) return; var from = current, many = !one;
+    box.innerHTML = '<div class="notice" style="margin-top:10px;background:#f7fbfe;border-color:var(--accent);color:inherit"><strong>' + (many ? 'Move the Selected Entries to Another Account' : 'Move This Entry to Another Account') + '</strong>' +
+      '<div class="actions" style="margin:8px 0 6px;align-items:center;flex-wrap:wrap"><select data-mv="to" aria-label="Account to move to" style="width:320px"></select><label class="inline" style="font-weight:normal"><input type="checkbox" data-mv="all"' + (moveAll ? ' checked' : '') + ' style="width:auto"> Show All Accounts</label><button type="button" class="primary" data-mv="go">Move</button><button type="button" data-mv="no">Cancel</button></div>' +
+      '<div class="muted" style="font-size:13px">The date, payee, category, tags, memo and amount stay the same. The entry will be Not Cleared in the new account. Reconciled entries, and entries that buy, sell or move shares, are not moved.</div><div class="error" data-mv="err" role="alert" style="margin:4px 0 0"></div></div>';
+    var q = function (k) { return box.querySelector('[data-mv=' + k + ']'); }, sel = q('to');
+    var fill = function () { var was = sel.value, by = {}, kinds = [from.kind];
+      accounts.forEach(function (a) { if (a.id === from.id || a.is_closed || !(moveAll || acctListed(a))) return; (by[a.kind] = by[a.kind] || []).push(a); if (kinds.indexOf(a.kind) < 0) kinds.push(a.kind); });
+      sel.innerHTML = '<option value="">Choose an Account</option>' + kinds.map(function (k) { return by[k] ? '<optgroup label="' + esc(labelFor(k)) + '">' + by[k].map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>'; }).join('') + '</optgroup>' : ''; }).join('');
+      sel.value = was; if (sel.selectedIndex < 0) sel.value = ''; if (sel._taSync) sel._taSync(); };
+    fill(); typeAhead(sel);
+    q('all').onchange = function () { moveAll = this.checked; fill(); };
+    q('no').onclick = function () { box.innerHTML = ''; };
+    q('go').onclick = async function () {
+      var btn = this, err = q('err'), to = accounts.filter(function (a) { return a.id === sel.value; })[0], ids = many ? Object.keys(reg.sel) : [one]; err.textContent = '';
+      if (btn.disabled) return; if (!to) { err.textContent = 'Choose the account to move to.'; return; } if (!ids.length) { err.textContent = 'No entries are selected.'; return; }
+      if (ids.length > 1 && !window.confirm('Move ' + ids.length.toLocaleString() + ' entries from ' + from.name + ' to ' + to.name + '?\n\nThe balances of both accounts will change.')) return;
+      btn.disabled = true; btn.textContent = 'Moving...';
+      try {
+        var r = await rpc('move_txns', { p_account: from.id, p_txns: ids, p_to: to.id }); if (Array.isArray(r)) r = r[0]; r = r || {};
+        var n = Number(r.moved) || 0, why = [], add = function (k, a, b) { var c = Number(r[k]) || 0; if (c) why.push(c.toLocaleString() + (c === 1 ? a : b)); };
+        add('reconciled', ' is reconciled', ' are reconciled'); add('shares', ' involves shares or a security', ' involve shares or a security'); add('same_account', ' is a transfer that already has a side in ' + to.name, ' are transfers that already have a side in ' + to.name);
+        if (!n) { err.textContent = 'Nothing was moved: ' + (why.join(', ') || 'the entry is no longer in this account') + '.'; btn.disabled = false; btn.textContent = 'Move'; return; }
+        if (many) reg.sel = {}; else delete reg.sel[one];
+        if (!current || current.id !== from.id || view !== 'accounts') return;
+        await refreshAfterChange(null);
+        if ($('regTable')) $('regTable').insertAdjacentHTML('beforebegin', '<div class="notice" id="moveDone" style="background:#eaf6ec;border-color:#b9dcc0;color:#1e6b3a">Moved ' + n.toLocaleString() + (n === 1 ? ' entry' : ' entries') + ' to ' + esc(to.name) + '.' + (why.length ? ' Left here: ' + esc(why.join(', ')) + '.' : '') + ' <button type="button" class="link" data-goreg="' + esc(to.id) + '">Open ' + esc(to.name) + '</button></div>');
+      } catch (e) { var m = fail(e); err.textContent = /move_txns|schema cache/i.test(m) ? 'Moving entries needs the Move Transactions database step, which has not been run yet.' : m; btn.disabled = false; btn.textContent = 'Move'; }
+    };
+    box.scrollIntoView({ block: 'nearest' }); if (sel._ta) sel._ta.focus();
+  }
+  $('main').addEventListener('click', function (ev) { var m = ev.target.closest('button[data-move]'); if (!m) return; ev.stopPropagation(); moveForm(m.closest('td').querySelector('[data-movebox]'), m.dataset.move); });
 
   // ---------- the transactions behind a category total (Income and Spending, Profit and Loss) ----------
   var drill = { open: {}, cache: {} };

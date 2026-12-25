@@ -333,10 +333,10 @@
   }
 
   /* feature switches: a group that is off is hidden everywhere; nothing is removed from the database */
-  body.off-txns-income header nav button[data-view=report], body.off-txns-review header nav button[data-view=review], body.off-sync-banks header nav button[data-view=connections], body.off-sync-banks #dlBox, body.off-txns-reconcile #recBtn,
+  body.off-txns-income header nav button[data-view=report], body.off-txns-review header nav button[data-view=review], body.off-sync-banks header nav button[data-view=connections], body.off-sync-banks header nav button[data-view=downloads], body.off-sync-banks #dlBox, body.off-txns-reconcile #recBtn,
   body.off-entities-tab header nav button[data-view=entities], body.off-entities-picker #entSel, body.off-entities-picker #acctEnt, body.off-entities-picker #rptEnt, body.off-entities-picker label[for=rptEnt], body.off-entities-owners #acctOwn, body.off-entities-owners #rptOwn,
   body.off-entities-picker[data-lists-tab=accounts] #lsTable tr > :nth-child(3), body.off-entities-picker[data-lists-tab=accounts] #lsTable tr > :nth-child(4),
-  body.off-investments-holdings #holdings, body.off-investments-holdings #secNew, body.off-investments-holdings #secActBtn, body.off-investments-holdings #secEntry, body.off-investments-holdings #secAct, body.off-investments-list [data-lstab=securities],
+  body.off-investments-holdings #holdings, body.off-investments-holdings #secNew, body.off-investments-holdings #secActBtn, body.off-investments-holdings #secEntry, body.off-investments-holdings #secAct, body.off-investments-list [data-lstab=securities], body.off-investments-list header nav button[data-view=seclist],
   body.off-contacts-tab header nav button[data-view=contacts], body.off-sync-leap #leapOpen, body.off-sync-leap #syncLeap, body.off-sync-hotdocs #syncHd,
   body.off-property-insurance #acctIns, body.off-property-insurance [data-add-policy], body.off-property-organize a[data-organize], body.off-property-organize #acctSub,
   body.off-scheduled-tab header nav button[data-view=scheduled], body.off-txns header nav button[data-view=scheduled], body.off-scheduled-memorized [data-lstab=memorized], body.off-txns [data-lstab=memorized],
@@ -413,6 +413,7 @@
       <button data-view="review" data-g="accounts">Review List</button>
       <button data-view="scheduled" data-g="accounts" id="navSched">Scheduled</button>
       <button data-view="bills" data-g="accounts" id="navBills" title="Bills waiting to be paid at Wells Fargo or First Interstate">Bills To Pay</button>
+      <button data-view="seclist" data-g="accounts" title="Every stock, fund and other security in your books. The same list is under Setup, Lists.">Securities</button>
       <button data-view="reports" data-g="reports" data-rw="bs">Balance Sheet</button>
       <button data-view="reports" data-g="reports" data-rw="own">Balance Sheet by Owner</button>
       <button data-view="reports" data-g="reports" data-rw="pl">Profit and Loss</button>
@@ -2301,9 +2302,12 @@ def convert(text, opts_json='{}'):
   // the sidebar's filters fold into one line that says how many are on
   function sideFiltSum() { [['sideFilt', 'sideFiltSum'], ['sideDisp', 'sideDispSum']].forEach(function (p) { var d = $(p[0]); if (!d) return; var on = [].slice.call(d.querySelectorAll('input[type=checkbox]')).filter(function (c) { return c.checked; }).length; var names = [].slice.call(d.querySelectorAll('input[type=checkbox]')).filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.short || ''; }).filter(Boolean); $(p[1]).textContent = d.open ? '' : ': ' + (names.length ? names.join(', ') : 'None'); $(p[1]).title = on ? on + ' On' : ''; }); }
   [['sideFilt', 'fa_sidefilt'], ['sideDisp', 'fa_sidedisp']].forEach(function (p) { var d = $(p[0]); d.open = store.get(p[1]) === '1'; d.addEventListener('toggle', function () { store.set(p[1], d.open ? '1' : '0'); sideFiltSum(); }); d.addEventListener('change', function () { setTimeout(sideFiltSum, 0); }); });
-  function inLists() { return view === 'lists' || view === 'features' || view === 'activity'; }
+  function inLists() { return view === 'lists' || view === 'seclist' || view === 'features' || view === 'activity'; }
   function entView() { return view === 'entities' || view === 'client'; }
   function setView(v) {
+    // Securities on the Accounts menu is the Lists page showing only its Securities list; Lists itself goes back to the tab it was on
+    if (v === 'seclist' && view !== 'seclist') { lst.was = lst.tab; lst.tab = 'securities'; lst.q = ''; lstMsg(''); }
+    else if (view === 'seclist' && v !== 'seclist') { lst.tab = lst.was || 'categories'; lst.q = ''; lstMsg(''); }
     view = v;
     if (v === 'client') drawEntities();
     if (v === 'features' || v === 'activity') { lst.tab = v; drawLists(); }
@@ -2317,7 +2321,7 @@ def convert(text, opts_json='{}'):
     if (v === 'entities') drawEntities();
     if (v === 'memorized') { lst.tab = 'memorized'; setView('lists'); return; }
     if (v === 'ideas') drawIdeas();
-    if (v === 'lists') drawLists();
+    if (v === 'lists' || v === 'seclist') drawLists();
     if (v === 'scheduled') drawScheduled();
     if (v === 'bills') drawBills();
     if (v === 'assets') drawAssets();
@@ -2743,7 +2747,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '339';
+  var APP_VERSION = '340';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -5694,8 +5698,8 @@ def convert(text, opts_json='{}'):
     } catch (e) { act.busy = false; box.innerHTML = '<div class="notice">' + esc(histMissing(e) ? HIST_NOSTEP : fail(e)) + '</div>'; }
   }
   async function drawLists() {
-    var solo = view === 'features' || view === 'activity';
-    $('main').innerHTML = (solo ? '<h2>' + (view === 'features' ? 'Features' : 'Activity') + '</h2>' : '<h2>Lists</h2><div class="sub">The categories, tags, accounts, securities and memorized transactions used throughout your books. Changes here apply everywhere, including to memorized payees and scheduled transactions.</div>') +
+    var solo = view === 'features' || view === 'activity' || view === 'seclist';
+    $('main').innerHTML = (view === 'seclist' ? '<h2>Securities</h2><div class="sub">Every security in your books. This is the same list as the one under Setup, Lists, so a change made in either place shows in both.</div>' : solo ? '<h2>' + (view === 'features' ? 'Features' : 'Activity') + '</h2>' : '<h2>Lists</h2><div class="sub">The categories, tags, accounts, securities and memorized transactions used throughout your books. Changes here apply everywhere, including to memorized payees and scheduled transactions.</div>') +
       '<div class="toolbar"' + (solo ? ' style="display:none"' : '') + '><div class="seg" role="tablist">' + [['categories', 'Categories'], ['tags', 'Tags'], ['accounts', 'Accounts'], ['securities', 'Securities'], ['memorized', 'Memorized Transactions']].map(function (t) { return '<button type="button" role="tab" data-lstab="' + t[0] + '" class="' + (lst.tab === t[0] ? 'on' : '') + '" aria-selected="' + (lst.tab === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div></div><div id="lsBody"><div class="empty">Loading...</div></div>';
     [].slice.call(document.querySelectorAll('[data-lstab]')).forEach(function (b) { b.onclick = function () { lst.tab = b.dataset.lstab; lst.q = ''; lstMsg(''); drawLists(); }; });
     document.body.dataset.listsTab = lst.tab;
@@ -5704,7 +5708,7 @@ def convert(text, opts_json='{}'):
     if (lst.tab === 'ideas') lst.tab = 'categories';
     if (lst.tab === 'memorized' && (featOff('scheduled.memorized') || featOff('txns'))) { lst.tab = 'categories'; drawLists(); return; }
     if (lst.tab === 'memorized') { drawMemorized($('lsBody')); return; }
-    if (lst.tab === 'securities' && featOff('investments.list')) { lst.tab = 'categories'; drawLists(); return; }
+    if (lst.tab === 'securities' && featOff('investments.list')) { if (view === 'seclist') { setView('accounts'); return; } lst.tab = 'categories'; drawLists(); return; }
     try {
       if (lst.tab === 'categories') { lst.cats = await rpc('category_list'); if (inLists() && lst.tab === 'categories') paintCats(); }
       else if (lst.tab === 'tags') { lst.tags = await rpc('tag_list'); if (inLists() && lst.tab === 'tags') paintTags(); }
@@ -5932,7 +5936,7 @@ def convert(text, opts_json='{}'):
       ['sync.leap', 'Sync With LEAP', 'The Add From LEAP button on the Client & Household page.']]],
     ['ask', 'Ask Claude', 'The Ask Claude button.', []]];
   var FEAT_ALL = []; FEATS.forEach(function (g) { FEAT_ALL.push(g[0]); g[3].forEach(function (c) { FEAT_ALL.push(c[0]); }); });
-  var FEAT_VIEWS = { 'entities.tab': ['entities'], 'contacts.tab': ['contacts'], 'scheduled.tab': ['scheduled'], 'scheduled.bills': ['bills'], txns: ['scheduled', 'bills'], 'txns.income': ['report'], 'txns.review': ['review'], 'sync.banks': ['connections', 'downloads'], 'planning.inventory': ['inventory'] };
+  var FEAT_VIEWS = { 'entities.tab': ['entities'], 'contacts.tab': ['contacts'], 'scheduled.tab': ['scheduled'], 'scheduled.bills': ['bills'], txns: ['scheduled', 'bills'], 'txns.income': ['report'], 'txns.review': ['review'], 'sync.banks': ['connections', 'downloads'], 'planning.inventory': ['inventory'], 'investments.list': ['seclist'] };
   var feat = { off: {}, role: null, ready: false, missing: false, shut: {} };
   var FEAT_OLD = { 'txns.connections': 'sync.banks', 'contacts.leap': 'sync.leap', 'planning.hotdocs': 'sync.hotdocs' };   // where a switch saved under an earlier name lives now
   var FEAT_NEEDS = { 'sync.banks': 'txns' };   // a part that cannot work while another group is off

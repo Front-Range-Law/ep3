@@ -2719,7 +2719,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '328';
+  var APP_VERSION = '329';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7308,7 +7308,7 @@ def convert(text, opts_json='{}'):
   var KIND_HOTDOCS = { corporation: 'Corp', estate: 'Estate', govt: 'Govt', indiv: 'Indiv', indivfid: 'IndivFid', llc: 'LLC', llp: 'LLP', lpshp: 'LPshp', household: 'H&W', partnership: 'Pshp', trust: 'Trust', unincorp: 'Unincorp' };
   function kindOptions(cur) { return KIND_PICK.concat(cur && KIND_PICK.indexOf(cur) < 0 && KIND_NAMES[cur] ? [cur] : []).map(function (k) { return '<option value="' + k + '"' + (cur === k ? ' selected' : '') + '>' + KIND_NAMES[k] + (KIND_PICK.indexOf(k) < 0 ? ' (Older Type)' : '') + '</option>'; }).join(''); }
   function kindContactNature(k) { return k === 'trust' ? 'Trust' : k === 'govt' ? 'Govt' : k === 'indiv' || k === 'indivfid' ? 'Indiv' : 'Corp'; }
-  var ent = { q: '', unassigned: false, hideZero: store.get('fa_enthidezero') !== '0', open: null, secs: { own: true, acc: false } };
+  var ent = { q: '', unassigned: false, hideZero: store.get('fa_enthidezero') !== '0', open: null, secs: { det: true, own: true, acc: false } };
   // Every entity is also a contact: an entity without one is tied to the contact of the same name, or a contact is created for it.
   async function entSyncContacts() {
     if (ent.syncing) return; ent.syncing = true;
@@ -7450,7 +7450,7 @@ def convert(text, opts_json='{}'):
   function entDetailHtml(e, bsInside) {
     var mine = accounts.filter(function (a) { return a.entity_id === e.id; }).sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }); }), net = Number(e.assets) + Number(e.debts), s = ent.secs;
     return '<div class="entry" id="entDetail" data-id="' + esc(e.id) + '"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h4 style="margin:0;flex:1;font-size:17px">' + esc(e.name) + ' <span class="muted" style="font-weight:400;font-size:13px">' + esc(KIND_NAMES[e.kind] || '') + '</span></h4><button type="button" id="edClose">Close</button></div>' +
-      '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:10px"><div><label for="edName">Name</label><input id="edName" value="' + esc(e.name) + '" maxlength="120" style="width:320px"></div>' +
+      '<details class="con-sec" data-sec="det"' + (s.det ? ' open' : '') + '><summary>Entity Details</summary><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:10px"><div><label for="edName">Name</label><input id="edName" value="' + esc(e.name) + '" maxlength="120" style="width:320px"></div>' +
       '<div><label for="edShort" data-help="A shorter name for this entity, such as 3W Eden Baldy for 3W Eden Baldy, LLC. It is saved when you leave the box, and the entity\u2019s contact is given the same short name, which is the name shown in lists and selectors.">Short Name</label><input id="edShort" maxlength="80" style="width:200px" autocomplete="off" placeholder="Shown in Lists"></div>' +
       '<div><label for="edKind">Type</label><select id="edKind" class="ent-kind" data-id="' + esc(e.id) + '" style="width:auto">' + kindOptions(e.kind) + '</select></div>' +
       (e.kind === 'llc' ? '<div><label for="edMgmt" data-help="How the limited liability company is managed under its articles and operating agreement: by its members, or by one or more managers. It is saved when you choose.">Management Type</label><select id="edMgmt" style="width:auto"><option value="">Not Chosen</option><option value="member">Member Managed</option><option value="manager">Manager Managed</option></select></div>' : '') +
@@ -7469,7 +7469,7 @@ def convert(text, opts_json='{}'):
           '<div id="edCdWrap"><label for="edCd" data-help="The discount, in percent, taken from the value of the underlying assets to reach the value of the entity as a whole, for lack of marketability. Leave it empty for no discount.">Marketability Discount (%)</label><input id="edCd" data-col="marketability_discount" data-num="1" data-max="100" inputmode="decimal" style="width:120px" autocomplete="off"></div>' +
           '<div><label for="edVal" data-help="Worked out as Value of Underlying Assets x (1 - Marketability Discount) whenever a Value of Underlying Assets is entered. With no underlying value, type the entity\u2019s value here.">Total Entity Value</label><input id="edVal" data-col="entity_value" data-num="1" inputmode="decimal" style="width:150px" autocomplete="off"></div>' +
           '<div><label for="edDc" data-help="The discount, in percent, applied to the interest the client holds, for lack of control.">Control Discount, Client\u2019s Interest (%)</label><input id="edDc" data-col="discount_client" data-num="1" inputmode="decimal" style="width:120px" autocomplete="off"></div><div><label for="edDs">Control Discount, Spouse\u2019s Interest (%)</label><input id="edDs" data-col="discount_spouse" data-num="1" inputmode="decimal" style="width:120px" autocomplete="off"></div></div>') +
-        '<span id="edMoreMsg" class="muted" style="font-size:13px" role="status"></span></div>' +
+        '<span id="edMoreMsg" class="muted" style="font-size:13px" role="status"></span></div></details>' +
       '<div class="stats" style="margin:14px 0 0"><div class="stat"><div class="k">Accounts</div><div class="v">' + Number(e.account_count) + '</div></div><div class="stat"><div class="k">Assets</div><div class="v">' + money(e.assets) + '</div></div><div class="stat"><div class="k">Debts</div><div class="v">' + money(e.debts) + '</div></div><div class="stat"><div class="k">Net</div><div class="v">' + money(net) + '</div></div></div>' +
       '<details class="con-sec" data-sec="bs"' + (bsInside ? ' open' : '') + '><summary>Balance Sheet</summary><div id="' + (bsInside ? 'bsPanel' : 'bsSlot') + '"></div></details>' +
       '<details class="con-sec" data-sec="own"' + (s.own ? ' open' : '') + '><summary>Principals (' + ownersOf(e.id).length + ')</summary><div id="ownPanel"></div></details>' +
@@ -7577,6 +7577,7 @@ def convert(text, opts_json='{}'):
       var cr = c ? await sb.from('contact').update({ entity_id: id, modified_date: new Date().toISOString() }).eq('id', c.id)
                  : await sb.from('contact').insert({ id: newId(), full_name: name, contact_nature: kind === 'trust' ? 'Trust' : 'Corp', entity_id: id, is_archived: false });
       await loadContacts(); ent.open = id; await reloadEntities(); $('main').scrollTop = 0;
+      if (cr.error && $('edErr')) $('edErr').closest('details').open = true;   // the message sits in Entity Details
       if (cr.error && $('edErr')) $('edErr').textContent = 'The entity was added, but its contact could not be ' + (c ? 'linked' : 'created') + ': ' + fail(cr.error);
     };
     $('entApply').onclick = async function () {

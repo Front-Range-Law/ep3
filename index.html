@@ -414,6 +414,7 @@
       <button data-view="scheduled" data-g="accounts" id="navSched">Scheduled</button>
       <button data-view="bills" data-g="accounts" id="navBills" title="Bills waiting to be paid at Wells Fargo or First Interstate">Bills To Pay</button>
       <button data-view="seclist" data-g="accounts" title="Every stock, fund and other security in your books. The same list is under Setup, Lists.">Securities</button>
+      <button data-view="linked" data-g="accounts" id="navLinked" class="hidden" title="Balances of accounts kept in another database, such as Firm or LGM, and transactions sent there for review">Linked Accounts</button>
       <button data-view="reports" data-g="reports" data-rw="bs">Balance Sheet</button>
       <button data-view="reports" data-g="reports" data-rw="own">Balance Sheet by Owner</button>
       <button data-view="reports" data-g="reports" data-rw="pl">Profit and Loss</button>
@@ -1215,7 +1216,7 @@ def convert(text, opts_json='{}'):
       if (!accounts.length) { $('main').innerHTML = uc.list.length > 1 ? '<div class="notice">' + esc(ucName()) + ' has no accounts yet. Use Add Account in the list at the left to start.</div>' : '<div class="notice">You are signed in, but no accounts are visible. This login may not be on the member list yet.</div>'; }
       await featLoad();
       if (feat.ready && !feat.role) { noAccess(session); return; }
-      await loadEntities(); drawSidebar(); setView(uc.land ? 'client' : 'accounts'); uc.land = false; dlCounts(); recMarksLoad(); askStore.resume(); loadFirms(); loadLists(); loadMemorized(); loadScheduled(); loadBills().then(billFromLink, billFromLink); titleLoad();
+      await loadEntities(); drawSidebar(); setView(uc.land ? 'client' : 'accounts'); uc.land = false; dlCounts(); recMarksLoad(); askStore.resume(); loadFirms(); loadLists(); loadMemorized(); loadScheduled(); loadBills().then(billFromLink, billFromLink); titleLoad(); linkStart();
     } catch (e) { $('main').innerHTML = '<div class="notice">Could not load accounts: ' + esc(fail(e)) + '</div>'; }
   }
 
@@ -2327,6 +2328,7 @@ def convert(text, opts_json='{}'):
     if (v === 'assets') drawAssets();
     if (v === 'connections' || v === 'downloads') drawConnections(); else if (conn.timer && !conn.pending) connStop();
     if (v === 'inventory') invLoad();
+    if (v === 'linked') drawLinked();
     navPaint();
   }
 
@@ -2747,7 +2749,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '340';
+  var APP_VERSION = '341';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -4123,7 +4125,7 @@ def convert(text, opts_json='{}'):
           if (r.match_line_id) { st = '<span style="color:#1a7f37;font-weight:600">' + (r.match_kind === 'cleared' ? 'Already in Register' : 'Match') + '</span>';
             mid = '<td colspan="2">Register entry of ' + fmtDate(r.match_date) + (r.match_number ? ' #' + esc(r.match_number) : '') + ': <strong>' + esc(r.match_payee || '(no payee)') + '</strong>' + (r.match_category ? ' <span class="muted">' + esc(r.match_category) + '</span>' : '') + ' <button type="button" data-dl="unmatch" data-id="' + esc(r.id) + '" style="padding:1px 8px;font-size:12px" data-help="Use this when the register entry shown is a different transaction. The download is then treated as new.">Not a Match</button></td>'; }
           else { memoTd = '<td><input data-dl-f="memo" data-id="' + esc(r.id) + '" autocomplete="off" value="' + esc(r.memo || '') + '" aria-label="Memo" placeholder="Memo" data-help="A note that goes into the register with this transaction when you accept it." style="min-width:130px;width:100%"></td>';
-            st = '<strong>New</strong>' + (r.hint === 'memorized' ? ' <span class="muted" style="font-size:12px" title="Payee and category came from your memorized list">Memorized</span>' : r.hint === 'rule' ? ' <span class="muted" style="font-size:12px" title="Payee and category are what you chose the last time this bank description came through">As Before</span>' : '');
+            st = '<strong>New</strong>' + (r.hint === 'sent' ? ' <span class="muted" style="font-size:12px" title="Entered in another database and sent here for review">Sent Here</span>' : r.hint === 'memorized' ? ' <span class="muted" style="font-size:12px" title="Payee and category came from your memorized list">Memorized</span>' : r.hint === 'rule' ? ' <span class="muted" style="font-size:12px" title="Payee and category are what you chose the last time this bank description came through">As Before</span>' : '');
             mid = '<td><input data-dl-f="payee" data-id="' + esc(r.id) + '" list="payees" value="' + esc(r.payee || '') + '" aria-label="Payee" style="min-width:170px;width:100%"></td><td>' + (r.use_split && r.split_lines ? '<div><strong>Split:</strong> ' + r.split_lines.map(function (x) { return esc(x.target) + ' <span class="muted">' + money(Math.abs(Number(x.amount)) * (Number(x.amount) * Number(r.amount) < 0 ? -1 : 1)) + '</span>'; }).join('; ') + (r.split_scaled ? ' <span style="color:var(--warn);font-size:12px" title="The memorized split was for a different total, so each line was changed in proportion. Check the amounts.">Adjusted to This Amount, Check It</span>' : '') + ' <button type="button" data-dl="split" data-id="' + esc(r.id) + '" style="padding:1px 8px;font-size:12px">Edit Split</button></div>'
               : '<div style="display:flex;gap:6px"><input data-dl-f="target" class="tag-slash" autocomplete="off" data-id="' + esc(r.id) + '" list="targets" value="' + esc(r.target || '') + '" aria-label="Category" placeholder="Uncategorized" data-help="Type the category. The tag goes in the Tag box beside it; typing a slash and the tag here, as in Quicken (Auto:Fuel/Ranch), also works." style="min-width:170px;flex:1"><input data-dl-f="tags" autocomplete="off" data-id="' + esc(r.id) + '" list="dlTagNames" value="' + esc(r.tags || '') + '" aria-label="Tag" placeholder="Tag" data-help="The tag for this transaction, such as a property or a project. For more than one, separate them with commas." style="width:120px"><button type="button" data-dl="split" data-id="' + esc(r.id) + '" style="padding:1px 8px;font-size:12px" data-help="Divides this download between two or more categories.">Split</button></div>') + '</td>'; }
           return '<tr data-id="' + esc(r.id) + '"><td><input type="checkbox" data-dl-sel="' + esc(r.id) + '" style="width:auto" aria-label="Select"' + (dl.sel[r.id] ? ' checked' : '') + '></td><td style="white-space:nowrap">' + st + '</td><td style="white-space:nowrap">' + fmtDate(r.posted) + '</td><td>' + esc(r.raw_name || '') + (r.raw_memo ? ' <span class="muted">' + esc(r.raw_memo) + '</span>' : '') + (r.check_number ? ' <span class="muted">#' + esc(r.check_number) + '</span>' : '') + '</td>' + mid + memoTd + moneyCell(r.amount) +
@@ -5993,6 +5995,7 @@ def convert(text, opts_json='{}'):
     var held = a.kind === 'investment' && (Number(a.securities_cost) || Number(a.market_value)), all = featOff('txns'), d = document.createElement('div'); d.id = 'txnMode'; d.className = 'noprint'; d.style.cssText = 'font-size:13px;margin:4px 0 0';
     if (held) { if (!all && a.txn_detail !== false) return; d.innerHTML = '<span class="muted">This account holds securities, so it keeps its register: its value comes from its holdings and their prices.</span>'; }
     else if (all) d.innerHTML = '<span class="muted">Balance only. Individual Transactions is turned off for every account under Setup, Features.</span>';
+    else if (linkOf(a.id)) d.innerHTML = '<span class="muted">Linked account. Its transactions are kept in the ' + esc(linkDb(linkOf(a.id))) + ' database.</span>';
     else if (a.txn_detail === false) d.innerHTML = '<span class="muted">Balance only.</span> <button type="button" class="link" id="txnModeBtn" data-on="1" data-help="Shows this account\u2019s register again, with every transaction that was entered before and each balance update.">Keep Individual Transactions</button>';
     else d.innerHTML = '<button type="button" class="link" id="txnModeBtn" data-on="0" data-help="Keeps this account as a balance that you enter and update from time to time, with no register. Transactions already entered stay in the books, still count toward the balance, and come back if you switch again.">Switch to Balance Only</button>';
     if ($('acctSetTop') && a.txn_detail !== false && !all) $('acctSetTop').appendChild(d); else head.parentNode.insertBefore(d, head.nextSibling);   // a balance-only account says so in plain view
@@ -6000,6 +6003,127 @@ def convert(text, opts_json='{}'):
       try { await rpc('account_set_txn_detail', { p_account: a.id, p_on: on }); await refreshAccountsOnly(); await openAccount(a.id); } catch (e) { this.disabled = false; d.insertAdjacentHTML('beforeend', ' <span style="color:var(--neg)">' + esc(fail(e)) + '</span>'); } };
     stickLayout();
   }
+  // ---------- Linked Accounts: balances of accounts kept in another database, and transactions sent there for review ----------
+  // The databases stay separate. This page talks to each one with the sign-in this computer already has for it, so nobody sees another
+  // database's balance here, or sends anything to it, without being on that database's member list.
+  var lnk = { list: [], missing: false, state: {}, cli: {}, busy: false, msg: '', form: '', remote: null, sent: null, key: null };
+  var LINK_KINDS = { bank: 1, cash: 1, credit_card: 1, liability: 1 };   // the kinds of account that have a review list
+  function linkClient(url, ucId) { var d = dbList().filter(function (x) { return x.url === url; })[0]; if (!d || !window.supabase) return null; var k = url + '|' + (ucId || '');
+    return lnk.cli[k] || (lnk.cli[k] = window.supabase.createClient(d.url, d.key, ucId ? { global: { headers: { 'x-uc': ucId } } } : undefined)); }
+  async function linkOpen(url, ucId) { var c = linkClient(url, ucId); if (!c) return null; var g = await c.auth.getSession(); return g.data && g.data.session ? c : null; }
+  function linkOf(id) { return lnk.list.filter(function (k) { return k.account_id === id; })[0]; }
+  function linkDb(k) { var d = dbList().filter(function (x) { return x.url === k.db_url; })[0]; return d ? d.name : k.db_name; }
+  function linkWrites() { return feat.role === 'owner' || feat.role === 'editor'; }
+  function linkNeedsSignIn(n) { return 'Not signed in to ' + n + ' on this computer. Choose ' + n + ' in the database list, sign in, then come back here.'; }
+  async function linkLoad() {
+    var r = await sb.from('account_link').select('*').order('created_at'); lnk.missing = !!r.error; lnk.list = (!r.error && r.data) || []; linkMenu();
+  }
+  function linkMenu() { var b = $('navLinked'); if (b) b.classList.toggle('hidden', dbList().length < 2 && !lnk.list.length); }
+  // Brings every linked balance up to date from the databases this computer is signed in to. One that cannot be reached keeps its last balance.
+  async function linkSync() {
+    if (lnk.busy || !lnk.list.length) return; lnk.busy = true; var books = {}, changed = false, uc0 = window.__faUc;
+    try {
+      for (var i = 0; i < lnk.list.length; i++) { var k = lnk.list[i], n = linkDb(k), bk = k.db_url + '|' + (k.remote_uc || '');
+        try {
+          if (!(bk in books)) { var c = await linkOpen(k.db_url, k.remote_uc); if (!c) books[bk] = null; else { var q = await c.from('account_list').select('*'); if (q.error) throw q.error; books[bk] = q.data || []; } }
+          if (!books[bk]) { lnk.state[k.account_id] = linkNeedsSignIn(n); continue; }
+          var ra = books[bk].filter(function (a) { return a.id === k.remote_account; })[0];
+          if (!ra) { lnk.state[k.account_id] = 'This account was not found in ' + n + ', or your login there cannot see it. The last balance is shown.'; continue; }
+          if (window.__faUc !== uc0) return;
+          k.remote_kind = ra.kind;
+          if (linkWrites()) { var me = accounts.filter(function (a) { return a.id === k.account_id; })[0], was = me ? acctValue(me) : null, now = await rpc('account_link_sync', { p_account: k.account_id, p_balance: acctValue(ra), p_date: today(), p_name: ra.name });
+            if (Array.isArray(now)) now = now[0]; if (was == null || Math.abs(Number(now) - was) > 0.004) changed = true; k.synced_at = new Date().toISOString(); k.remote_name = ra.name; }
+          lnk.state[k.account_id] = '';
+        } catch (e) { if (!(bk in books)) books[bk] = null; lnk.state[k.account_id] = 'Could not update from ' + n + ': ' + fail(e); } }
+      if (changed) { await refreshAccountsOnly(); if (view === 'accounts' && current && linkOf(current.id)) { var sv = document.querySelector('#main .stats .stat .v'); if (sv) sv.textContent = money(acctValue(current)); } }
+    } finally { lnk.busy = false; }
+    if (view === 'linked') linkPaint();
+  }
+  async function linkStart() { lnk.list = []; lnk.state = {}; lnk.sent = null; lnk.form = ''; try { await linkLoad(); await linkSync(); } catch (e) { /* the page itself says what is wrong */ } }
+  function linkWhen(k) { return k.synced_at ? new Date(k.synced_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : ''; }
+  // shown on the linked account's own page, in place of the form for typing in a balance
+  function linkNote(a) { var k = linkOf(a.id); if (!k) return ''; var n = linkDb(k);
+    return '<div class="notice ok" id="linkNote">This balance comes from <strong>' + esc(k.remote_name) + '</strong> in the ' + esc(n) + ' database' + (Number(k.percent) !== 100 ? ', at ' + Number(k.percent) + '%' : '') + '. Last updated ' + esc(linkWhen(k)) + '.' + (lnk.state[a.id] ? ' ' + esc(lnk.state[a.id]) : '') +
+      ' <button type="button" class="link" id="linkGo">Open Linked Accounts</button></div>'; }
+  async function drawLinked() { lnk.msg = ''; lnk.form = ''; linkPaint(); try { await linkLoad(); } catch (e) { lnk.missing = true; } if (view !== 'linked') return; linkPaint(); linkSync(); linkSentLoad(); }
+  function linkPaint() {
+    if (view !== 'linked') return; var keep = $('lnkForm') && $('lnkForm').firstChild ? $('lnkForm') : null, others = dbList().filter(function (d) { return d.url !== store.get('fa_url'); }), can = linkWrites(), sendable = lnk.list.filter(function (k) { var a = accounts.filter(function (x) { return x.id === k.account_id; })[0]; return a && LINK_KINDS[k.remote_kind || a.kind]; });
+    var h = '<h2>Linked Accounts</h2><div class="sub">Balances of accounts kept in another database, such as Firm or LGM. Each one counts in Equity and reports here, while its books stay in its own database. A transaction you send goes to that database\u2019s review list and is entered only when someone accepts it there.</div>';
+    if (lnk.missing) { $('main').innerHTML = h + '<div class="notice">Linked Accounts needs its database step, which has not reached this database yet.</div>'; return; }
+    h += '<div id="lnkMsg">' + lnk.msg + '</div>' + (can ? '<div class="toolbar"><button type="button" class="primary" id="lnkAdd"' + (others.length ? '' : ' disabled') + '>Link an Account</button><button type="button" id="lnkSend"' + (sendable.length ? '' : ' disabled') + '>Send a Transaction</button><button type="button" id="lnkRef"' + (lnk.list.length ? '' : ' disabled') + '>Update Balances</button></div>' : '') +
+      (others.length ? '' : '<div class="notice">This computer has only one database set up. Add the other one from the database list first.</div>') + '<div id="lnkForm"></div>';
+    h += lnk.list.length ? '<table id="lnkTable"><thead><tr><th>Account</th><th>Kept In</th><th>Account There</th><th class="num">Your Share</th><th class="num">Balance</th><th>Last Updated</th><th></th></tr></thead><tbody>' + lnk.list.map(function (k) { var a = accounts.filter(function (x) { return x.id === k.account_id; })[0]; if (!a) return '';
+      return '<tr data-lnk="' + esc(k.account_id) + '"><td><a href="#" data-lnk-open="1">' + esc(a.name) + '</a></td><td>' + esc(linkDb(k)) + '</td><td>' + esc(k.remote_name) + '</td><td class="num">' + Number(k.percent) + '%</td>' + moneyCell(acctValue(a)) + '<td>' + esc(linkWhen(k)) + (lnk.state[k.account_id] ? '<div style="color:var(--warn);font-size:13px">' + esc(lnk.state[k.account_id]) + '</div>' : '') + '</td><td>' + (can ? '<button type="button" data-lnk-off="1" style="padding:2px 9px;font-size:13px">Unlink</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="empty">No accounts are linked yet.</div>';
+    h += '<div id="lnkSent">' + linkSentHtml() + '</div>';
+    $('main').innerHTML = h; if (keep) $('lnkForm').replaceWith(keep);
+    if ($('lnkAdd')) $('lnkAdd').onclick = linkAddForm; if ($('lnkSend')) $('lnkSend').onclick = function () { linkSendForm(); }; if ($('lnkRef')) $('lnkRef').onclick = function () { this.disabled = true; this.textContent = 'Updating\u2026'; linkSync(); linkSentLoad(); };
+    [].slice.call(document.querySelectorAll('[data-lnk-open]')).forEach(function (x) { x.onclick = function (ev) { ev.preventDefault(); openAccount(x.closest('tr').dataset.lnk); }; });
+    [].slice.call(document.querySelectorAll('[data-lnk-off]')).forEach(function (x) { x.onclick = async function () { var id = x.closest('tr').dataset.lnk, a = accounts.filter(function (y) { return y.id === id; })[0];
+      if (!window.confirm('Unlink ' + a.name + '?\n\nNothing changes in the other database. The account stays here at its last balance and still counts in Equity until you change, close or delete it.')) return;
+      var r = await sb.from('account_link').delete().eq('account_id', id); linkSay(r.error ? fail(r.error) : a.name + ' is no longer linked. It stays at its last balance.', !!r.error); await linkLoad(); linkPaint(); }; });
+  }
+  function linkSay(t, bad) { lnk.msg = '<div class="notice' + (bad ? '' : ' ok') + '">' + esc(t) + '</div>'; if ($('lnkMsg')) $('lnkMsg').innerHTML = lnk.msg; }
+  function linkFormOff() { lnk.form = ''; if ($('lnkForm')) $('lnkForm').innerHTML = ''; }
+  function linkAddForm() {
+    var others = dbList().filter(function (d) { return d.url !== store.get('fa_url'); }); lnk.form = 'add'; lnk.msg = ''; $('lnkMsg').innerHTML = '';
+    $('lnkForm').innerHTML = '<form class="entry" id="lnkF" autocomplete="off"><h4>Link an Account</h4><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end"><div><label for="lnkDb">Database</label><select id="lnkDb" style="width:170px"><option value="">Choose</option>' + others.map(function (d) { return '<option value="' + esc(d.url) + '">' + esc(d.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div id="lnkUcW" class="hidden"><label for="lnkUc">Client</label><select id="lnkUc" style="width:220px"></select></div><div><label for="lnkAcct">Account There</label><select id="lnkAcct" style="width:320px" disabled></select></div><div><label for="lnkName">Name to Show Here</label><input id="lnkName" maxlength="80" style="width:260px"></div><div><label for="lnkPct" data-help="The part of the balance that is yours. Enter 100 if you own all of it.">Your Share %</label><input id="lnkPct" inputmode="decimal" value="100" style="width:90px"></div></div>' +
+      '<div id="lnkTrust" class="notice hidden" style="margin-top:10px">This looks like an account that holds other people\u2019s money. Clients\u2019 money is not yours and should not count in your Equity.<br><label class="inline"><input type="checkbox" id="lnkMine" style="width:auto"> The money in this account is my own</label></div>' +
+      '<div class="muted" style="font-size:13px;margin-top:8px">Everyone who can open this database will see this balance. If you already list the business itself here at a value, linking its accounts too counts that money twice.</div><div id="lnkErr" role="alert" style="color:var(--neg);margin:6px 0"></div><button class="primary" id="lnkSave" disabled>Link Account</button> <button type="button" id="lnkNo">Cancel</button></form>';
+    var rows = [], err = function (t) { if ($('lnkErr')) $('lnkErr').textContent = t || ''; }, pick = function () { return rows.filter(function (a) { return a.id === $('lnkAcct').value; })[0]; };
+    var nameOf = function () { return dbList().filter(function (d) { return d.url === $('lnkDb').value; })[0].name; };
+    var ready = function () { var a = pick(), t = !!a && /\b(iolta|coltaf|trust|escrow|client)\b/i.test(a.name); $('lnkTrust').classList.toggle('hidden', !t); $('lnkSave').disabled = !a || (t && !$('lnkMine').checked); };
+    var fill = async function (ucId) { rows = []; $('lnkAcct').innerHTML = ''; $('lnkAcct').disabled = true; ready(); var url = $('lnkDb').value;
+      try { var c = await linkOpen(url, ucId), r = await c.from('account_list').select('*').order('name'); if (r.error) throw r.error; if (!$('lnkDb') || $('lnkDb').value !== url) return;
+        rows = (r.data || []).filter(function (a) { return !a.is_closed && a.kind !== 'insurance' && !lnk.list.some(function (k) { return k.db_url === url && k.remote_account === a.id; }); });
+        $('lnkAcct').innerHTML = '<option value="">' + (rows.length ? 'Choose an Account' : 'No Accounts to Link') + '</option>' + KINDS.map(function (k) { var l = rows.filter(function (a) { return a.kind === k[0]; }); return l.length ? '<optgroup label="' + esc(k[1]) + '">' + l.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.name) + ' (' + money(acctValue(a)) + ')</option>'; }).join('') + '</optgroup>' : ''; }).join(''); $('lnkAcct').disabled = !rows.length; }
+      catch (e) { err('Could not read the accounts there: ' + fail(e)); } };
+    $('lnkDb').onchange = async function () { err(''); rows = []; $('lnkUcW').classList.add('hidden'); $('lnkUc').innerHTML = ''; $('lnkAcct').innerHTML = ''; $('lnkAcct').disabled = true; ready(); var url = this.value; if (!url) return;
+      try { var c = await linkOpen(url); if (!c) { err(linkNeedsSignIn(nameOf())); return; }
+        var u = await c.from('ultimate_client').select('id,name').order('name'), l = (!u.error && u.data) || []; if (!$('lnkDb') || $('lnkDb').value !== url) return;
+        if (l.length > 1) { $('lnkUc').innerHTML = '<option value="">Choose a Client</option>' + l.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>'; }).join(''); $('lnkUcW').classList.remove('hidden'); }
+        else { $('lnkUc').innerHTML = l.length ? '<option value="' + esc(l[0].id) + '" selected></option>' : ''; await fill(l.length ? l[0].id : ''); } }
+      catch (e) { err(fail(e)); } };
+    $('lnkUc').onchange = function () { err(''); if (this.value) fill(this.value); else { rows = []; $('lnkAcct').innerHTML = ''; $('lnkAcct').disabled = true; ready(); } };
+    $('lnkAcct').onchange = function () { var a = pick(); $('lnkMine').checked = false; if (a) $('lnkName').value = (nameOf() + ': ' + a.name).replace(/[\[\]]/g, '').slice(0, 80); ready(); }; $('lnkMine').onchange = ready; $('lnkNo').onclick = linkFormOff; $('lnkDb').focus();
+    if (others.length === 1) { $('lnkDb').value = others[0].url; $('lnkDb').onchange(); }
+    $('lnkF').onsubmit = async function (ev) { ev.preventDefault(); var a = pick(), pct = Number($('lnkPct').value.replace('%', '')), nm = $('lnkName').value.trim(); if (!a) return; if (!nm) { err('Type a name to show here.'); return; } if (!(pct > 0 && pct <= 100)) { err('Your share must be more than 0 and no more than 100.'); return; }
+      $('lnkSave').disabled = true;
+      try { await rpc('account_link_add', { p: { name: nm, kind: a.kind, db_url: $('lnkDb').value, db_name: nameOf(), remote_uc: $('lnkUc').value || null, remote_account: a.id, remote_name: a.name, percent: pct, balance: acctValue(a), date: today() } });
+        linkFormOff(); linkSay(nm + ' is linked and now counts here.'); await refreshAccountsOnly(); await linkLoad(); linkPaint(); linkSync(); }
+      catch (e) { err(fail(e)); ready(); } };
+  }
+  function linkSendForm(acctId) {
+    var can = lnk.list.filter(function (k) { var a = accounts.filter(function (x) { return x.id === k.account_id; })[0]; return a && LINK_KINDS[k.remote_kind || a.kind]; }); if (!can.length) return; lnk.form = 'send'; lnk.msg = ''; $('lnkMsg').innerHTML = ''; lnk.key = newId();
+    $('lnkForm').innerHTML = '<form class="entry" id="lnkS" autocomplete="off"><h4>Send a Transaction for Review</h4><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end"><div><label for="lsAcct">Send To</label><select id="lsAcct" style="width:320px">' + can.map(function (k) { return '<option value="' + esc(k.account_id) + '"' + (k.account_id === acctId ? ' selected' : '') + '>' + esc(linkDb(k) + ': ' + k.remote_name) + '</option>'; }).join('') + '</select></div>' +
+      '<div><label for="lsDate">Date</label><input type="date" id="lsDate" required value="' + today() + '" style="width:auto"></div><div><label for="lsDir">Type</label><select id="lsDir" style="width:auto"><option value="-1">Payment or Charge</option><option value="1">Deposit or Credit</option></select></div><div><label for="lsAmt">Amount</label><input id="lsAmt" required inputmode="decimal" placeholder="0.00" style="width:120px"></div><div><label for="lsNum">Check Number</label><input id="lsNum" maxlength="20" style="width:110px"></div>' +
+      '<div><label for="lsPayee">Payee</label><input id="lsPayee" required maxlength="200" style="width:230px"></div><div><label for="lsCat" data-help="The categories listed are the ones in the database you are sending to. You can leave this blank for the reviewer to choose.">Category There</label><input id="lsCat" list="lsCats" style="width:260px"><datalist id="lsCats"></datalist></div><div style="flex:1;min-width:200px"><label for="lsMemo">Memo</label><input id="lsMemo" maxlength="500"></div></div>' +
+      '<div class="muted" style="font-size:13px;margin-top:8px">This is not entered here, and it does not change the balance until it is accepted there.</div><div id="lsErr" role="alert" style="color:var(--neg);margin:6px 0"></div><button class="primary" id="lsGo">Send for Review</button> <button type="button" id="lsNo">Cancel</button></form>';
+    var err = function (t) { if ($('lsErr')) $('lsErr').textContent = t || ''; }, cats = [], pick = function () { return linkOf($('lsAcct').value); };
+    var load = async function () { var k = pick(); err(''); cats = []; $('lsCats').innerHTML = '';
+      try { var c = await linkOpen(k.db_url, k.remote_uc); if (!c) { err(linkNeedsSignIn(linkDb(k))); return; } var r = await Promise.all([c.from('category_path').select('full_name'), c.from('account_list').select('id,name,is_closed')]); if (!$('lsAcct') || pick() !== k) return;
+        cats = (r[0].data || []).map(function (x) { return x.full_name; }).sort().concat((r[1].data || []).filter(function (x) { return !x.is_closed && x.id !== k.remote_account; }).map(function (x) { return '[' + x.name + ']'; }));
+        $('lsCats').innerHTML = cats.map(function (x) { return '<option value="' + esc(x) + '">'; }).join(''); }
+      catch (e) { err(fail(e)); } };
+    $('lsAcct').onchange = load; load(); $('lsNo').onclick = linkFormOff; $('lsPayee').focus();
+    $('lnkS').onsubmit = async function (ev) { ev.preventDefault(); var k = pick(), v = parseAmt($('lsAmt').value), cat = $('lsCat').value.trim(); if (v == null || !isFinite(v) || v <= 0) { err('Enter the amount as a number above zero.'); $('lsAmt').focus(); return; }
+      if (cat && cats.length) { var hit = cats.filter(function (x) { return x.toLowerCase() === cat.toLowerCase(); })[0]; if (!hit) { err('That category is not in ' + linkDb(k) + '. Choose one from the list, or leave it blank for the reviewer.'); $('lsCat').focus(); return; } cat = hit; }
+      $('lsGo').disabled = true; err('');
+      try { var c = await linkOpen(k.db_url, k.remote_uc); if (!c) throw new Error(linkNeedsSignIn(linkDb(k))); var here = dbList().filter(function (d) { return d.url === store.get('fa_url'); })[0];
+        var r = await c.rpc('download_send', { p_account: k.remote_account, p_key: lnk.key, p_from: here ? here.name : 'Another Database', p: { date: $('lsDate').value, payee: $('lsPayee').value.trim(), amount: v * Number($('lsDir').value), number: $('lsNum').value.trim(), target: cat, memo: $('lsMemo').value.trim() } });
+        if (r.error) throw r.error; var what = $('lsPayee').value.trim(); linkFormOff(); linkSay(what + ', ' + money(v) + ', is on the review list for ' + k.remote_name + ' in ' + linkDb(k) + '.'); linkSentLoad(); }
+      catch (e) { var t = fail(e); err(/download_send/.test(t) && /find|exist|schema/i.test(t) ? 'The Linked Accounts database step has not reached ' + linkDb(k) + ' yet, so nothing was sent.' : t); $('lsGo').disabled = false; } };
+  }
+  // what has been sent from this computer's databases to the linked accounts, and what became of it
+  async function linkSentLoad() { var out = [], bad = [];
+    for (var i = 0; i < lnk.list.length; i++) { var k = lnk.list[i];
+      try { var c = await linkOpen(k.db_url, k.remote_uc); if (!c) continue; var r = await c.from('download_txn').select('id,posted,amount,payee,target,memo,status,created_at').eq('account_id', k.remote_account).eq('kind', 'SENT').order('created_at', { ascending: false }).limit(25); if (r.error) throw r.error; (r.data || []).forEach(function (x) { x.link = k.account_id; out.push(x); }); }
+      catch (e) { bad.push(linkDb(k)); } }
+    out.sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; }); lnk.sent = out.slice(0, 25); if (view === 'linked' && $('lnkSent')) $('lnkSent').innerHTML = linkSentHtml();
+  }
+  function linkSentHtml() { if (!lnk.sent || !lnk.sent.length) return ''; var word = { pending: 'Waiting for Review', accepted: 'Accepted', deleted: 'Declined' };
+    return '<h3 style="margin:20px 0 6px;font-size:15px">Transactions Sent for Review</h3><table id="lnkSentT"><thead><tr><th>Date</th><th>Sent To</th><th>Payee</th><th>Category There</th><th>Memo</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>' + lnk.sent.map(function (x) { var k = linkOf(x.link); return '<tr><td>' + fmtDate(x.posted) + '</td><td>' + esc(k ? linkDb(k) + ': ' + k.remote_name : '') + '</td><td>' + esc(x.payee || '') + '</td><td>' + esc(x.target || '') + '</td><td>' + esc(x.memo || '') + '</td>' + moneyCell(x.amount) + '<td>' + esc(word[x.status] || x.status) + '</td></tr>'; }).join('') + '</tbody></table>'; }
+
   async function balView(a) {
     var debt = !!INV_DEBT[a.kind], box = document.createElement('div'); box.id = 'balBox'; box.style.cssText = 'margin-top:12px'; var word = debt ? 'Amount Owed' : a.kind === 'asset' ? 'Value' : 'Balance';
     box.innerHTML = '<form class="entry" id="balForm" style="display:block"><h4>Update ' + word + '</h4><div style="display:flex;flex-wrap:wrap;gap:12px 14px;align-items:flex-end">' +
@@ -6009,8 +6133,9 @@ def convert(text, opts_json='{}'):
       '<div style="flex:1;min-width:200px"><label for="balNote">Note</label><input type="text" id="balNote"></div>' +
       '<div><button type="submit" class="primary" id="balSave">Update</button></div></div><div id="balMsg" role="status" style="margin-top:6px"></div></form>' +
       '<h3 style="margin:16px 0 6px;font-size:15px">' + word + ' History</h3><div id="balHist" class="muted">Loading\u2026</div>';
-    $('main').appendChild(box);
-    $('balForm').onsubmit = async function (ev) { ev.preventDefault(); var v = parseAmt($('balAmt').value);
+    if (linkOf(a.id)) box.querySelector('#balForm').outerHTML = linkNote(a);   // a linked balance is not typed in
+    $('main').appendChild(box); if ($('linkGo')) $('linkGo').onclick = function () { setView('linked'); };
+    if ($('balForm')) $('balForm').onsubmit = async function (ev) { ev.preventDefault(); var v = parseAmt($('balAmt').value);
       if (v == null || !isFinite(v)) { $('balMsg').innerHTML = '<span style="color:var(--neg)">Enter the ' + word.toLowerCase() + ' as a number.</span>'; $('balAmt').focus(); return; }
       $('balSave').disabled = true;
       try { await rpc('inventory_set_value', { p_account: a.id, p_balance: debt ? -Math.abs(v) : v, p_as_of: $('balDate').value || today(), p_source: $('balSrc').value, p_note: $('balNote').value.trim() }); await refreshAccountsOnly(); await openAccount(a.id); }

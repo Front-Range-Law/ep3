@@ -1158,6 +1158,12 @@ def convert(text, opts_json='{}'):
     var at = function (d) { var i = DB_NAMES.indexOf(d.name); return i < 0 ? DB_NAMES.length : i; };
     l.forEach(function (d) { var n = dbName(d.name); if (n !== d.name && !l.some(function (x) { return x.name === n; })) d.name = n; });   // the one called Personal until now is Person
     return l.sort(function (x, y) { return at(x) - at(y); }); }
+  // The project address as the app needs it, also when it was copied from a page of the Supabase site or with a path after it
+  function dbUrl(v) { v = String(v || '').trim(); var m = v.match(/^https:\/\/supabase\.com\/dashboard\/project\/([a-z0-9]+)/i); if (m) return 'https://' + m[1] + '.supabase.co'; m = v.match(/^https:\/\/[^\/\s?#]+/i); return m ? m[0].toLowerCase() : v; }
+  function dbBad(url, key) { if (!/^https:\/\/.+/.test(url)) return 'Enter the project address, beginning with https://';
+    var legacy = ''; try { legacy = JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role || ''; } catch (e) { /* not the older kind of key */ }
+    if (/^sb_secret_/.test(key) || legacy === 'service_role') return 'That is the secret key. Use the publishable key here; it begins with sb_publishable_.';
+    return key.length < 20 || /\s/.test(key) ? 'Paste the publishable key.' : ''; }
   function dbUse(d) { store.set('fa_url', d.url); store.set('fa_key', d.key); store.del('fa_plaidfn'); location.reload(); }
   function dbAdd(name) { $('cfgName').value = name || ''; $('cfgUrl').value = ''; $('cfgKey').value = ''; $('cfgErr').textContent = ''; $('cfgBack').classList.remove('hidden'); show('setup'); $(name ? 'cfgUrl' : 'cfgName').focus(); }
   function dbPaint() { var l = dbList(), cur = store.get('fa_url');
@@ -1185,10 +1191,7 @@ def convert(text, opts_json='{}'):
     if (s.data && s.data.session) { enter(s.data.session); } else { show('login'); }
   }
   $('cfgSave').onclick = function () {
-    var url = $('cfgUrl').value.trim().replace(/\/+$/, ''), key = $('cfgKey').value.trim();
-    if (!/^https:\/\/.+/.test(url)) { $('cfgErr').textContent = 'Enter the project address, beginning with https://'; return; }
-    if (/^sb_secret_/.test(key)) { $('cfgErr').textContent = 'That is the secret key. Use the publishable key here; it begins with sb_publishable_.'; return; }
-    if (key.length < 20) { $('cfgErr').textContent = 'Paste the publishable key.'; return; }
+    var url = dbUrl($('cfgUrl').value), key = $('cfgKey').value.trim(), bad = dbBad(url, key); if (bad) { $('cfgErr').textContent = bad; return; }
     var nm = dbName($('cfgName').value) || (dbList().length ? 'Database ' + (dbList().length + 1) : 'Client');
     var l = dbList().filter(function (d) { return d.url !== url && d.name.toLowerCase() !== nm.toLowerCase(); }); l.push({ name: nm, url: url, key: key });
     store.set('fa_dbs', JSON.stringify(l)); store.del('fa_plaidfn');
@@ -2778,7 +2781,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '346';
+  var APP_VERSION = '347';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -6213,7 +6216,7 @@ def convert(text, opts_json='{}'):
   // ---------- Admin Settings: who can open each database ----------
   // Each database keeps its own member list and changes it only for one of its owners, so this page can show and change
   // only the databases this computer is signed in to as an owner. The database checks that itself; this page is just the way in.
-  var adm = { cols: [], extra: [], msg: '', bad: false, busy: false, form: null };
+  var adm = { cols: [], extra: [], msg: '', bad: false, busy: false, form: null, dbf: null };
   var ADM_ROLES = [['', 'No Access'], ['viewer', 'Viewer'], ['editor', 'Editor'], ['owner', 'Owner']];
   function admCall(url) { return url === store.get('fa_url') ? Promise.resolve(sb) : linkOpen(url); }
   async function admRpc(url, name, args) { var c = await admCall(url); if (!c) throw new Error('Not signed in here'); var r = await c.rpc(name, args || {}); if (r.error) throw r.error; return r.data; }
@@ -6263,6 +6266,37 @@ def convert(text, opts_json='{}'):
         var r = await sb.auth.signInWithPassword({ email: em, password: b }); if (r.error) { end(null); await sb.auth.signOut({ scope: 'local' }); show('login'); $('email').value = em; $('loginErr').textContent = 'Your password was changed. Sign in with the new one.'; return; } end(r.data.session); }
       catch (e) { err.textContent = /USR_MISSING/.test(fail(e)) ? 'This database does not have the user-accounts server function yet, so the password cannot be changed here.' : usrFail(e); $('pwGo').disabled = false; } }; }); }
   $('pwBtn').onclick = async function () { $('userPop').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); if (await pwForm(false)) window.alert('Your password was changed.'); };
+  // ---------- the databases this computer knows: name, project address and publishable key ----------
+  function dbsHtml() { var l = dbList(), cur = store.get('fa_url'), f = adm.dbf, gone = DB_NAMES.filter(function (n) { return n !== 'Person' && !l.some(function (d) { return d.name === n; }); });
+    var cp = function (v, what) { return ' <button type="button" data-dbcopy="' + esc(v) + '" aria-label="Copy the ' + what + '">Copy</button>'; };
+    return '<h3 style="margin:16px 0 4px">Databases</h3><div class="sub">The project address and publishable key this computer uses for each database. Both are safe to share: a login is still needed to open anything.</div>' +
+      '<table id="dbsTable" style="width:auto"><thead><tr><th>Database</th><th>Project Address</th><th>Publishable Key</th><th></th></tr></thead><tbody>' + l.map(function (d) { var b = function (a, t) { return '<button type="button" data-dbs="' + a + '" data-url="' + esc(d.url) + '">' + t + '</button>'; };
+        return '<tr data-db="' + esc(d.name) + '"><td>' + esc(d.name) + (d.url === cur ? ' <span class="muted">(Open Now)</span>' : '') + '</td><td>' + esc(d.url) + cp(d.url, 'address') + '</td><td style="word-break:break-all;max-width:360px">' + esc(d.key) + cp(d.key, 'key') + '</td><td style="white-space:nowrap">' + b('edit', 'Edit') + (d.url === cur ? '' : ' ' + b('del', 'Remove')) + '</td></tr>'; }).join('') +
+      gone.map(function (n) { return '<tr data-db="' + n + '"><td>' + n + '</td><td colspan="2" class="muted">Not set up on this computer</td><td><button type="button" data-dbs="add" data-name="' + n + '">Set Up</button></td></tr>'; }).join('') + '</tbody></table>' +
+      (f ? '<form class="entry" id="dbsForm" autocomplete="off" style="display:block;max-width:760px;margin-top:10px"><h4>' + (f.url ? 'Edit ' + esc(f.name) : 'Add a Database') + '</h4><div style="display:flex;flex-wrap:wrap;gap:12px"><div><label for="dbsName">Database Name</label><input id="dbsName" list="cfgNames" required maxlength="40" value="' + esc(f.name || '') + '" style="width:160px"></div><div><label for="dbsUrl">Project Address</label><input id="dbsUrl" required placeholder="https://your-project.supabase.co" value="' + esc(f.url || '') + '" style="width:340px"></div><div><label for="dbsKey">Publishable Key</label><input id="dbsKey" required placeholder="sb_publishable_..." value="' + esc(f.key || '') + '" style="width:420px;max-width:100%"></div></div>' +
+        '<div class="muted" style="font-size:13px;margin-top:6px">In Supabase, both are under the project\u2019s Connect button. Never use the secret key here. The connection is checked before it is saved, and is saved on this computer only.</div><div class="error" id="dbsErr" role="alert"></div><button type="submit" class="primary" id="dbsGo">Save</button> <button type="button" id="dbsNo">Cancel</button></form>' : '<div class="toolbar"><button type="button" id="dbsNew">Add a Database</button></div>'); }
+  function dbsWire() {
+    [].slice.call(document.querySelectorAll('[data-dbcopy]')).forEach(function (b) { b.onclick = async function () { try { await navigator.clipboard.writeText(b.dataset.dbcopy); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Select It and Copy'; } }; });
+    var open = function (f) { adm.dbf = f; adm.msg = ''; admPaint(); $('dbsForm').scrollIntoView({ block: 'nearest' }); $(f.name ? 'dbsUrl' : 'dbsName').focus(); };
+    if ($('dbsNew')) $('dbsNew').onclick = function () { open({}); }; if ($('dbsNo')) $('dbsNo').onclick = function () { adm.dbf = null; admPaint(); };
+    var forget = function (url) { Object.keys(lnk.cli).forEach(function (k) { if (k.indexOf(url + '|') === 0) delete lnk.cli[k]; }); if (ideaLink.cache) delete ideaLink.cache[url]; };
+    var after = async function (msg) { adm.dbf = null; adm.bad = false; adm.msg = msg; dbPaint(); linkMenu(); await admLoad(); };
+    $('dbsTable').onclick = async function (ev) { var b = ev.target.closest('[data-dbs]'); if (!b || adm.busy) return; if (b.dataset.dbs === 'add') { open({ name: b.dataset.name }); return; }
+      var d = dbList().filter(function (x) { return x.url === b.dataset.url; })[0]; if (!d) return; if (b.dataset.dbs === 'edit') { open({ name: d.name, url: d.url, key: d.key }); return; }
+      if (!window.confirm('Remove ' + d.name + ' from this computer?\n\nNothing in the database is changed or deleted. To open it here again you will need its project address and publishable key.')) return;
+      try { var c = linkClient(d.url); if (c) await c.auth.signOut({ scope: 'local' }); } catch (e) { /* the sign-in simply runs out */ }
+      forget(d.url); store.set('fa_dbs', JSON.stringify(dbList().filter(function (x) { return x.url !== d.url; }))); await after(esc(d.name) + ' was removed from this computer.'); };
+    if ($('dbsForm')) $('dbsForm').onsubmit = async function (ev) { ev.preventDefault(); if ($('dbsGo').disabled) return; var f = adm.dbf, err = $('dbsErr'), name = dbName($('dbsName').value), url = dbUrl($('dbsUrl').value), key = $('dbsKey').value.trim(), bad = dbBad(url, key), rest = dbList().filter(function (d) { return d.url !== f.url; }), cur = f.url && f.url === store.get('fa_url');
+      if (!name) bad = 'Enter a name.'; if (bad) { err.textContent = bad; return; }
+      var same = rest.filter(function (d) { return d.name.toLowerCase() === name.toLowerCase() || d.url === url; })[0]; if (same) { err.textContent = same.url === url ? 'That project address is already saved as ' + same.name + '.' : 'There is already a database named ' + same.name + ' on this computer.'; return; }
+      if (f.url && url !== f.url && !window.confirm('Point ' + name + ' at a different project?\n\nA different address is a different database, with its own logins and records. Linked accounts that use the old address stop updating.')) return;
+      $('dbsGo').disabled = true; err.textContent = 'Checking the connection...';
+      try { var r = await fetch(url + '/auth/v1/settings', { headers: { apikey: key } }); if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'BADKEY' : 'NOTDB'); }
+      catch (e) { if (adm.dbf !== f || !$('dbsErr')) return; $('dbsGo').disabled = false; err.textContent = e.message === 'BADKEY' ? 'That project does not accept this key. Check that the key and the address come from the same project.' : e.message === 'NOTDB' ? 'That address did not answer as a database. Check the project address.' : 'That address could not be reached. Check it, and your internet connection.'; return; }
+      if (adm.dbf !== f) return;
+      forget(f.url || url); rest.push({ name: name, url: url, key: key }); store.set('fa_dbs', JSON.stringify(rest));
+      if (cur) { store.set('fa_url', url); store.set('fa_key', key); if (url !== f.url) store.del('fa_plaidfn'); if (url !== f.url || key !== f.key) { location.reload(); return; } }
+      await after(esc(name) + ' was saved.' + (f.url ? '' : ' To open it, choose it in the database list and sign in.')); }; }
   async function admLoad() {
     adm.cols = await Promise.all(dbList().map(async function (d) { var col = { name: d.name, url: d.url, rows: [], why: '' };
       try { var c = await admCall(d.url); if (!c) { col.why = 'Not Signed In'; return col; } var r = await admRpc(d.url, 'app_member_list'); col.rows = Array.isArray(r) ? r : (r ? [r] : []);
@@ -6271,21 +6305,21 @@ def convert(text, opts_json='{}'):
       return col; }));
     if (view === 'admin') admPaint();
   }
-  function drawAdmin() { if (feat.ready && feat.role !== 'owner') { setView('lists'); return; } adm.msg = ''; adm.form = null; adm.extra = []; $('main').innerHTML = '<h2>Admin Settings</h2><div class="empty">Loading...</div>'; admLoad(); }
+  function drawAdmin() { if (feat.ready && feat.role !== 'owner') { setView('lists'); return; } adm.msg = ''; adm.form = null; adm.dbf = null; adm.extra = []; $('main').innerHTML = '<h2>Admin Settings</h2><div class="empty">Loading...</div>'; admLoad(); }
   function admPaint() {
     var people = {}; adm.cols.forEach(function (c) { c.rows.forEach(function (m) { var k = String(m.email || '').toLowerCase(); (people[k] = people[k] || { email: m.email, at: {} }).at[c.url] = m; if (m.is_me) people[k].me = true; }); });
     adm.cols.forEach(function (c) { (c.users || []).forEach(function (u) { var k = u.email.toLowerCase(), p = people[k] = people[k] || { email: u.email, at: {}, fresh: true }; if (u.off) (p.off = p.off || {})[c.url] = true; }); });
     adm.extra.forEach(function (e) { var k = e.toLowerCase(); if (!people[k]) people[k] = { email: e, at: {}, fresh: true }; });
-    var keys = Object.keys(people).sort(), missing = DB_NAMES.filter(function (n) { return n !== 'Person' && !dbList().some(function (d) { return d.name === n; }); }), off = adm.cols.filter(function (c) { return c.why; });
+    var keys = Object.keys(people).sort(), off = adm.cols.filter(function (c) { return c.why; });
     var why = { 'Not Signed In': 'choose it in the database list and sign in, then come back here.', 'You Are Not an Owner': 'only an owner of that database can see or change its list.', 'Needs Its Database Step': 'the Admin Settings database step has not reached it yet.' };
-    $('main').innerHTML = '<h2>Admin Settings</h2><div class="sub">Who can open each database. Someone with No Access cannot see or change anything in that database. A change takes effect right away.</div><div id="admMsg" role="status">' + (adm.msg ? '<div class="notice' + (adm.bad ? '' : ' ok') + '">' + adm.msg + '</div>' : '') + '</div>' +
+    $('main').innerHTML = '<h2>Admin Settings</h2><div id="admMsg" role="status">' + (adm.msg ? '<div class="notice' + (adm.bad ? '' : ' ok') + '">' + adm.msg + '</div>' : '') + '</div>' + dbsHtml() + '<h3 style="margin:26px 0 4px">Who Can Open Each Database</h3><div class="sub">Someone with No Access cannot see or change anything in that database. A change takes effect right away.</div>' +
       (adm.cols.some(function (c) { return !c.why && !c.users; }) || !adm.cols.some(function (c) { return c.users; }) ? '<form id="admAdd" class="toolbar" autocomplete="off"><label for="admEmail" style="margin:0">Add a Person</label><input id="admEmail" type="email" required placeholder="Sign-In Email" style="width:280px"><button type="submit">Add to List</button></form>' : '') +
       '<table id="admTable" style="width:auto"><thead><tr><th>Sign-In Email</th>' + adm.cols.map(function (c) { return '<th>' + esc(c.name) + '</th>'; }).join('') + '</tr></thead><tbody>' + (keys.length ? '' : '<tr><td colspan="' + (adm.cols.length + 1) + '" class="muted">No list could be read.</td></tr>') + keys.map(function (k) { var p = people[k];
         return '<tr data-em="' + esc(p.email) + '"><td>' + esc(p.email) + (p.me ? ' <span class="muted">(You)</span>' : p.fresh ? ' <span class="muted">(No Access Yet)</span>' : '') + '</td>' + adm.cols.map(function (c) { if (c.why) return '<td class="muted" title="' + esc(c.why) + '">Not Shown</td>'; var m = p.at[c.url], v = m ? m.role : ''; if (p.off && p.off[c.url]) return '<td class="muted" title="This login is turned off. Turn it on under User Accounts.">Off</td>';
           return '<td><select data-adm="' + esc(c.url) + '" data-was="' + v + '" aria-label="' + esc(p.email + ' in ' + c.name) + '" style="width:130px"' + (m && m.last_sign_in ? ' title="Last signed in ' + esc(new Date(m.last_sign_in).toLocaleDateString()) + '"' : '') + '>' + ADM_ROLES.map(function (r) { return '<option value="' + r[0] + '"' + (r[0] === v ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select></td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>' +
-      off.map(function (c) { return '<div class="notice" style="margin-top:10px"><strong>' + esc(c.name) + ' is not shown:</strong> ' + esc(why[c.why] || c.err || '') + '</div>'; }).join('') + (missing.length ? '<div class="muted" style="margin-top:10px">Not set up on this computer yet: ' + esc(missing.join(', ')) + '.</div>' : '') +
+      off.map(function (c) { return '<div class="notice" style="margin-top:10px"><strong>' + esc(c.name) + ' is not shown:</strong> ' + esc(why[c.why] || c.err || '') + '</div>'; }).join('') +
       '<div class="muted" style="margin-top:14px;max-width:820px"><strong>Viewer</strong> sees everything in that database and changes nothing. <strong>Editor</strong> can also add, change and delete records. <strong>Owner</strong> can do all of that, and can change this list, the logins and the Features settings.</div>' + usrHtml();
-    usrWire();
+    usrWire(); dbsWire();
     if ($('admAdd')) $('admAdd').onsubmit = function (ev) { ev.preventDefault(); var e = $('admEmail').value.trim(); if (!e) return; adm.bad = false; adm.msg = people[e.toLowerCase()] ? esc(e) + ' is already on the list below.' : esc(e) + ' is on the list below with no access yet. Choose a role under each database they may open.'; if (!people[e.toLowerCase()]) adm.extra.push(e); admPaint(); };
     [].slice.call(document.querySelectorAll('[data-adm]')).forEach(function (s) { s.onchange = async function () { var em = s.closest('tr').dataset.em, col = adm.cols.filter(function (c) { return c.url === s.dataset.adm; })[0], to = s.value, was = s.dataset.was, me = people[em.toLowerCase()].me, lab = ADM_ROLES.filter(function (r) { return r[0] === to; })[0][1];
       var ask = to === '' ? 'Remove ' + em + ' from the ' + col.name + ' database?\n\nThey will not be able to see or change anything in it.' : (was ? 'Change ' + em + ' to ' + lab + ' in the ' + col.name + ' database?' : 'Give ' + em + ' access to the ' + col.name + ' database as ' + lab + '?') + (to === 'viewer' ? '\n\nThey will see everything in it.' : to === 'editor' ? '\n\nThey will see everything in it and can change or delete it.' : '\n\nThey will be able to change everything in it, including who has access.');

@@ -1151,6 +1151,8 @@ def convert(text, opts_json='{}'):
   function dbList() { var l; try { l = JSON.parse(store.get('fa_dbs') || '[]'); } catch (e) { l = []; } if (!Array.isArray(l)) l = [];
     var url = store.get('fa_url'), key = store.get('fa_key');
     if (url && key && !l.some(function (d) { return d.url === url; })) { l.push({ name: l.length ? 'Database ' + (l.length + 1) : 'Person', url: url, key: key }); store.set('fa_dbs', JSON.stringify(l)); }
+    // The database called Firm until version 342 is the Client database. It is renamed once on each computer; a Firm set up after that is the firm's own.
+    if (store.get('fa_firmclient') !== '1') { var fm = l.filter(function (d) { return dbName(d.name) === 'Firm'; })[0]; if (fm && !l.some(function (d) { return dbName(d.name) === 'Client'; })) { fm.name = 'Client'; store.set('fa_dbs', JSON.stringify(l)); } store.set('fa_firmclient', '1'); }
     var at = function (d) { var i = DB_NAMES.indexOf(d.name); return i < 0 ? DB_NAMES.length : i; };
     l.forEach(function (d) { var n = dbName(d.name); if (n !== d.name && !l.some(function (x) { return x.name === n; })) d.name = n; });   // the one called Personal until now is Person
     return l.sort(function (x, y) { return at(x) - at(y); }); }
@@ -1185,7 +1187,7 @@ def convert(text, opts_json='{}'):
     if (!/^https:\/\/.+/.test(url)) { $('cfgErr').textContent = 'Enter the project address, beginning with https://'; return; }
     if (/^sb_secret_/.test(key)) { $('cfgErr').textContent = 'That is the secret key. Use the publishable key here; it begins with sb_publishable_.'; return; }
     if (key.length < 20) { $('cfgErr').textContent = 'Paste the publishable key.'; return; }
-    var nm = dbName($('cfgName').value) || (dbList().length ? 'Database ' + (dbList().length + 1) : 'Firm');
+    var nm = dbName($('cfgName').value) || (dbList().length ? 'Database ' + (dbList().length + 1) : 'Client');
     var l = dbList().filter(function (d) { return d.url !== url && d.name.toLowerCase() !== nm.toLowerCase(); }); l.push({ name: nm, url: url, key: key });
     store.set('fa_dbs', JSON.stringify(l)); store.del('fa_plaidfn');
     store.set('fa_url', url); store.set('fa_key', key); $('cfgErr').textContent = ''; location.reload();
@@ -1213,7 +1215,7 @@ def convert(text, opts_json='{}'):
       var r = await sb.from('account_list').select('*').order('name');
       if (r.error) throw r.error;
       accounts = r.data || [];
-      if (!accounts.length) { $('main').innerHTML = uc.list.length > 1 ? '<div class="notice">' + esc(ucName()) + ' has no accounts yet. Use Add Account in the list at the left to start.</div>' : '<div class="notice">You are signed in, but no accounts are visible. This login may not be on the member list yet.</div>'; }
+      if (!accounts.length) { $('main').innerHTML = uc.list.length > 1 ? '<div class="notice">' + esc(ucName()) + ' has no accounts yet. Use Add Account in the list at the left to start.</div>' : '<div class="notice">This database has no accounts yet. To add the first one, choose Setup, Lists, Accounts, then Add Account.</div>'; }
       await featLoad();
       if (feat.ready && !feat.role) { noAccess(session); return; }
       await loadEntities(); drawSidebar(); setView(uc.land ? 'client' : 'accounts'); uc.land = false; dlCounts(); recMarksLoad(); askStore.resume(); loadFirms(); loadLists(); loadMemorized(); loadScheduled(); loadBills().then(billFromLink, billFromLink); titleLoad(); linkStart();
@@ -2313,7 +2315,7 @@ def convert(text, opts_json='{}'):
     if (v === 'client') drawEntities();
     if (v === 'features' || v === 'activity') { lst.tab = v; drawLists(); }
     if (v === 'lists' && (lst.tab === 'features' || lst.tab === 'activity')) lst.tab = 'categories';
-    if (v === 'accounts') { if (current) openAccount(current.id); else $('main').innerHTML = '<div class="empty">Choose an account on the left to see its register.</div>'; }
+    if (v === 'accounts') { if (current) openAccount(current.id); else if (accounts.length) $('main').innerHTML = '<div class="empty">Choose an account on the left to see its register.</div>'; else $('main').innerHTML = '<div class="empty" id="noAccts">There are no accounts here yet. To add the first one, choose Setup, Lists, Accounts, then Add Account.</div>'; }
     if (v === 'report') drawReport();
     if (v === 'reports') drawReports();
     if (v === 'contacts') drawContacts();
@@ -2749,7 +2751,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '341';
+  var APP_VERSION = '342';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

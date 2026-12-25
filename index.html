@@ -426,6 +426,7 @@
       <button data-view="lists" data-g="setup">Lists</button>
       <button data-view="features" data-g="setup" title="Turn parts of the app on or off for everyone who uses this database">Features</button>
       <button data-view="connections" data-g="setup" title="Connect your banks and download transactions automatically, and bring information in from HotDocs and LEAP">Connections &amp; Sync</button>
+      <button data-view="admin" data-g="setup" class="hidden" title="Who can open each database: Client, Firm, LGM and Person">Admin Settings</button>
       <button data-view="activity" data-g="setup" title="Who added, changed or deleted what, and when">Activity</button>
       <button data-view="ideas" data-g="setup" title="Ideas, questions and problems saved for later">Updates &amp; Enhancements</button>
       <span class="spacer"></span><span id="subEnt"><select id="entSel" aria-label="Show one entity" title="Show one entity" class="hidden"></select></span>
@@ -2279,7 +2280,7 @@ def convert(text, opts_json='{}'):
   function navPaint() {
     var g = navGroupOf(view), subs = [].slice.call(document.querySelectorAll('#subNav button[data-view]')), has = {};
     document.body.dataset.view = view; navLast[g] = view;
-    subs.forEach(function (b) { b.classList.remove('grp-off'); if (b.dataset.view === 'activity') b.classList.toggle('hidden', feat.role !== 'owner'); if (b.dataset.rw === 'own') b.classList.toggle('hidden', featOff('entities.owners')); });
+    subs.forEach(function (b) { b.classList.remove('grp-off'); if (b.dataset.view === 'activity' || b.dataset.view === 'admin') b.classList.toggle('hidden', feat.role !== 'owner'); if (b.dataset.rw === 'own') b.classList.toggle('hidden', featOff('entities.owners')); });
     subs.forEach(function (b) { if (navOpen(b)) has[b.dataset.g] = 1; });
     subs.forEach(function (b) { b.classList.toggle('grp-off', b.dataset.g !== g); b.classList.toggle('on', b.dataset.view === view && (!b.dataset.rw || b.dataset.rw === rpt.which)); });
     [].slice.call(document.querySelectorAll('#navGroups button')).forEach(function (b) { b.classList.toggle('on', b.dataset.grp === g); b.classList.toggle('hidden', !has[b.dataset.grp]); });
@@ -2331,6 +2332,7 @@ def convert(text, opts_json='{}'):
     if (v === 'connections' || v === 'downloads') drawConnections(); else if (conn.timer && !conn.pending) connStop();
     if (v === 'inventory') invLoad();
     if (v === 'linked') drawLinked();
+    if (v === 'admin') drawAdmin();
     navPaint();
   }
 
@@ -2751,7 +2753,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '342';
+  var APP_VERSION = '343';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -6125,6 +6127,44 @@ def convert(text, opts_json='{}'):
   }
   function linkSentHtml() { if (!lnk.sent || !lnk.sent.length) return ''; var word = { pending: 'Waiting for Review', accepted: 'Accepted', deleted: 'Declined' };
     return '<h3 style="margin:20px 0 6px;font-size:15px">Transactions Sent for Review</h3><table id="lnkSentT"><thead><tr><th>Date</th><th>Sent To</th><th>Payee</th><th>Category There</th><th>Memo</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>' + lnk.sent.map(function (x) { var k = linkOf(x.link); return '<tr><td>' + fmtDate(x.posted) + '</td><td>' + esc(k ? linkDb(k) + ': ' + k.remote_name : '') + '</td><td>' + esc(x.payee || '') + '</td><td>' + esc(x.target || '') + '</td><td>' + esc(x.memo || '') + '</td>' + moneyCell(x.amount) + '<td>' + esc(word[x.status] || x.status) + '</td></tr>'; }).join('') + '</tbody></table>'; }
+
+  // ---------- Admin Settings: who can open each database ----------
+  // Each database keeps its own member list and changes it only for one of its owners, so this page can show and change
+  // only the databases this computer is signed in to as an owner. The database checks that itself; this page is just the way in.
+  var adm = { cols: [], extra: [], msg: '', bad: false, busy: false };
+  var ADM_ROLES = [['', 'No Access'], ['viewer', 'Viewer'], ['editor', 'Editor'], ['owner', 'Owner']];
+  function admCall(url) { return url === store.get('fa_url') ? Promise.resolve(sb) : linkOpen(url); }
+  async function admRpc(url, name, args) { var c = await admCall(url); if (!c) throw new Error('Not signed in here'); var r = await c.rpc(name, args || {}); if (r.error) throw r.error; return r.data; }
+  async function admLoad() {
+    adm.cols = await Promise.all(dbList().map(async function (d) { var col = { name: d.name, url: d.url, rows: [], why: '' };
+      try { var c = await admCall(d.url); if (!c) { col.why = 'Not Signed In'; return col; } var r = await admRpc(d.url, 'app_member_list'); col.rows = Array.isArray(r) ? r : (r ? [r] : []); }
+      catch (e) { var t = fail(e); col.why = /only an owner/i.test(t) ? 'You Are Not an Owner' : /app_member_list/.test(t) && /find|exist|schema/i.test(t) ? 'Needs Its Database Step' : 'Could Not Be Read'; col.err = t; }
+      return col; }));
+    if (view === 'admin') admPaint();
+  }
+  function drawAdmin() { if (feat.ready && feat.role !== 'owner') { setView('lists'); return; } adm.msg = ''; adm.extra = []; $('main').innerHTML = '<h2>Admin Settings</h2><div class="empty">Loading...</div>'; admLoad(); }
+  function admPaint() {
+    var people = {}; adm.cols.forEach(function (c) { c.rows.forEach(function (m) { var k = String(m.email || '').toLowerCase(); (people[k] = people[k] || { email: m.email, at: {} }).at[c.url] = m; if (m.is_me) people[k].me = true; }); });
+    adm.extra.forEach(function (e) { var k = e.toLowerCase(); if (!people[k]) people[k] = { email: e, at: {}, fresh: true }; });
+    var keys = Object.keys(people).sort(), missing = DB_NAMES.filter(function (n) { return n !== 'Person' && !dbList().some(function (d) { return d.name === n; }); }), off = adm.cols.filter(function (c) { return c.why; });
+    var why = { 'Not Signed In': 'choose it in the database list and sign in, then come back here.', 'You Are Not an Owner': 'only an owner of that database can see or change its list.', 'Needs Its Database Step': 'the Admin Settings database step has not reached it yet.' };
+    $('main').innerHTML = '<h2>Admin Settings</h2><div class="sub">Who can open each database. Someone with No Access cannot see or change anything in that database. A change takes effect right away.</div><div id="admMsg" role="status">' + (adm.msg ? '<div class="notice' + (adm.bad ? '' : ' ok') + '">' + adm.msg + '</div>' : '') + '</div>' +
+      '<form id="admAdd" class="toolbar" autocomplete="off"><label for="admEmail" style="margin:0">Add a Person</label><input id="admEmail" type="email" required placeholder="Sign-In Email" style="width:280px"><button type="submit">Add to List</button></form>' +
+      '<table id="admTable" style="width:auto"><thead><tr><th>Sign-In Email</th>' + adm.cols.map(function (c) { return '<th>' + esc(c.name) + '</th>'; }).join('') + '</tr></thead><tbody>' + (keys.length ? '' : '<tr><td colspan="' + (adm.cols.length + 1) + '" class="muted">No list could be read.</td></tr>') + keys.map(function (k) { var p = people[k];
+        return '<tr data-em="' + esc(p.email) + '"><td>' + esc(p.email) + (p.me ? ' <span class="muted">(You)</span>' : p.fresh ? ' <span class="muted">(No Access Yet)</span>' : '') + '</td>' + adm.cols.map(function (c) { if (c.why) return '<td class="muted" title="' + esc(c.why) + '">Not Shown</td>'; var m = p.at[c.url], v = m ? m.role : '';
+          return '<td><select data-adm="' + esc(c.url) + '" data-was="' + v + '" aria-label="' + esc(p.email + ' in ' + c.name) + '" style="width:130px"' + (m && m.last_sign_in ? ' title="Last signed in ' + esc(new Date(m.last_sign_in).toLocaleDateString()) + '"' : '') + '>' + ADM_ROLES.map(function (r) { return '<option value="' + r[0] + '"' + (r[0] === v ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select></td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>' +
+      off.map(function (c) { return '<div class="notice" style="margin-top:10px"><strong>' + esc(c.name) + ' is not shown:</strong> ' + esc(why[c.why] || c.err || '') + '</div>'; }).join('') + (missing.length ? '<div class="muted" style="margin-top:10px">Not set up on this computer yet: ' + esc(missing.join(', ')) + '.</div>' : '') +
+      '<div class="muted" style="margin-top:14px;max-width:820px"><strong>Viewer</strong> sees everything in that database and changes nothing. <strong>Editor</strong> can also add, change and delete records. <strong>Owner</strong> can do all of that, and can change this list and the Features settings.</div>';
+    $('admAdd').onsubmit = function (ev) { ev.preventDefault(); var e = $('admEmail').value.trim(); if (!e) return; adm.bad = false; adm.msg = people[e.toLowerCase()] ? esc(e) + ' is already on the list below.' : esc(e) + ' is on the list below with no access yet. Choose a role under each database they may open.'; if (!people[e.toLowerCase()]) adm.extra.push(e); admPaint(); };
+    [].slice.call(document.querySelectorAll('[data-adm]')).forEach(function (s) { s.onchange = async function () { var em = s.closest('tr').dataset.em, col = adm.cols.filter(function (c) { return c.url === s.dataset.adm; })[0], to = s.value, was = s.dataset.was, me = people[em.toLowerCase()].me, lab = ADM_ROLES.filter(function (r) { return r[0] === to; })[0][1];
+      var ask = to === '' ? 'Remove ' + em + ' from the ' + col.name + ' database?\n\nThey will not be able to see or change anything in it.' : (was ? 'Change ' + em + ' to ' + lab + ' in the ' + col.name + ' database?' : 'Give ' + em + ' access to the ' + col.name + ' database as ' + lab + '?') + (to === 'viewer' ? '\n\nThey will see everything in it.' : to === 'editor' ? '\n\nThey will see everything in it and can change or delete it.' : '\n\nThey will be able to change everything in it, including who has access.');
+      if (me && was === 'owner') ask += '\n\nThis is your own login. You will not be able to change this back yourself.';
+      if (adm.busy || !window.confirm(ask)) { s.value = was; return; }
+      adm.busy = true; [].slice.call(document.querySelectorAll('[data-adm]')).forEach(function (x) { x.disabled = true; });
+      try { if (to === '') await admRpc(col.url, 'app_member_remove', { p_email: em }); else await admRpc(col.url, 'app_member_set', { p_email: em, p_role: to }); adm.bad = false; adm.msg = esc(em) + (to === '' ? ' can no longer open ' + esc(col.name) + '.' : ' is now ' + (to === 'viewer' ? 'a ' : 'an ') + lab + ' in ' + esc(col.name) + '.'); if (adm.extra.indexOf(em) < 0) adm.extra.push(em); }
+      catch (e) { var t = fail(e); adm.bad = true; adm.msg = /NO_LOGIN/.test(t) ? esc(em) + ' has no login for ' + esc(col.name) + ' yet, so nothing was changed. In Supabase, open the ' + esc(col.name) + ' project, choose Authentication, Users, and add a user with this email. Then choose the role here again.' : 'Nothing was changed. ' + esc(t); }
+      adm.busy = false; if (me && col.url === store.get('fa_url') && !adm.bad) { location.reload(); return; } await admLoad(); }; });
+  }
 
   async function balView(a) {
     var debt = !!INV_DEBT[a.kind], box = document.createElement('div'); box.id = 'balBox'; box.style.cssText = 'margin-top:12px'; var word = debt ? 'Amount Owed' : a.kind === 'asset' ? 'Value' : 'Balance';

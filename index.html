@@ -409,6 +409,7 @@
     <div id="ctxBar" class="hidden"><span class="ctx-label" id="ctxLabel">Client</span><select id="ucSel" aria-label="Ultimate Client" title="The Ultimate Client whose books are open" class="hidden"></select><span class="spacer"></span><span id="ctxEnt"></span></div>
     <nav id="subNav" aria-label="Section">
       <button data-view="accounts" data-g="accounts" class="on">Registers</button>
+      <button data-view="downloads" data-g="accounts" id="navDl" title="Download transactions from your connected banks, or import a file from your bank, and see which accounts have downloads waiting">Download</button>
       <button data-view="review" data-g="accounts">Review List</button>
       <button data-view="scheduled" data-g="accounts" id="navSched">Scheduled</button>
       <button data-view="bills" data-g="accounts" id="navBills" title="Bills waiting to be paid at Wells Fargo or First Interstate">Bills To Pay</button>
@@ -2308,7 +2309,7 @@ def convert(text, opts_json='{}'):
     if (v === 'scheduled') drawScheduled();
     if (v === 'bills') drawBills();
     if (v === 'assets') drawAssets();
-    if (v === 'connections') drawConnections(); else if (conn.timer && !conn.pending) connStop();
+    if (v === 'connections' || v === 'downloads') drawConnections(); else if (conn.timer && !conn.pending) connStop();
     if (v === 'inventory') invLoad();
     navPaint();
   }
@@ -2730,7 +2731,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '336';
+  var APP_VERSION = '337';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3791,7 +3792,10 @@ def convert(text, opts_json='{}'):
     var hit = connTargets().filter(function (x) { return want.indexOf(x.kind) >= 0 && (re.test(x.name) || String(x.account_number || '').replace(/\D/g, '').slice(-4) === String(pa.mask)); });
     if (hit.length > 1) { var live = hit.filter(function (x) { return !/\((closed|old)\)/i.test(x.name) && !x.is_hidden; }); if (live.length) hit = live; }
     return hit.length === 1 ? hit[0].id : ''; }
+  // Two pages share this code: Connections & Sync (Setup) sets connections up; Download (Accounts) fetches transactions and lists what is waiting
+  function connView() { return view === 'connections' || view === 'downloads'; }
   async function drawConnections() {
+    if (!connView()) return;   // a download that finishes after you have gone to another page leaves that page alone
     var main = $('main'); main.innerHTML = '<div class="empty">Loading...</div>';
     conn.ok = true;
     try { var it = await rpc('plaid_items'); conn.items = Array.isArray(it) ? it : it ? [it] : []; var ac = await sb.from('plaid_account').select('*').order('name'); if (ac.error) throw ac.error; conn.accts = ac.data || [];
@@ -3799,32 +3803,32 @@ def convert(text, opts_json='{}'):
       conn.last = {}; try { var lb = await sb.from('download_batch').select('account_id,file_name,imported_at').order('imported_at', { ascending: false }).limit(1000);
         (lb.data || []).forEach(function (b) { if (/^Plaid:/.test(b.file_name || '') && !conn.last[b.account_id]) conn.last[b.account_id] = b.imported_at; }); } catch (e1) {} }
     catch (e) { conn.ok = false; conn.items = []; conn.accts = []; }
-    if (view !== 'connections') return;
-    if (conn.ok && conn.status == null) { try { conn.status = await plaidCall({ action: 'status' }); } catch (e) { conn.status = { error: e.message || String(e) }; } if (view !== 'connections') return; }
+    if (!connView()) return;
+    if (conn.ok && conn.status == null) { try { conn.status = await plaidCall({ action: 'status' }); } catch (e) { conn.status = { error: e.message || String(e) }; } if (!connView()) return; }
     connPaint();
   }
   function connPaint() {
-    var main = $('main'); if (view !== 'connections' || !main) return;
+    var main = $('main'), dlPage = view === 'downloads'; if (!connView() || !main) return;
     var st = conn.status || {}, ready = conn.ok && !st.error && st.configured, byId = {}; accounts.forEach(function (x) { byId[x.id] = x; });
-    var h = '<h2>Connections &amp; Sync</h2><div class="ins-panel" style="margin:0 0 14px;max-width:860px"><strong>From HotDocs and LEAP</strong><div class="muted" style="margin:4px 0 8px">Both start on the Client &amp; Household page, under Planning, because what they add belongs to the client that is open.</div><div class="toolbar" style="margin:0"><button type="button" id="syncHd">Import From HotDocs</button><button type="button" id="syncLeap">Add From LEAP</button></div></div><div class="ins-panel" style="margin:0 0 14px;max-width:1100px"><strong>Vehicle Details From a File</strong><div class="muted" style="margin:4px 0 8px">Fills in Vehicle Details from a vehicle details file prepared from your titles and registrations. You choose which account each vehicle goes to, and nothing is saved until you click Add.</div><div class="toolbar" style="margin:0"><button type="button" id="vimpOpen">Import Vehicle Details</button><input type="file" id="vimpFile" accept=".json,application/json" class="hidden"></div><div id="vimpBox"></div></div><div class="ins-panel" style="margin:0 0 14px;max-width:860px"><strong>Address Lookup</strong><div class="muted" style="margin:4px 0 8px">Suggests and completes addresses as you type, on contacts, real property and vehicle titles, using Google. It needs a Google address lookup key, which is kept only on this computer, so each computer or tablet is set up once.</div><div class="toolbar" style="margin:0"><span id="alkState"></span><input type="text" id="alkKey" name="lookup-key" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Paste the Google Address Lookup Key" aria-label="Google address lookup key" style="width:340px;-webkit-text-security:disc"><button type="button" id="alkSave">Save Key</button><button type="button" id="alkOff">Turn Lookup Off</button></div></div><h3 style="margin:0 0 6px">Bank Connections</h3><div class="muted" style="max-width:860px;margin-bottom:12px">Connect a bank, card company, lender or investment firm through Plaid, choose which of your accounts each connected account feeds, and download. Downloads go to each account’s review list, exactly like an imported file: nothing is entered in a register until you accept it there. You sign in on Plaid’s own page; your bank passwords never come into this app.</div>';
+    var h = dlPage ? dlPageTop() : '<h2>Connections &amp; Sync</h2><div class="ins-panel" style="margin:0 0 14px;max-width:860px"><strong>From HotDocs and LEAP</strong><div class="muted" style="margin:4px 0 8px">Both start on the Client &amp; Household page, under Planning, because what they add belongs to the client that is open.</div><div class="toolbar" style="margin:0"><button type="button" id="syncHd">Import From HotDocs</button><button type="button" id="syncLeap">Add From LEAP</button></div></div><div class="ins-panel" style="margin:0 0 14px;max-width:1100px"><strong>Vehicle Details From a File</strong><div class="muted" style="margin:4px 0 8px">Fills in Vehicle Details from a vehicle details file prepared from your titles and registrations. You choose which account each vehicle goes to, and nothing is saved until you click Add.</div><div class="toolbar" style="margin:0"><button type="button" id="vimpOpen">Import Vehicle Details</button><input type="file" id="vimpFile" accept=".json,application/json" class="hidden"></div><div id="vimpBox"></div></div><div class="ins-panel" style="margin:0 0 14px;max-width:860px"><strong>Address Lookup</strong><div class="muted" style="margin:4px 0 8px">Suggests and completes addresses as you type, on contacts, real property and vehicle titles, using Google. It needs a Google address lookup key, which is kept only on this computer, so each computer or tablet is set up once.</div><div class="toolbar" style="margin:0"><span id="alkState"></span><input type="text" id="alkKey" name="lookup-key" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Paste the Google Address Lookup Key" aria-label="Google address lookup key" style="width:340px;-webkit-text-security:disc"><button type="button" id="alkSave">Save Key</button><button type="button" id="alkOff">Turn Lookup Off</button></div></div><h3 style="margin:0 0 6px">Bank Connections</h3><div class="muted" style="max-width:860px;margin-bottom:12px">Connect a bank, card company, lender or investment firm through Plaid, choose which of your accounts each connected account feeds, and download. Downloads go to each account’s review list, exactly like an imported file: nothing is entered in a register until you accept it there. You sign in on Plaid’s own page; your bank passwords never come into this app.</div>';
     if (!conn.ok) h += '<div class="notice">Bank connections need the Bank Connections database step, which has not been run yet.</div>';
     else if (st.error) h += '<div class="notice">' + esc(st.error) + '</div>';
     else if (!st.configured) h += '<div class="notice">The plaid function is in place but has no keys yet. Add PLAID_CLIENT_ID and PLAID_SECRET to its secrets in Supabase, then reload this page.</div>';
     else if (st.env === 'sandbox') h += '<div class="notice" style="background:#fff8e1;border-color:#ecd98a;color:#6b5300"><strong>Test Mode.</strong> Plaid is set to its sandbox, so every institution here is make-believe. On Plaid’s page choose any bank and sign in with user_good and pass_good. Do not choose an account under Goes To while testing, so no test transactions reach your books.</div>';
     h += conn.msg || '';
-    h += '<div class="toolbar" style="margin:10px 0"><button type="button" class="primary" id="cnBank"' + (ready && !conn.busy ? '' : ' disabled') + ' data-help="Opens Plaid’s page in a new tab, where you pick the institution and sign in.">Connect a Bank, Card or Lender</button><button type="button" id="cnInv"' + (ready && !conn.busy ? '' : ' disabled') + ' data-help="For a brokerage or retirement plan. Opens Plaid’s page in a new tab.">Connect an Investment Firm</button>' +
+    h += '<div class="toolbar" style="margin:10px 0">' + (dlPage ? '<button type="button" id="cnManage" data-help="Opens Connections &amp; Sync under Setup, where banks are connected or disconnected.">Manage Connections</button>' : '<button type="button" class="primary" id="cnBank"' + (ready && !conn.busy ? '' : ' disabled') + ' data-help="Opens Plaid’s page in a new tab, where you pick the institution and sign in.">Connect a Bank, Card or Lender</button><button type="button" id="cnInv"' + (ready && !conn.busy ? '' : ' disabled') + ' data-help="For a brokerage or retirement plan. Opens Plaid’s page in a new tab.">Connect an Investment Firm</button>') +
       '<span style="flex:1"></span><label for="cnDays" class="inline" style="font-weight:normal">Go Back</label><select id="cnDays" style="width:auto"' + (conn.busy ? ' disabled' : '') + '>' + [['last', 'Since Last Download'], ['7', '7 Days'], ['14', '14 Days'], ['30', '30 Days'], ['45', '45 Days'], ['60', '60 Days'], ['90', '90 Days'], ['120', '120 Days'], ['180', '6 Months'], ['365', '1 Year'], ['548', '18 Months'], ['730', '2 Years'], ['date', 'Since a Date\u2026'], ['all', 'None (Everything Available)']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === conn.days ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
       (conn.days === 'last' ? (function () { var x = connSinceLast(); return '<span class="muted" id="cnLastNote" style="font-size:12px">' + (x.oldest ? 'Last downloaded ' + fmtDate(String(x.oldest).slice(0, 10)) + '; going back ' + x.days + ' days' : 'No earlier download; going back 7 days') + '</span>'; })() : '') +
       (conn.days === 'date' ? '<input type="date" id="cnSince" aria-label="Download transactions since this date" style="width:auto" value="' + esc(conn.since || '') + '" max="' + today() + '"' + (conn.busy ? ' disabled' : '') + '>' : '') +
       (conn.busy === 'get' ? '<button type="button" id="cnCancel" data-help="Stops this download. Anything already added to a review list stays there; nothing else is added.">Cancel Download</button>' : '') +
       '<button type="button" class="primary" id="cnGet"' + (ready && conn.items.length && !conn.busy ? '' : ' disabled') + ' data-help="Fetches transactions from every connected institution and puts them on each account’s review list. Transactions you already downloaded are skipped.">' + (conn.busy === 'get' ? 'Downloading...' : 'Download Transactions') + '</button></div>';
     if (conn.pending) h += '<div class="notice ok" id="cnWait"><strong>Finish on Plaid’s page.</strong> It opened in a new tab' + (conn.pending.url ? ' (<a href="' + esc(conn.pending.url) + '" target="_blank" rel="noopener">open it again</a>)' : '') + '. Pick the institution, sign in and choose the accounts to share. This page checks every few seconds and will show the new connection by itself. <button type="button" id="cnCheck" style="padding:2px 10px;font-size:13px">Check Now</button> <button type="button" id="cnStop" style="padding:2px 10px;font-size:13px">Cancel</button></div>';
-    if (conn.ok && !conn.items.length && !conn.pending) h += '<div class="empty">No institutions are connected yet.</div>';
+    if (conn.ok && !conn.items.length && !conn.pending) h += '<div class="empty">No institutions are connected yet.' + (dlPage ? ' Click Manage Connections to connect one, or import a file from your bank above.' : '') + '</div>';
     var shutMap = {}; try { shutMap = JSON.parse(store.get('fa_connshut') || '{}') || {}; } catch (e) { shutMap = {}; }
     conn.items.forEach(function (it) {
       var list = conn.accts.filter(function (a) { return a.item_id === it.item_id; }), shut = !!shutMap[it.item_id], nSet = list.filter(function (a) { return a.account_id; }).length;
       h += '<div class="entry" style="margin-bottom:12px"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:' + (shut ? '0' : '6px') + '"><span data-cn-tog="' + esc(it.item_id) + '" role="button" tabindex="0" aria-expanded="' + (shut ? 'false' : 'true') + '" title="' + (shut ? 'Show' : 'Hide') + ' the accounts at ' + esc(it.institution_name || 'this institution') + '" style="cursor:pointer;user-select:none"><span class="tw" style="display:inline-block;width:16px">' + (shut ? '&#9656;' : '&#9662;') + '</span><strong style="font-size:16px">' + esc(it.institution_name || 'Institution') + '</strong></span><span class="muted" style="font-size:13px">' + list.length + (list.length === 1 ? ' account' : ' accounts') + ', ' + nSet + ' downloading</span><span class="muted" style="font-size:13px">' + (it.last_download ? 'Last downloaded ' + fmtDate(String(it.last_download).slice(0, 10)) : 'Not downloaded yet') + '</span><span style="flex:1"></span>' +
-        '<button type="button" data-cn-fix="' + esc(it.item_id) + '" style="padding:2px 10px;font-size:13px"' + (conn.busy ? ' disabled' : '') + ' data-help="Opens Plaid’s page so you can sign in to this institution again, for instance after a password change.">Reconnect</button><button type="button" class="danger" data-cn-del="' + esc(it.item_id) + '" data-name="' + esc(it.institution_name || 'this institution') + '" style="padding:2px 10px;font-size:13px"' + (conn.busy ? ' disabled' : '') + ' data-help="Disconnects this institution. Plaid stops reading it. Transactions already downloaded stay.">Disconnect</button></div>' +
+        '<button type="button" data-cn-fix="' + esc(it.item_id) + '" style="padding:2px 10px;font-size:13px"' + (conn.busy ? ' disabled' : '') + ' data-help="Opens Plaid’s page so you can sign in to this institution again, for instance after a password change.">Reconnect</button>' + (dlPage ? '' : '<button type="button" class="danger" data-cn-del="' + esc(it.item_id) + '" data-name="' + esc(it.institution_name || 'this institution') + '" style="padding:2px 10px;font-size:13px"' + (conn.busy ? ' disabled' : '') + ' data-help="Disconnects this institution. Plaid stops reading it. Transactions already downloaded stay.">Disconnect</button>') + '</div>' +
         (it.error ? '<div class="notice" style="margin:' + (shut ? '6px 0 0' : '0 0 6px') + '">' + esc(it.error) + '</div>' : '') +
         (shut ? '' : list.length ? '<table><thead><tr><th>Connected Account</th><th>Type</th><th class="num">Balance at Institution</th><th>Goes To</th><th></th></tr></thead><tbody>' + list.map(function (pa) {
           var g = pa.account_id ? '' : connGuess(pa), opts = connTargets().map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === (pa.account_id || '') ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
@@ -3832,7 +3836,7 @@ def convert(text, opts_json='{}'):
             '<td><select data-cn-to="' + esc(pa.plaid_account_id) + '" aria-label="Account in your books for ' + esc(pa.name || 'this account') + '" style="width:300px"><option value="">Not Downloaded</option>' + opts + '</select>' + (g && byId[g] ? ' <button type="button" data-cn-use="' + esc(pa.plaid_account_id) + '" data-id="' + esc(g) + '" style="padding:1px 8px;font-size:12px" title="The last four digits match">Use ' + esc(byId[g].name) + '</button>' : '') + '' + '</td>' +
             '<td style="white-space:nowrap"><button type="button" data-cn-one="' + esc(pa.plaid_account_id) + '" style="padding:2px 10px;font-size:13px"' + (ready && pa.account_id && !conn.busy ? '' : ' disabled') + ' data-help="Downloads this account only, going back as far as the Go Back choice at the top. Other accounts are left alone. Transactions already downloaded are skipped."' + (pa.account_id ? '' : ' title="Choose an account under Goes To first"') + '>' + (conn.busy === 'get' && conn.one === pa.plaid_account_id ? 'Downloading...' : 'Download This Account') + '</button></td></tr>'; }).join('') + '</tbody></table>'
           : '<div class="muted">No accounts were shared for this institution.</div>') + '</div>'; });
-    main.innerHTML = h; alkPaint();
+    main.innerHTML = h; alkPaint(); if (dlPage) dlPageWire();
     var setTo = async function (pid, id) { var r = await sb.from('plaid_account').update({ account_id: id || null }).eq('plaid_account_id', pid); if (r.error) { conn.msg = '<div class="notice">' + esc(fail(r.error)) + '</div>'; } else { conn.accts.forEach(function (a) { if (a.plaid_account_id === pid) a.account_id = id || null; }); conn.msg = ''; } connPaint(); };
     [].slice.call(main.querySelectorAll('[data-cn-to]')).forEach(function (s) { s.onchange = function () { setTo(s.dataset.cnTo, s.value); }; });
     [].slice.call(main.querySelectorAll('[data-cn-use]')).forEach(function (b) { b.onclick = function () { setTo(b.dataset.cnUse, b.dataset.id); }; });
@@ -3854,6 +3858,24 @@ def convert(text, opts_json='{}'):
     if ($('cnStop')) $('cnStop').onclick = function () { connStop(); conn.msg = ''; connPaint(); };
     if ($('cnGet')) $('cnGet').onclick = connDownload;
     [].slice.call(main.querySelectorAll('[data-dl-open]')).forEach(function (b2) { b2.onclick = function () { openAccount(b2.dataset.dlOpen); }; });
+  }
+  // the top of the Download page: accounts with downloads waiting for review, and importing a file
+  function dlWaiting() { var c = (dl && dl.counts) || {}; return accounts.filter(function (a) { return Number(c[a.id]) > 0; }).sort(function (x, y) { return x.name.localeCompare(y.name); }); }
+  function dlWaitHtml() { var list = dlWaiting(), n = 0; list.forEach(function (a) { n += Number(dl.counts[a.id]); });
+    return list.length ? '<h3 style="margin:0 0 6px">Waiting for Review: ' + n.toLocaleString() + '</h3><table style="max-width:640px;margin-bottom:16px"><thead><tr><th>Account</th><th class="num">Transactions</th><th></th></tr></thead><tbody>' + list.map(function (a) { return '<tr><td>' + esc(a.name) + '</td><td class="num">' + Number(dl.counts[a.id]).toLocaleString() + '</td><td style="text-align:right"><button type="button" data-goreg="' + esc(a.id) + '" style="padding:2px 10px;font-size:13px" aria-label="Review ' + esc(a.name) + '">Review</button></td></tr>'; }).join('') + '</tbody></table>'
+      : '<div class="muted" style="margin-bottom:16px">No downloaded transactions are waiting for review.</div>'; }
+  function dlPageTop() { return '<h2>Download</h2><div class="sub">Downloaded transactions go to each account\u2019s review list. Nothing is entered in a register until you accept it there.</div><div id="dlWait">' + dlWaitHtml() + '</div>' +
+    '<h3 style="margin:0 0 6px">From a File</h3><div class="toolbar" style="margin:0 0 16px"><button type="button" id="dlAnyBtn" data-help="Reads files you downloaded from your bank or card company (Quicken Web Connect .qfx, .ofx, .qbo, or a .csv). You can pick several at once, for different accounts, and check where each one goes before it is added.">Import Downloaded Transactions</button><input type="file" id="dlAnyFile" accept=".qfx,.ofx,.qbo,.csv,.txt" multiple style="display:none" aria-hidden="true" tabindex="-1"><span class="error" id="dlAnyErr" role="alert" style="margin:0"></span></div><h3 style="margin:0 0 6px">From Your Connected Banks</h3>'; }
+  function dlPageWire() { $('dlAnyBtn').onclick = function () { $('dlAnyFile').value = ''; $('dlAnyFile').click(); }; $('dlAnyFile').onchange = function () { if (this.files && this.files.length) dlImportAny([].slice.call(this.files)); };
+    if ($('cnManage')) $('cnManage').onclick = function () { setView('connections'); }; }
+  function dlNavPaint() { var n = 0; dlWaiting().forEach(function (a) { n += Number(dl.counts[a.id]); }); if ($('navDl')) $('navDl').textContent = 'Download' + (n ? ' (' + n.toLocaleString() + ')' : ''); if (view === 'downloads' && $('dlWait')) $('dlWait').innerHTML = dlWaitHtml(); }
+  // files picked on the Download page are checked in the register of the first account they belong to; a file whose account is not recognized has to be given one there
+  async function dlImportAny(files) {
+    var list = await dlParseFiles(files); if (view !== 'downloads') return;
+    var ok = function (id) { return accounts.filter(function (x) { return x.id === id && !x.is_closed && ['bank', 'credit_card', 'cash', 'liability'].indexOf(x.kind) >= 0; })[0]; };
+    var hit = list.filter(function (f) { return f.to && ok(f.to); })[0], host = (hit && ok(hit.to)) || (current && ok(current.id)) || accounts.filter(function (x) { return ok(x.id); })[0];
+    if (!host || !list.some(function (f) { return !f.error; })) { $('dlAnyErr').textContent = !host ? 'Add a bank or card account first.' : list.map(function (f) { return f.file + ': ' + f.error; }).join(' '); return; }
+    dl.pend = { acct: host.id, files: list }; dl.msg = ''; await openAccount(host.id); if (current && current.id === host.id) { dlPaint(); if ($('dlPend')) $('dlPend').scrollIntoView({ block: 'nearest' }); }
   }
   function connStop() { if (conn.timer) { clearInterval(conn.timer); conn.timer = null; } conn.pending = null; }
   async function connStart(kind, itemId) {
@@ -3986,7 +4008,7 @@ def convert(text, opts_json='{}'):
     [].slice.call(box.querySelectorAll('[data-dli]')).forEach(function (b) { b.onclick = function () { var id = b.dataset.id; if (b.dataset.dli === 'accept') accept([id]); else if (b.dataset.dli === 'del') remove([id]); else if (b.dataset.dli === 'unmatch') change(id, { unmatch: true }); }; });
     stickLayout();
   }
-  async function dlCounts() { try { var r = await rpc('download_counts'); if (!Array.isArray(r)) r = r ? [r] : []; var m = {}; r.forEach(function (x) { m[x.account_id] = Number(x.waiting); }); if (JSON.stringify(m) !== JSON.stringify(dl.counts)) { dl.counts = m; drawSidebar(); } } catch (e) { /* the step has not been run: no counts */ } }
+  async function dlCounts() { try { var r = await rpc('download_counts'); if (!Array.isArray(r)) r = r ? [r] : []; var m = {}; r.forEach(function (x) { m[x.account_id] = Number(x.waiting); }); if (JSON.stringify(m) !== JSON.stringify(dl.counts)) { dl.counts = m; drawSidebar(); dlNavPaint(); } } catch (e) { /* the step has not been run: no counts */ } }
   var DL_NEEDS = 'Downloaded transactions need the Downloaded Transactions database step, which has not been run yet.';
   function dlMissing(e) { return /schema cache|Could not find the function/i.test(fail(e)); }
   function dlDecode(x) { return String(x || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim(); }
@@ -4038,16 +4060,19 @@ def convert(text, opts_json='{}'):
     for (var i = 0; i < nums.length; i++) { hit = by(nums[i]); if (hit.length === 1) return { id: hit[0].id, why: 'File name has ' + nums[i] }; }
     return { id: '', why: '' };
   }
-  function dlRead(files) {
-    var a = current, box = $('dlBox'); if (!a || !box) return;
+  function dlParseFiles(files, onlyTo) {   // onlyTo: the account a single file goes to when its own is not recognized
     var one = function (file) { return new Promise(function (done) { var rd = new FileReader();
       rd.onerror = function () { done({ file: file.name, error: 'That file could not be read.' }); };
       rd.onload = function () { var text = String(rd.result || ''), out;
         try { out = /<OFX>|<STMTTRN>|OFXHEADER/i.test(text) ? dlParseOfx(text) : dlParseCsv(text); if (!out.rows.length) throw new Error('No transactions were found in this file.'); }
         catch (e) { done({ file: file.name, error: e.message || String(e) }); return; }
-        out.file = file.name; out.flip = false; var g = dlGuess(out); out.to = g.id || (files.length === 1 ? a.id : ''); out.why = g.why; done(out); };
+        out.file = file.name; out.flip = false; var g = dlGuess(out); out.to = g.id || (files.length === 1 && onlyTo ? onlyTo : ''); out.why = g.why; done(out); };
       rd.readAsText(file); }); };
-    Promise.all(files.map(one)).then(function (list) { if (!current || current.id !== a.id) return; dl.pend = { acct: a.id, files: list }; dl.msg = ''; dlPaint(); if ($('dlBox')) $('dlBox').scrollIntoView({ block: 'nearest' }); });
+    return Promise.all(files.map(one));
+  }
+  function dlRead(files) {
+    var a = current, box = $('dlBox'); if (!a || !box) return;
+    dlParseFiles(files, a.id).then(function (list) { if (!current || current.id !== a.id) return; dl.pend = { acct: a.id, files: list }; dl.msg = ''; dlPaint(); if ($('dlBox')) $('dlBox').scrollIntoView({ block: 'nearest' }); });
   }
   async function dlLoad() {
     var a = current; if (!a || !$('dlBox')) return;
@@ -5890,12 +5915,12 @@ def convert(text, opts_json='{}'):
       ['planning.inventory', 'Inventory Tab', 'The Inventory tab.'],
       ['planning.details', 'Estate Details on Accounts', 'The Estate Details box on an account: 706 schedule, ownership, beneficiaries.']]],
     ['sync', 'Connections & Sync', 'Everything that brings information in from another system.', [
-      ['sync.banks', 'Bank Connections and Downloads', 'The Connections tab and the download box on each account. Also off when Individual Transactions is off.'],
+      ['sync.banks', 'Bank Connections and Downloads', 'The Download and Connections tabs and the download box on each account. Also off when Individual Transactions is off.'],
       ['sync.hotdocs', 'Import From HotDocs', 'The Import From HotDocs button on the Client & Household page.'],
       ['sync.leap', 'Sync With LEAP', 'The Add From LEAP button on the Client & Household page.']]],
     ['ask', 'Ask Claude', 'The Ask Claude button.', []]];
   var FEAT_ALL = []; FEATS.forEach(function (g) { FEAT_ALL.push(g[0]); g[3].forEach(function (c) { FEAT_ALL.push(c[0]); }); });
-  var FEAT_VIEWS = { 'entities.tab': ['entities'], 'contacts.tab': ['contacts'], 'scheduled.tab': ['scheduled'], 'scheduled.bills': ['bills'], txns: ['scheduled', 'bills'], 'txns.income': ['report'], 'txns.review': ['review'], 'sync.banks': ['connections'], 'planning.inventory': ['inventory'] };
+  var FEAT_VIEWS = { 'entities.tab': ['entities'], 'contacts.tab': ['contacts'], 'scheduled.tab': ['scheduled'], 'scheduled.bills': ['bills'], txns: ['scheduled', 'bills'], 'txns.income': ['report'], 'txns.review': ['review'], 'sync.banks': ['connections', 'downloads'], 'planning.inventory': ['inventory'] };
   var feat = { off: {}, role: null, ready: false, missing: false, shut: {} };
   var FEAT_OLD = { 'txns.connections': 'sync.banks', 'contacts.leap': 'sync.leap', 'planning.hotdocs': 'sync.hotdocs' };   // where a switch saved under an earlier name lives now
   var FEAT_NEEDS = { 'sync.banks': 'txns' };   // a part that cannot work while another group is off

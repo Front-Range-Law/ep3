@@ -13,7 +13,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root {
-    --ink: #1c2530; --muted: #66727f; --line: #dfe4ea; --bg: #f4f6f8; --panel: #ffffff;
+    --ink: #1c2530; --ink2: #40536a; --muted: #66727f; --line: #dfe4ea; --bg: #f4f6f8; --panel: #ffffff;
     --accent: #1f5f8b; --accent-soft: #e6f0f7; --neg: #b3261e; --pos: #1e6b3a; --warn: #8a5a00;
   }
   * { box-sizing: border-box; }
@@ -59,7 +59,7 @@
   header { min-width: 0; max-width: 100vw; box-sizing: border-box; }
   #navGroups { display: flex; flex-wrap: wrap; gap: 4px; }
   #navGroups button { background: none; border: 0; color: #c9d3dd; padding: 7px 14px; border-radius: 6px; font-size: 15px; }
-  #navGroups button.on { background: rgba(255,255,255,.16); color: #fff; font-weight: 600; }
+  #navGroups button.on { background: var(--ink2); color: #fff; font-weight: 600; }
   #navBurger { display: none; font-size: 18px; padding: 4px 11px; }
   .user-menu { position: relative; }
   #userBtn { width: 34px; height: 34px; border-radius: 50%; border: 0; background: #3a4a5a; color: #fff; font-weight: 600; font-size: 13px; padding: 0; }
@@ -70,9 +70,11 @@
   #ctxBar.hidden { display: none; }
   #ctxBar .ctx-label { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #cfe2ef; }
   #ctxBar #ucSel { font-size: 15px; max-width: 340px; }
-  header #subNav { flex: none; width: calc(100% + 32px); box-sizing: border-box; margin: 0 -16px -8px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); gap: 2px; align-items: center; }
-  header #subNav button { color: var(--muted); border-radius: 0; padding: 10px 13px 7px; border-bottom: 3px solid transparent; }
-  header #subNav button.on { background: none; color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+  header #subNav { flex: none; width: calc(100% + 32px); box-sizing: border-box; margin: 0 -16px -8px; padding: 0 16px; background: var(--ink2); gap: 2px; align-items: center; }
+  header #subNav button { color: #e3eaf1; border-radius: 0; padding: 10px 13px 7px; border-bottom: 3px solid transparent; }
+  header #subNav button:hover { background: rgba(255,255,255,.08); }
+  header #subNav button:focus-visible { outline-color: #fff; outline-offset: -3px; }
+  header #subNav button.on { background: #566b84; color: #fff; font-weight: 600; border-bottom-color: #8cc4ec; }
   header #subNav button.grp-off { display: none !important; }
   /* until the app has worked out which page is open, the second row stays empty instead of showing every page at once */
   body:not([data-view]) header #subNav button { display: none !important; }
@@ -2728,7 +2730,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '334';
+  var APP_VERSION = '335';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -5741,7 +5743,7 @@ def convert(text, opts_json='{}'):
     var text = r.data && r.data.answer ? String(r.data.answer).trim() : ''; if (!text) throw new Error('No draft came back. Try again.');
     return text.replace(/^```[a-z]*\s*\n?/i, '').replace(/\n?```\s*$/, '').trim();
   }
-  function drawIdeas() { $('main').innerHTML = '<h2>Updates &amp; Enhancements</h2><div id="ideaBody"></div>'; ideasLoad(); }
+  function drawIdeas() { $('main').innerHTML = '<h2>Updates &amp; Enhancements</h2><div class="sub" style="margin:0 0 10px">List of Suggested Updates &amp; Enhancements For App (Applies to All Databases)</div><div id="ideaBody"></div>'; ideasLoad(); }
   // One list for every database. It is kept in one of them (its home): the database named Firm when there is one, otherwise
   // the first one saved on this computer. Whichever database is open, the list is read from and saved to its home.
   // Updates & Enhancements is one list everywhere. Every database keeps a full copy, and the copies are brought into line whenever this
@@ -5773,11 +5775,7 @@ def convert(text, opts_json='{}'):
             else if (tb > ta) { must(await sb.from('app_idea').update(ideaRow(b)).eq('id', id)); A[id] = b; } } } }
       catch (e) { ideaLink.err = 'Could not bring ' + o.name + ' into line: ' + fail(e); } }
   }
-  function ideaHomeNote() { if (dbList().length < 2) return '';
-    return '<div class="ins-panel" id="ideaHomeBox" style="margin:0 0 12px">This is one list for every database and every Ultimate Client.' +
-      (ideaLink.on.length ? ' In step with <strong>' + ideaLink.on.map(function (o) { return esc(o.name); }).join(', ') + '</strong>.' : '') +
-      (ideaLink.off.length ? ' This computer is not signed in to <strong>' + ideaLink.off.map(esc).join(', ') + '</strong>, so that copy catches up the next time it is opened and signed in here.' : '') +
-      (ideaLink.err ? '<div style="color:var(--neg);margin-top:6px">' + esc(ideaLink.err) + '</div>' : '') + '</div>'; }
+  function ideaHomeNote() { return ideaLink.err ? '<div class="notice" id="ideaSyncErr" style="margin:0 0 12px">' + esc(ideaLink.err) + '</div>' : ''; }   // shown only when the copies could not be brought into line
   function ideaHomeWire() {}
   async function ideasLoad() {
     var box = $('ideaBody'); if (!box) return; box.innerHTML = '<div class="empty">Loading...</div>';
@@ -5791,8 +5789,7 @@ def convert(text, opts_json='{}'):
   function ideasPaint() {
     var box = $('ideaBody'); if (!box) return; var all = ideas.list, closed = function (x) { return x.status === 'Done' || x.status === 'Dropped'; }, nDone = all.filter(closed).length;
     var shown = all.filter(function (x) { return ideas.showDone || !closed(x); });
-    box.innerHTML = ideaHomeNote() + '<div class="sub" style="margin:0 0 10px">Ideas, questions and problems to come back to. Add one whenever something occurs to you; nothing here changes how the app works.</div>' +
-      '<div class="toolbar"><button type="button" class="primary" id="idAdd">Add Item</button><label class="inline"><input type="checkbox" id="idDone"' + (ideas.showDone ? ' checked' : '') + ' style="width:auto"> Show Done and Dropped (' + nDone + ')</label><span class="muted">' + (all.length - nDone) + ' open of ' + all.length + '</span></div>' + (ideas.msg || '') + '<div id="idEdit"></div>' +
+    box.innerHTML = ideaHomeNote() + '<div class="toolbar"><button type="button" class="primary" id="idAdd">Add Item</button><label class="inline"><input type="checkbox" id="idDone"' + (ideas.showDone ? ' checked' : '') + ' style="width:auto"> Show Done and Dropped (' + nDone + ')</label><span class="muted">' + (all.length - nDone) + ' open of ' + all.length + '</span></div>' + (ideas.msg || '') + '<div id="idEdit"></div>' +
       '<table id="idTable"><thead><tr><th style="width:110px">Added</th><th style="width:120px">Type</th>' + (ideas.hasSource ? '<th style="width:200px">Source / Issue</th>' : '') + '<th>Item</th><th style="width:200px">Status</th><th style="width:130px"></th></tr></thead><tbody>' +
       shown.map(function (x) { return '<tr data-id="' + esc(x.id) + '"' + (closed(x) ? ' class="muted"' : '') + '><td>' + fmtDate(String(x.created_at).slice(0, 10)) + '</td><td>' + esc(x.kind || '') + '</td>' + (ideas.hasSource ? '<td style="white-space:pre-wrap;overflow-wrap:anywhere">' + esc(x.source_issue || '') + '</td>' : '') + '<td><strong>' + esc(x.title) + '</strong>' + (x.details ? '<div style="white-space:pre-wrap;margin-top:3px">' + esc(x.details) + '</div>' : '') +
         (x.claude_prompt ? '<details style="margin-top:6px"><summary style="cursor:pointer;font-weight:600">Claude Prompt <button type="button" data-copy="' + esc(x.claude_prompt) + '" style="padding:1px 8px;font-size:12px;margin-left:6px;font-weight:400">Copy</button></summary><div style="white-space:pre-wrap;margin-top:4px;padding:8px 10px;background:#f6f8fa;border-radius:6px">' + esc(x.claude_prompt) + '</div></details>' : '') + '</td>' +

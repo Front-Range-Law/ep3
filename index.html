@@ -2322,7 +2322,7 @@ def convert(text, opts_json='{}'):
     if (top && top.v === p.v && top.d === p.d) return;
     if (top && top.v === p.v && top.d == null && navH.at === navH.list.length - 1) { navH.list[navH.at] = p; navBtns(); return; }   // a list and then the record opened from it are one stop
     navH.list = navH.list.slice(0, navH.at + 1); navH.list.push(p); if (navH.list.length > 60) navH.list.shift(); navH.at = navH.list.length - 1; navBtns(); }
-  function navGo(step) { var to = navH.at + step; if (to < 0 || to >= navH.list.length || navH.busy) return; if (view === 'contacts' && con.edit && con.leave && $('conForm') && !con.leave()) return;
+  function navGo(step) { navWatch(); var to = navH.at + step; if (to < 0 || to >= navH.list.length || navH.busy) return; if (view === 'contacts' && con.edit && con.leave && $('conForm') && !con.leave()) return;
     var p = navH.list[to]; navH.at = to; navH.busy = true; navBtns(); var done = function () { navH.busy = false; navBtns(); };
     if (p.v === 'contacts') { con.edit = null; setView('contacts'); var n = 0, iv = setInterval(function () { if (view !== 'contacts' || ++n > 80) { clearInterval(iv); done(); return; } if ($('conTable') && $('conEdit') && document.querySelector('#conTable table')) { clearInterval(iv); if (p.d) openContact(p.d); else paintContactForm(); $('main').scrollTop = 0; done(); } }, 150); return; }
     if (p.v === 'entities' || p.v === 'client') { ent.open = p.d && entities.some(function (e) { return e.id === p.d; }) ? p.d : null; if (bs.open && bs.open !== ent.open) bs.open = null; setView(p.v); $('main').scrollTop = 0; setTimeout(done, 400); return; }
@@ -2435,7 +2435,7 @@ def convert(text, opts_json='{}'):
     if (reg.busy || !current) return; reg.busy = true; var redo = false;
     var forId = current.id, forSearch = reg.search, forStatus = (reg.status || '') + '|' + JSON.stringify(regRange()), hasRange = !!(regRange().from || regRange().to);
     try {
-      var args = { p_account: forId, p_search: forSearch || null, p_limit: 200, p_offset: reg.rows.length };
+      var args = { p_account: forId, p_search: forSearch || null, p_limit: reg.step || 200, p_offset: reg.rows.length };
       if (reg.sort !== 'date' || reg.dir !== 'desc') { args.p_sort = reg.sort; args.p_dir = reg.dir; }
       regArgs(args);
       if (!reg.rows.length) regTotals();
@@ -2731,7 +2731,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '337';
+  var APP_VERSION = '338';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -6858,22 +6858,30 @@ def convert(text, opts_json='{}'):
   $('askBtn').onclick = function () { ask.open = !ask.open; drawAsk(); };
 
   // ---------- search everything ----------
+  var srch = { q: '', at: '', run: 0 };   // the last search and the result opened from it, so the Back arrow returns to them
   function drawSearch() {
-    $('main').innerHTML = '<h2>Search Everything</h2><div class="sub">Looks in every account for a payee, memo, check number or amount.</div>' +
+    var again = navH.busy && srch.q;
+    $('main').innerHTML = '<h2>Search Everything</h2><div class="sub">Looks in every account for a payee, memo, check number or amount. Click a result to open it in its account\u2019s register.</div>' +
       '<form class="toolbar" id="allForm"><input type="search" id="allQ" placeholder="For example: NorthWestern Energy, or 1542.00" aria-label="Search all accounts"><button class="primary">Search</button></form><div id="allOut"></div>';
     if (document.activeElement !== $('sideQ')) $('allQ').focus();
     $('allForm').onsubmit = async function (ev) {
-      ev.preventDefault(); var q = $('allQ').value.trim(); if (q.length < 2) return;
+      ev.preventDefault(); var q = $('allQ').value.trim(); if (q.length < 2) return; var run = ++srch.run; if (q !== srch.q) srch.at = ''; srch.q = q;
       $('allOut').innerHTML = '<div class="empty">Searching...</div>';
       try {
-        var rows = await rpc('search_all', Object.assign({ p_search: q, p_limit: entFilter === 'assigned' ? 1500 : 300 }, entArgs())); if (!$('allOut')) return;
+        var rows = await rpc('search_all', Object.assign({ p_search: q, p_limit: entFilter === 'assigned' ? 1500 : 300 }, entArgs())); if (!$('allOut') || run !== srch.run) return;
         if (entFilter === 'assigned') { var asg = {}; accounts.forEach(function (a) { if (a.entity_id) asg[a.id] = 1; }); rows = rows.filter(function (r) { return asg[r.account_id]; }).slice(0, 300); }
         if (!rows.length) { $('allOut').innerHTML = '<div class="empty">Nothing found.</div>'; return; }
         var h = '<div class="muted" style="margin-bottom:8px">' + (rows.length >= 300 ? 'Showing the 300 most recent matches.' : rows.length + ' matches.') + '</div><table><thead><tr><th>Date</th><th>Account</th><th>Number</th><th>Payee</th><th>Memo</th><th class="num">Amount</th></tr></thead><tbody>';
-        rows.forEach(function (r) { h += '<tr class="row" data-txn="' + esc(r.txn_id) + '"><td>' + fmtDate(r.date) + '</td><td>' + esc(r.account) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.payee) + '</td><td class="muted">' + esc(r.memo) + '</td>' + moneyCell(r.amount) + '</tr>'; });
+        rows.forEach(function (r) { h += '<tr class="row" data-hit="' + esc(r.txn_id) + '" data-acct="' + esc(r.account_id) + '" tabindex="0" title="Open in ' + esc(r.account) + '"><td>' + fmtDate(r.date) + '</td><td>' + esc(r.account) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.payee) + '</td><td class="muted">' + esc(r.memo) + '</td>' + moneyCell(r.amount) + '</tr>'; });
         $('allOut').innerHTML = h + '</tbody></table>';
-      } catch (e) { if ($('allOut')) $('allOut').innerHTML = '<div class="notice">Search failed: ' + esc(fail(e)) + '</div>'; }
+        var was = srch.at && [].slice.call(document.querySelectorAll('#allOut tr[data-hit]')).filter(function (x) { return x.dataset.hit + '|' + x.dataset.acct === srch.at; })[0];
+        if (was) { was.classList.add('flash'); was.scrollIntoView({ block: 'center' }); setTimeout(function () { was.classList.remove('flash'); }, 4000); }
+      } catch (e) { if ($('allOut') && run === srch.run) $('allOut').innerHTML = '<div class="notice">Search failed: ' + esc(fail(e)) + '</div>'; }
     };
+    var open = function (tr) { srch.at = tr.dataset.hit + '|' + tr.dataset.acct; navWatch(); goToTxn(tr.dataset.acct, tr.dataset.hit); };
+    $('allOut').onclick = function (ev) { var tr = ev.target.closest('tr[data-hit]'); if (tr && !String(window.getSelection() || '').trim()) open(tr); };   // dragging across a row to copy text does not open it
+    $('allOut').onkeydown = function (ev) { var tr = ev.target.closest('tr[data-hit]'); if (tr && ev.key === 'Enter') { ev.preventDefault(); open(tr); } };
+    if (again) { $('allQ').value = srch.q; $('allForm').requestSubmit(); }
   }
 
   // ---------- entities ----------
@@ -7983,10 +7991,24 @@ def convert(text, opts_json='{}'):
     var other = accounts.filter(function (a) { return '[' + a.name + ']' === r.other; })[0]; if (!other) return '';
     return ' <a href="#" class="go-xfer noprint" data-go-acct="' + esc(other.id) + '" data-go-txn="' + esc(r.txn_id) + '" style="display:inline-block;margin-left:6px;padding:1px 8px;border:1px solid var(--accent);border-radius:6px;font-size:12px;text-decoration:none;white-space:nowrap" title="Opens ' + esc(other.name) + ' in the app, at this transfer. Use the back arrow to return.">Go To Account \u2192</a>'; }
   document.addEventListener('click', async function (ev) { var a = ev.target.closest && ev.target.closest('a.go-xfer[data-go-acct]'); if (!a) return; ev.preventDefault();
-    var id = a.dataset.goAcct, txn = a.dataset.goTxn; await openAccount(id);
-    var find = function () { return document.querySelector('#regTable tr.row[data-txn="' + txn + '"]'); }, tries = 0;
-    while (!find() && tries < 40) { tries++; await new Promise(function (ok) { setTimeout(ok, 150); }); if (!current || current.id !== id) return; if (tries > 6 && tries % 4 === 0 && reg.rows.length && reg.rows.length < reg.total) { try { await loadRegister(); } catch (e) {} } }
-    var row = find(); if (!row) return; row.scrollIntoView({ block: 'center' }); var was = row.style.background; row.style.background = '#fff3c4'; setTimeout(function () { row.style.background = was; }, 2500); });
+    goToTxn(a.dataset.goAcct, a.dataset.goTxn); });
+  // Opens an account's register at one transaction. Filters and sorting left on from before are cleared so they cannot hide it, and older entries are loaded until it is reached.
+  async function goToTxn(id, txn) {
+    if (!accounts.some(function (a) { return a.id === id; })) return;
+    reg.acct = ''; await openAccount(id);
+    var here = function () { return view === 'accounts' && current && current.id === id; }, wait = function () { return new Promise(function (ok) { setTimeout(ok, 100); }); }, tries = 0;
+    var find = function () { return document.querySelector('#regTable tr.row[data-txn="' + txn + '"]'); };
+    while (here() && reg.busy && tries++ < 300) await wait();
+    if (!here()) return;
+    var say = function (t) { var at = $('regTable') || $('main').querySelector('h2'); if (at) at.insertAdjacentHTML(at.id ? 'beforebegin' : 'afterend', '<div class="notice" id="goNote">' + t + '</div>'); };
+    if (!$('regTable')) { say('This account shows only its balance, so the transaction is not listed here.'); return; }
+    var mine = reg; mine.step = 1000;
+    while (here() && reg === mine && !find() && reg.rows.length && reg.rows.length < reg.total) { var n = reg.rows.length; if (reg.busy) { await wait(); continue; } await loadRegister(); if (reg.rows.length === n) break; }
+    delete mine.step; if (!here() || reg !== mine) return;
+    var row = find(); if (!row) { say('The transaction was not found in this register. It may have been changed or deleted.'); return; }
+    if ($('cashHead') && $('cashHead').classList.contains('shut')) $('cashTog').click();   // an investment account's cash entries can be folded away
+    row.classList.add('flash'); row.scrollIntoView({ block: 'center' }); setTimeout(function () { row.classList.remove('flash'); }, 4000);
+  }
   async function loadBills() {
     var r = await sb.from('bill_list').select('*').order('due_date', { ascending: true, nullsFirst: false }).order('payee'); bill.ok = !r.error; bill.list = (!r.error && r.data) || [];
     var a = await sb.from('account').select('id,name,kind,institution,is_closed,entity_id').order('name'); bill.accts = (!a.error && a.data) || [];

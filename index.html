@@ -354,7 +354,7 @@
   <h1>Finance &amp; Planning</h1>
   <p>Connect this page to a database. You only do this once for each database on this computer.</p>
   <label for="cfgName">Database Name</label>
-  <input id="cfgName" placeholder="Firm" autocomplete="off" maxlength="40">
+  <input id="cfgName" list="cfgNames" placeholder="Client, Firm, LGM or Person" autocomplete="off" maxlength="40"><datalist id="cfgNames"><option value="Client"><option value="Firm"><option value="LGM"><option value="Person"></datalist>
   <label for="cfgUrl">Project Address</label>
   <input id="cfgUrl" placeholder="https://your-project.supabase.co" autocomplete="off">
   <label for="cfgKey">Publishable Key</label>
@@ -1142,20 +1142,28 @@ def convert(text, opts_json='{}'):
   async function rpc(name, args) { var r = await sb.rpc(name, args || {}); if (r.error) throw r.error; return r.data || []; }
 
   // ---------- start up ----------
-  // ---------- databases: this browser can hold more than one connection, such as Personal and Firm ----------
+  // ---------- databases: this browser can hold more than one connection, such as Person and Firm ----------
+  // Each is a separate database with its own sign-in and its own list of members, so only the people on Firm's or LGM's list can open it.
+  var DB_NAMES = ['Client', 'Firm', 'LGM', 'Person'];   // the order in the drop-down; Person is listed only where it is set up
+  function dbName(n) { n = String(n || '').trim(); if (/^personal$/i.test(n)) return 'Person'; return DB_NAMES.filter(function (x) { return x.toLowerCase() === n.toLowerCase(); })[0] || n; }
   function dbList() { var l; try { l = JSON.parse(store.get('fa_dbs') || '[]'); } catch (e) { l = []; } if (!Array.isArray(l)) l = [];
     var url = store.get('fa_url'), key = store.get('fa_key');
-    if (url && key && !l.some(function (d) { return d.url === url; })) { l.push({ name: l.length ? 'Database ' + (l.length + 1) : 'Personal', url: url, key: key }); store.set('fa_dbs', JSON.stringify(l)); }
-    return l; }
+    if (url && key && !l.some(function (d) { return d.url === url; })) { l.push({ name: l.length ? 'Database ' + (l.length + 1) : 'Person', url: url, key: key }); store.set('fa_dbs', JSON.stringify(l)); }
+    var at = function (d) { var i = DB_NAMES.indexOf(d.name); return i < 0 ? DB_NAMES.length : i; };
+    l.forEach(function (d) { var n = dbName(d.name); if (n !== d.name && !l.some(function (x) { return x.name === n; })) d.name = n; });   // the one called Personal until now is Person
+    return l.sort(function (x, y) { return at(x) - at(y); }); }
   function dbUse(d) { store.set('fa_url', d.url); store.set('fa_key', d.key); store.del('fa_plaidfn'); location.reload(); }
-  function dbAdd() { $('cfgName').value = ''; $('cfgUrl').value = ''; $('cfgKey').value = ''; $('cfgErr').textContent = ''; $('cfgBack').classList.remove('hidden'); show('setup'); $('cfgName').focus(); }
+  function dbAdd(name) { $('cfgName').value = name || ''; $('cfgUrl').value = ''; $('cfgKey').value = ''; $('cfgErr').textContent = ''; $('cfgBack').classList.remove('hidden'); show('setup'); $(name ? 'cfgUrl' : 'cfgName').focus(); }
   function dbPaint() { var l = dbList(), cur = store.get('fa_url');
     // The choice of database is offered only on a computer that already has more than one saved, or to an owner once signed in.
-    // Everyone else has the one database they were set up with and never sees a choice.
+    // Everyone else has the one database they were set up with and never sees a choice. Only an owner sees the names of databases not set up on this computer.
     var owner = typeof feat !== 'undefined' && feat.role === 'owner', many = l.length > 1;
-    var opts = l.map(function (d) { return '<option value="' + esc(d.url) + '"' + (d.url === cur ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + (many || owner ? '<option value="+">Add Another Database\u2026</option>' : '');
+    var left = DB_NAMES.filter(function (n) { return n !== 'Person' && !l.some(function (d) { return d.name === n; }); });
+    var row = function (d) { return '<option value="' + esc(d.url) + '"' + (d.url === cur ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }, add = function (n) { return '<option value="+' + n + '">' + n + ' (Set Up\u2026)</option>'; };
+    var opts = (owner ? DB_NAMES.map(function (n) { var d = l.filter(function (x) { return x.name === n; })[0]; return d ? row(d) : left.indexOf(n) >= 0 ? add(n) : ''; }).join('') + l.filter(function (d) { return DB_NAMES.indexOf(d.name) < 0; }).map(row).join('') : l.map(row).join('')) +
+      (many || owner ? '<option value="+">Add Another Database\u2026</option>' : '');
     $('dbSelLogin').classList.toggle('hidden', !many); var lab = document.querySelector('label[for="dbSelLogin"]'); if (lab) lab.classList.toggle('hidden', !many);
-    ['dbSel', 'dbSelLogin'].forEach(function (id) { var el = $(id); el.innerHTML = opts; el.onchange = function () { if (this.value === '+') { dbAdd(); return; } var v = this.value, d = l.filter(function (x) { return x.url === v; })[0]; if (d) dbUse(d); }; });
+    ['dbSel', 'dbSelLogin'].forEach(function (id) { var el = $(id); el.innerHTML = opts; el.onchange = function () { if (this.value.charAt(0) === '+') { dbAdd(this.value.slice(1)); return; } var v = this.value, d = l.filter(function (x) { return x.url === v; })[0]; if (d) dbUse(d); }; });
     $('dbSel').classList.toggle('hidden', !(many || owner)); }
   $('cfgBack').onclick = function () { location.reload(); };
 
@@ -1175,7 +1183,7 @@ def convert(text, opts_json='{}'):
     if (!/^https:\/\/.+/.test(url)) { $('cfgErr').textContent = 'Enter the project address, beginning with https://'; return; }
     if (/^sb_secret_/.test(key)) { $('cfgErr').textContent = 'That is the secret key. Use the publishable key here; it begins with sb_publishable_.'; return; }
     if (key.length < 20) { $('cfgErr').textContent = 'Paste the publishable key.'; return; }
-    var nm = $('cfgName').value.trim() || (dbList().length ? 'Database ' + (dbList().length + 1) : 'Firm');
+    var nm = dbName($('cfgName').value) || (dbList().length ? 'Database ' + (dbList().length + 1) : 'Firm');
     var l = dbList().filter(function (d) { return d.url !== url && d.name.toLowerCase() !== nm.toLowerCase(); }); l.push({ name: nm, url: url, key: key });
     store.set('fa_dbs', JSON.stringify(l)); store.del('fa_plaidfn');
     store.set('fa_url', url); store.set('fa_key', key); $('cfgErr').textContent = ''; location.reload();
@@ -1193,6 +1201,9 @@ def convert(text, opts_json='{}'):
   };
   $('signOut').onclick = async function () { await sb.auth.signOut(); show('login'); };
 
+  // Signed in, but not on this database's member list: nothing is shown but this. The database itself refuses every request, so this only explains why.
+  function noAccess(session) { var d = dbList().filter(function (x) { return x.url === store.get('fa_url'); })[0], n = d ? d.name : 'this';
+    show('login'); $('email').value = (session.user && session.user.email) || ''; $('loginErr').textContent = 'This login does not have access to the ' + n + ' database. Ask the owner to add you, or choose another database.'; sb.auth.signOut({ scope: 'local' }); }
   async function enter(session) {
     show('app'); $('who').textContent = (session.user && session.user.email) || '';
     await ucLoad();
@@ -1202,6 +1213,7 @@ def convert(text, opts_json='{}'):
       accounts = r.data || [];
       if (!accounts.length) { $('main').innerHTML = uc.list.length > 1 ? '<div class="notice">' + esc(ucName()) + ' has no accounts yet. Use Add Account in the list at the left to start.</div>' : '<div class="notice">You are signed in, but no accounts are visible. This login may not be on the member list yet.</div>'; }
       await featLoad();
+      if (feat.ready && !feat.role) { noAccess(session); return; }
       await loadEntities(); drawSidebar(); setView(uc.land ? 'client' : 'accounts'); uc.land = false; dlCounts(); recMarksLoad(); askStore.resume(); loadFirms(); loadLists(); loadMemorized(); loadScheduled(); loadBills().then(billFromLink, billFromLink); titleLoad();
     } catch (e) { $('main').innerHTML = '<div class="notice">Could not load accounts: ' + esc(fail(e)) + '</div>'; }
   }
@@ -2731,7 +2743,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '338';
+  var APP_VERSION = '339';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

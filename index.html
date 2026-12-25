@@ -75,6 +75,7 @@
   header #subNav button:hover { background: rgba(255,255,255,.08); }
   header #subNav button:focus-visible { outline-color: #fff; outline-offset: -3px; }
   header #subNav button.on { background: #566b84; color: #fff; font-weight: 600; border-bottom-color: #8cc4ec; }
+  header #subNav button.moving { opacity: .55; outline: 2px dashed #8cc4ec; outline-offset: -3px; cursor: grabbing; }
   header #subNav button.grp-off { display: none !important; }
   /* until the app has worked out which page is open, the second row stays empty instead of showing every page at once */
   body:not([data-view]) header #subNav button { display: none !important; }
@@ -404,7 +405,7 @@
     <button class="ghost" id="updBtn" title="Checks for a newer version of the app now and loads it if there is one">Update</button>
     <div class="user-menu">
       <button type="button" id="userBtn" aria-haspopup="true" aria-expanded="false" aria-label="Your sign-in and Sign Out" title="Your sign-in and Sign Out"></button>
-      <div id="userPop" class="hidden"><div class="who" id="who"></div><button type="button" id="signOut">Sign Out</button></div>
+      <div id="userPop" class="hidden"><div class="who" id="who"></div><button type="button" id="navReset" class="hidden">Reset Menu Order</button><button type="button" id="signOut">Sign Out</button></div>
     </div>
     <div id="ctxBar" class="hidden"><span class="ctx-label" id="ctxLabel">Client</span><select id="ucSel" aria-label="Ultimate Client" title="The Ultimate Client whose books are open" class="hidden"></select><span class="spacer"></span><span id="ctxEnt"></span></div>
     <nav id="subNav" aria-label="Section">
@@ -2291,6 +2292,29 @@ def convert(text, opts_json='{}'):
   function ctxPlace() { var many = uc.list.length > 1, bar = $('ctxBar'), home = many ? $('ctxEnt') : $('subEnt'), sel = $('entSel'); if (!bar || !sel) return;
     bar.classList.toggle('hidden', !many); if (sel.parentNode !== home) home.appendChild(sel);
     var dl = dbList(), dn = dl.length > 1 ? (dl.filter(function (d) { return d.url === store.get('fa_url'); })[0] || {}).name : ''; $('ctxLabel').textContent = (dn ? dn + ' Database \u00b7 ' : '') + 'Client'; }
+  // The pages under a menu can be dragged into another order within that menu. The order is kept on this computer, for whoever uses it.
+  // From the keyboard, Alt with the left or right arrow moves the page that has the focus.
+  (function () { var nav = $('subNav'), key = function (b) { return b.dataset.view + (b.dataset.rw ? ':' + b.dataset.rw : ''); }, all = function (g) { return [].slice.call(nav.querySelectorAll('button[data-g="' + g + '"]')); };
+    var first = [].slice.call(nav.querySelectorAll('button[data-g]')), end = first[first.length - 1].nextSibling, saved = {}, drag = null, quiet = false;
+    try { saved = JSON.parse(store.get('fa_navorder') || '{}') || {}; } catch (e) { saved = {}; } if (typeof saved !== 'object' || Array.isArray(saved)) saved = {};
+    var lay = function () { var done = [];   // a page added to the app later has no saved place, so it follows the page it normally comes after
+      first.forEach(function (b) { if (done.indexOf(b.dataset.g) < 0) done.push(b.dataset.g); });
+      done.forEach(function (g) { var std = first.filter(function (b) { return b.dataset.g === g; }), want = Array.isArray(saved[g]) ? saved[g] : [], out = want.map(function (k) { return std.filter(function (b) { return key(b) === k; })[0]; }).filter(function (b, i, a) { return b && a.indexOf(b) === i; });
+        std.forEach(function (b, i) { if (out.indexOf(b) >= 0) return; var at = i ? out.indexOf(std[i - 1]) + 1 : 0; out.splice(at, 0, b); });
+        out.forEach(function (b) { nav.insertBefore(b, end); }); });
+      $('navReset').classList.toggle('hidden', !Object.keys(saved).length); };
+    var keep = function (g) { var now = all(g).map(key), std = first.filter(function (b) { return b.dataset.g === g; }).map(key); if (now.join() === std.join()) delete saved[g]; else saved[g] = now; store.set('fa_navorder', JSON.stringify(saved)); $('navReset').classList.toggle('hidden', !Object.keys(saved).length); };
+    nav.addEventListener('pointerdown', function (ev) { var b = ev.target.closest('button[data-g]'); quiet = false; if (!b || ev.button !== 0 || ev.pointerType === 'touch') return; drag = { b: b, x: ev.clientX, on: false }; });   // a finger scrolls the row on a small screen
+    document.addEventListener('pointermove', function (ev) { if (!drag) return; if (!(ev.buttons & 1)) { stop(); return; } if (!drag.on) { if (Math.abs(ev.clientX - drag.x) < 7) return; drag.on = true; drag.b.classList.add('moving'); } ev.preventDefault();
+      var o = all(drag.b.dataset.g).filter(function (x) { if (x === drag.b || !x.offsetParent) return false; var q = x.getBoundingClientRect(); return ev.clientX >= q.left && ev.clientX <= q.right && ev.clientY >= q.top - 30 && ev.clientY <= q.bottom + 30; })[0]; if (!o) return;
+      var q = o.getBoundingClientRect(), after = ev.clientX > q.left + q.width / 2; nav.insertBefore(drag.b, after ? o.nextSibling : o); });
+    var stop = function () { if (!drag) return; var d = drag; drag = null; if (!d.on) return; d.b.classList.remove('moving'); quiet = true; keep(d.b.dataset.g); setTimeout(function () { quiet = false; }, 50); };   // letting go is not a click on the page
+    document.addEventListener('pointerup', stop); document.addEventListener('pointercancel', stop);
+    nav.addEventListener('click', function (ev) { if (quiet) { ev.stopPropagation(); ev.preventDefault(); quiet = false; } }, true);
+    nav.addEventListener('keydown', function (ev) { var b = ev.target.closest && ev.target.closest('button[data-g]'); if (!b || !ev.altKey || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight')) return; ev.preventDefault(); var l = all(b.dataset.g).filter(function (x) { return x.offsetParent; }), i = l.indexOf(b), o = l[i + (ev.key === 'ArrowLeft' ? -1 : 1)]; if (!o) return;
+      nav.insertBefore(b, ev.key === 'ArrowLeft' ? o : o.nextSibling); b.focus(); keep(b.dataset.g); });
+    $('navReset').onclick = function () { saved = {}; store.del('fa_navorder'); lay(); $('userPop').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); };
+    lay(); })();
   $('subNav').onclick = function (ev) { var b = ev.target.closest('button[data-view]'); if (!b) return; if (b.dataset.rw) rpt.which = b.dataset.rw; setView(b.dataset.view); };
   $('navGroups').onclick = function (ev) { var b = ev.target.closest('button[data-grp]'); if (!b) return; var g = b.dataset.grp; document.querySelector('header').classList.remove('nav-open'); $('navBurger').setAttribute('aria-expanded', 'false');
     var subs = [].slice.call(document.querySelectorAll('#subNav button[data-g="' + g + '"]')); subs.forEach(function (x) { x.classList.remove('grp-off'); });
@@ -2753,7 +2777,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '343';
+  var APP_VERSION = '344';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

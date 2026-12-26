@@ -318,7 +318,7 @@
   .seg button { border: 0; border-radius: 0; background: var(--panel); padding: 7px 16px; }
   .seg button + button { border-left: 1px solid var(--line); }
   .seg button.on { background: var(--accent); color: #fff; }
-  /* the Customize panel of the Transaction Report */
+  /* the Customize panel of the Custom Report */
   .tr-cust { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); margin: 0 0 14px; }
   .tr-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--line); background: #eef1f4; border-radius: 10px 10px 0 0; }
   .tr-tabs button { border: 1px solid transparent; border-bottom: 0; border-radius: 7px 7px 0 0; background: transparent; padding: 7px 14px; margin-bottom: -1px; }
@@ -440,7 +440,7 @@
       <button data-view="reports" data-g="reports" data-rw="own">Balance Sheet by Owner</button>
       <button data-view="reports" data-g="reports" data-rw="pl">Profit and Loss</button>
       <button data-view="report" data-g="reports">Income and Spending</button>
-      <button data-view="txreport" data-g="reports" title="A report of transactions you build yourself: choose the accounts, categories, payees, tags, securities, columns and layout">Transaction Report</button>
+      <button data-view="txreport" data-g="reports" title="A report of transactions you build yourself: choose the accounts, categories, payees, tags, securities, columns and layout">Custom Report</button>
       <button data-view="client" data-g="planning" title="The Ultimate Client whose books are open, its household members and its matters">Client &amp; Household</button>
       <button data-view="entities" data-g="planning">Entities</button>
       <button data-view="inventory" data-g="planning" title="Every asset and obligation with its value, date and source. Add an item or change a value here without keeping a register.">Inventory</button>
@@ -2821,7 +2821,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '354';
+  var APP_VERSION = '355';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -5866,7 +5866,7 @@ def convert(text, opts_json='{}'):
   function itemRptPeriod(x) { return x.from && x.to ? longDate(x.from) + ' to ' + longDate(x.to) : x.from ? 'From ' + longDate(x.from) : x.to ? 'Through ' + longDate(x.to) : 'All Dates'; }
   function itemRptPaint() { var x = lst.rp, box = $('lsBody'), c = catTxOf(x), tg = x && x.t === 'tag'; if (!box || !x) return; if (!c) { lst.rp = null; if (tg) paintTags(); else paintCats(); return; }
     var kids = !tg && Number(c.children) > 0, groups = [['month', 'Month'], ['year', 'Year'], ['payee', 'Payee'], ['account', 'Account']].concat(tg || kids ? [['category', 'Category']] : []).concat([['none', 'No Grouping']]);
-    box.innerHTML = '<div class="toolbar noprint"><button type="button" id="rpBack">&larr; ' + (x.tx ? 'Transactions' : tg ? 'Tag List' : 'Category List') + '</button><span style="flex:1"></span><button type="button" id="rpCust" title="Opens this report in the Transaction Report builder, where you can choose accounts, categories, payees, tags, columns and more">Customize</button><button type="button" id="rpCsv" disabled title="Saves this report as a file that opens in Excel">Save for Excel</button><button type="button" id="rpPrint" disabled>Print</button></div>' +
+    box.innerHTML = '<div class="toolbar noprint"><button type="button" id="rpBack">&larr; ' + (x.tx ? 'Transactions' : tg ? 'Tag List' : 'Category List') + '</button><span style="flex:1"></span><button type="button" id="rpCust" title="Opens this report in the Custom Report builder, where you can choose accounts, categories, payees, tags, columns and more">Customize</button><button type="button" id="rpCsv" disabled title="Saves this report as a file that opens in Excel">Save for Excel</button><button type="button" id="rpPrint" disabled>Print</button></div>' +
       '<div class="toolbar noprint"><label class="inline">Period <select id="rpRange" style="width:auto">' + RP_RANGES.map(function (o) { return '<option value="' + o[0] + '"' + (x.range === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label><label class="inline">From <input type="date" id="rpFrom" value="' + esc(x.from) + '" style="width:auto"></label><label class="inline">To <input type="date" id="rpTo" value="' + esc(x.to) + '" style="width:auto"></label>' +
       '<label class="inline">Group By <select id="rpGroup" style="width:auto">' + groups.map(function (o) { return '<option value="' + o[0] + '"' + (x.group === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' + (kids ? '<label class="inline"><input type="checkbox" id="rpSub" style="width:auto"' + (x.sub ? ' checked' : '') + '> Include Sub-Categories</label>' : '') + '<label class="inline"><input type="checkbox" id="rpDet" style="width:auto"> Show Transactions</label></div>' +
       '<div id="rpHead" style="margin:10px 0"><h3 style="margin:0;font-size:19px">' + esc(tg ? c.name : c.full_name) + '</h3><div class="muted">' + (tg ? 'Tag Report' : 'Category Report' + (kids && x.sub ? ', Including Sub-Categories' : '')) + (uc.list.length > 1 ? ' for ' + esc(ucName()) : '') + '</div><div class="muted">' + esc(itemRptPeriod(x)) + (x.q ? '. Only transactions matching \u201c' + esc(x.q) + '\u201d' : '') + '</div></div><div id="rpBody"><div class="empty">Loading...</div></div>';
@@ -5897,7 +5897,7 @@ def convert(text, opts_json='{}'):
   function itemRptCsvText(x) { var by = { month: 'Month', year: 'Year' }[x.group], q = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };   // a leading = + - or @ would be run as a formula
     return '\ufeff' + [(by ? [by] : []).concat(['Date', 'Payee', 'Account', 'Category', 'Tags', 'Memo', 'Amount']).map(q).join(',')].concat([].concat.apply([], itemRptGroups(x).map(function (g) { return g.rows.map(function (r) { return (by ? [q(g.name)] : []).concat([String(r.date), q(r.payee), q(r.account), q(r.category), q(r.tags), q(r.memo), (-Number(r.amount) || 0).toFixed(2)]).join(','); }); }))).join('\r\n') + '\r\n'; }
   function itemRptCsv(c) { var x = lst.rp, a = document.createElement('a'), u = URL.createObjectURL(new Blob([itemRptCsvText(x)], { type: 'text/csv;charset=utf-8' })); a.href = u; a.download = String(c.full_name || c.name).replace(/[\\\/:*?"<>|]+/g, ' - ') + ' Report.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000); }
-  // ---- Transaction Report: a report builder whose Customize panel offers the same choices as Quicken's ----
+  // ---- Custom Report: a report builder whose Customize panel offers the same choices as Quicken's ----
   var TR_COLS = [['date', 'Date'], ['account', 'Account'], ['num', 'Num'], ['payee', 'Description'], ['memo', 'Memo'], ['category', 'Category'], ['tag', 'Tag'], ['security', 'Security'], ['tax', 'Tax Item'], ['clr', 'Clr'], ['amount', 'Amount']];
   var TR_COLS_ON = ['date', 'account', 'num', 'payee', 'memo', 'category', 'tag', 'clr', 'amount'];
   var TR_GROUPS = [['', 'Don\u2019t Subtotal'], ['category', 'Category'], ['tag', 'Tag'], ['payee', 'Payee'], ['account', 'Account'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']];
@@ -5907,7 +5907,7 @@ def convert(text, opts_json='{}'):
   var TR_SHOW = 5000, TR_LIST = 400;   // the most lines listed on the page, and the most rows drawn in one of the Customize lists
   var tr = { o: null, d: null, open: false, tab: 'display', lists: null, res: null, err: '', seq: 0, side: 'all', find: {}, hid: {}, shown: [] };
   function trDefaults() { var d = rptRange('ytd'), c = {}; TR_COLS_ON.forEach(function (k) { c[k] = 1; });
-    return { title: 'Transaction Report', range: 'ytd', from: d[0], to: d[1], group: '', sort: 'date', org: 'ie', cents: true, totals: false, splits: true, cols: c, accts: null, cats: null, payees: null, tags: null, secs: null,
+    return { title: 'Custom Report', range: 'ytd', from: d[0], to: d[1], group: '', sort: 'date', org: 'ie', cents: true, totals: false, splits: true, cols: c, accts: null, cats: null, payees: null, tags: null, secs: null,
       payeeHas: '', catHas: '', memoHas: '', tagHas: '', secHas: '', amtOp: '', amt: '', taxOnly: false, type: '', st: { n: 1, c: 1, r: 1 }, xfer: '', subs: '' }; }
   function trCopy(o) { return JSON.parse(JSON.stringify(o)); }
   function trOpt(list, cur) { return list.map(function (p) { return '<option value="' + p[0] + '"' + (cur === p[0] ? ' selected' : '') + '>' + esc(p[1]) + '</option>'; }).join(''); }
@@ -5941,27 +5941,28 @@ def convert(text, opts_json='{}'):
     p.status = ['n', 'c', 'r'].filter(function (k) { return o.st[k]; }).join('') || 'x'; return p; }
   async function trLoad() { var o = tr.o, n = ++tr.seq; tr.res = null; tr.err = ''; trBody();
     try { var r = await rpc('txn_report', { p: trParams(o, o.totals ? 0 : TR_SHOW) }); if (n !== tr.seq) return; tr.res = Array.isArray(r) ? (r[0] || null) : r; if (!tr.res) tr.err = 'The report came back empty. Try again.'; }
-    catch (e) { if (n !== tr.seq) return; var t = fail(e); tr.err = /txn_report/.test(t) && /find|exist|schema/i.test(t) ? 'This report needs the Transaction Report database step, which has not reached this database yet.' : /timeout/i.test(t) ? 'The database took too long to answer. It can be slow for a minute right after an update, so choose Try Again. If it keeps happening, choose a shorter period or fewer accounts.' : t; }
+    catch (e) { if (n !== tr.seq) return; var t = fail(e); tr.err = /txn_report/.test(t) && /find|exist|schema/i.test(t) ? 'This report needs the Custom Report database step, which has not reached this database yet.' : /timeout/i.test(t) ? 'The database took too long to answer. It can be slow for a minute right after an update, so choose Try Again. If it keeps happening, choose a shorter period or fewer accounts.' : t; }
     if (view === 'txreport') trBody(); }
   function drawTxReport() { if (!tr.o) tr.o = trDefaults();
-    $('main').innerHTML = '<h2 class="noprint">Transaction Report</h2><div class="toolbar noprint" id="trBar"></div><div id="trCust" class="noprint"></div><div id="trPanel"></div>';
+    $('main').innerHTML = '<h2 class="noprint">Custom Report</h2><div class="toolbar noprint" id="trBar"></div><div id="trCust" class="noprint"></div><div id="trPanel"></div>';
     trCustEvents($('trCust')); trBar(); trCust(); trLoad();
     trLists().then(function () { if (view !== 'txreport' || !$('trCust')) return; var again = trPrune(); if (tr.open) trCust(); if (again) trLoad(); else trBody(); }); }
   function trBar() { var o = tr.o, box = $('trBar'); if (!box) return;
     box.innerHTML = '<button type="button" id="trCustBtn" class="primary" aria-expanded="' + (tr.open ? 'true' : 'false') + '" title="Choose the accounts, categories, payees, tags, securities, columns and layout for this report">Customize</button>' +
-      '<label class="inline">Date Range <select id="trRange" style="width:auto">' + trOpt(RP_RANGES, o.range) + '</select></label><label class="inline">From <input type="date" id="trFrom" value="' + esc(o.from) + '" style="width:auto"></label><label class="inline">To <input type="date" id="trTo" value="' + esc(o.to) + '" style="width:auto"></label>' +
+      '<label class="inline">Date Range <select id="trRange" style="width:auto">' + trOpt(RP_RANGES, o.range) + '</select></label><label class="inline">From <input type="date" id="trFrom" value="' + esc(o.from) + '" style="width:auto"></label><label class="inline">To <input type="date" id="trTo" value="' + esc(o.to) + '" style="width:auto"></label><label class="inline" title="Groups the report and gives each group a subtotal. The same choice as Subtotal By under Customize.">Group By <select id="trGroup" style="width:auto">' + trOpt(TR_GROUPS, o.group) + '</select></label>' +
       '<span style="flex:1"></span><button type="button" id="trCsv" disabled title="Saves this report as a file that opens in Excel">Save for Excel</button><button type="button" id="trPrint" disabled>Print</button>';
     var dates = function (range, f, t) { [tr.o, tr.d].forEach(function (x) { if (x) { x.range = range; x.from = f; x.to = t; } }); trLoad(); };
     $('trCustBtn').onclick = function () { tr.open = !tr.open; tr.d = tr.open ? trCopy(tr.o) : null; this.setAttribute('aria-expanded', tr.open ? 'true' : 'false'); trCust(); };
     $('trRange').onchange = function () { if (this.value === 'custom') { tr.o.range = 'custom'; if (tr.d) tr.d.range = 'custom'; $('trFrom').focus(); return; } var d = this.value === 'all' ? ['', ''] : rptRange(this.value); $('trFrom').value = d[0]; $('trTo').value = d[1]; dates(this.value, d[0], d[1]); };
     ['trFrom', 'trTo'].forEach(function (id) { $(id).onchange = function () { $('trRange').value = 'custom'; dates('custom', $('trFrom').value, $('trTo').value); }; });
+    $('trGroup').onchange = function () { tr.o.group = this.value; if (tr.d) { tr.d.group = this.value; var g = $('trCust') && $('trCust').querySelector('[data-f=group]'); if (g) g.value = this.value; } trLoad(); };
     $('trPrint').onclick = function () { document.body.classList.add('print-bs'); window.print(); setTimeout(function () { document.body.classList.remove('print-bs'); }, 500); };
     $('trCsv').onclick = trCsv; }
   function trTick(attr, on, text) { return '<label><input type="checkbox" ' + attr + (on ? ' checked' : '') + '> ' + text + '</label>'; }
   function trListPane(key, labels, match) { var d = tr.d, sel = d[key], L = tr.lists;
     return '<div style="flex:1 1 100%"><label class="inline"><input type="radio" name="trMode" data-mode="' + key + '" value="all"' + (sel ? '' : ' checked') + '> ' + labels[0] + '</label><br><label class="inline"><input type="radio" name="trMode" data-mode="' + key + '" value="sel"' + (sel ? ' checked' : '') + '> ' + labels[1] + '</label></div>' +
       '<div class="tr-box" style="flex:3 1 440px"><h4>Select ' + labels[2] + '</h4>' + (key === 'accts' ? '<div class="seg" style="margin-bottom:8px">' + [['all', 'All Accounts'], ['bank', 'Banking'], ['invest', 'Investing'], ['prop', 'Property and Debt']].map(function (s) { return '<button type="button" data-side="' + s[0] + '"' + (tr.side === s[0] ? ' class="on"' : '') + '>' + s[1] + '</button>'; }).join('') + '</div>' : '') +
-      '<input type="search" data-find="' + key + '" placeholder="Search ' + labels[2] + '" aria-label="Search ' + labels[2] + '" value="' + esc(tr.find[key] || '') + '">' + (key === 'payees' && L && L.payErr ? '<div class="notice" style="margin:8px 0 0">The list of payees needs the Transaction Report database step, which has not reached this database yet.</div>' : '') +
+      '<input type="search" data-find="' + key + '" placeholder="Search ' + labels[2] + '" aria-label="Search ' + labels[2] + '" value="' + esc(tr.find[key] || '') + '">' + (key === 'payees' && L && L.payErr ? '<div class="notice" style="margin:8px 0 0">The list of payees needs the Custom Report database step, which has not reached this database yet.</div>' : '') +
       '<div class="tr-list" id="trList"></div><div class="toolbar" style="margin:0"><button type="button" data-all="' + key + '">Select All</button><button type="button" data-none="' + key + '">Clear All</button><span style="flex:1"></span>' + (key === 'payees' ? '' : '<label class="inline"><input type="checkbox" data-hid="' + key + '"' + (tr.hid[key] ? ' checked' : '') + '> Show Hidden ' + labels[2] + '</label>') + '</div></div>' +
       (match.length ? '<div class="tr-box" style="flex:1 1 220px"><h4>Matching</h4>' + match.map(function (m) { return '<label class="fld">' + m[1] + '<input type="text" data-f="' + m[0] + '" value="' + esc(d[m[0]] || '') + '"></label>'; }).join('') + '</div>' : ''); }
   function trListFill(key) { var box = $('trList'), d = tr.d; if (!box || !d) return; var sel = d[key], all = trItems(key), items = all.slice(0, TR_LIST);
@@ -6023,7 +6024,7 @@ def convert(text, opts_json='{}'):
     gs.sort(function (a, b) { return a.g < b.g ? -1 : a.g > b.g ? 1 : 0; }); gs.forEach(function (g) { g.sum = g.cents / 100 || 0; }); return gs; }
   function trCell(o, r, k) { return k === 'date' ? fmtDate(r.d) : k === 'account' ? (r.an || '') : k === 'num' ? (r.n || '') : k === 'payee' ? (r.p || '') : k === 'memo' ? (r.o || '') : k === 'category' ? (r.c || '') : k === 'tag' ? (r.tg || '') : k === 'security' ? (r.s || '') : k === 'tax' ? (r.x ? 'Yes' : '') : k === 'clr' ? (r.r === 'r' ? 'R' : r.r === 'c' ? 'c' : '') : ''; }
   function trBody() { var box = $('trPanel'), o = tr.o, x = tr.res; if (!box || !o) return; var ok = !tr.err && x && Number(x.count) > 0; if ($('trPrint')) { $('trPrint').disabled = !ok; $('trCsv').disabled = !ok; }
-    var head = '<div id="trHead" style="margin:10px 0"><h3 style="margin:0;font-size:19px">' + esc(o.title || 'Transaction Report') + '</h3><div class="muted">' + esc(itemRptPeriod(o)) + (uc.list.length > 1 ? ' for ' + esc(ucName()) : '') + '</div>' + trSummary(o) + '</div>';
+    var head = '<div id="trHead" style="margin:10px 0"><h3 style="margin:0;font-size:19px">' + esc(o.title || 'Custom Report') + '</h3><div class="muted">' + esc(itemRptPeriod(o)) + (uc.list.length > 1 ? ' for ' + esc(ucName()) : '') + '</div>' + trSummary(o) + '</div>';
     if (tr.err) { box.innerHTML = head + '<div class="notice" id="trErr">' + esc(tr.err) + ' <button type="button" id="trAgain" class="noprint" style="margin-left:8px">Try Again</button></div>';
       $('trAgain').onclick = function () { trLoad(); trLists().then(function () { if (view === 'txreport' && $('trCust') && tr.open) trCust(); }); }; return; }
     if (!x) { box.innerHTML = head + '<div class="empty">Loading...</div>'; return; }
@@ -6052,7 +6053,7 @@ def convert(text, opts_json='{}'):
   async function trCsv() { var o = tr.o, x = tr.res, rows = null; if (!x) return;
     if (!o.totals) { if (!x.more) rows = x.rows; else { try { var r = await rpc('txn_report', { p: trParams(o, 20000) }); r = Array.isArray(r) ? r[0] : r; if (r && !r.more) rows = r.rows; } catch (e) { window.alert(fail(e)); return; }
       if (!rows) window.alert('There are more than 20,000 lines, so the file holds the totals only.'); } }
-    var a = document.createElement('a'), u = URL.createObjectURL(new Blob([trCsvText(o, x, rows)], { type: 'text/csv;charset=utf-8' })); a.href = u; a.download = String(o.title || 'Transaction Report').replace(/[\\\/:*?"<>|]+/g, ' - ') + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000); }
+    var a = document.createElement('a'), u = URL.createObjectURL(new Blob([trCsvText(o, x, rows)], { type: 'text/csv;charset=utf-8' })); a.href = u; a.download = String(o.title || 'Custom Report').replace(/[\\\/:*?"<>|]+/g, ' - ') + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000); }
   // Customize on the report for one category or tag: the same report, opened in the builder with that item chosen
   function trFromItem(x, c) { var o = trDefaults(), tg = x.t === 'tag'; o.title = (tg ? c.name : c.full_name) + ' Report'; o.range = x.range; o.from = x.from || ''; o.to = x.to || ''; o.group = x.group === 'none' ? '' : x.group;
     if (tg) { o.tags = {}; o.tags[c.id] = 1; } else { o.cats = {}; o.cats[c.id] = 1; if (x.sub) lst.cats.forEach(function (k) { if (k.full_name.indexOf(c.full_name + ':') === 0) o.cats[k.id] = 1; }); }

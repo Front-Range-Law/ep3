@@ -2606,6 +2606,23 @@ def convert(text, opts_json='{}'):
   var LOAN_FREQ = ['Monthly', 'Twice a Month', 'Every Two Weeks', 'Weekly', 'Quarterly', 'Twice a Year', 'Yearly', 'At Maturity', 'On Demand'], LOAN_PAYTYPE = ['Principal and Interest', 'Interest Only', 'Principal, Interest and Escrow', 'Principal Only'], LOAN_RATE = ['Fixed', 'Variable'];
   function loanLeft(d) { if (!d) return ''; var t = new Date(today() + 'T00:00:00'), m = new Date(d + 'T00:00:00'); if (isNaN(m)) return ''; var mo = (m.getFullYear() - t.getFullYear()) * 12 + (m.getMonth() - t.getMonth()) - (m.getDate() < t.getDate() ? 1 : 0);
     if (m < t) return 'past due date'; if (mo < 1) return 'less than a month left'; var y = Math.floor(mo / 12), r = mo % 12; return (y ? y + (y === 1 ? ' yr' : ' yrs') : '') + (y && r ? ' ' : '') + (r ? r + ' mo' : '') + ' left'; }
+  // Daily Interest Calculator, on a loan's details: what the loan earns the lender each day, and over any stretch of days. Nothing is saved.
+  function loanCalcHtml(a, L) { L = L || {}; var t = today(), to = L.next_due && L.next_due > t ? L.next_due : t, bal = Math.abs(Number(a.balance) || 0);
+    return '<details id="lnCalc" style="margin-top:10px"' + (bank.calc ? ' open' : '') + '><summary style="cursor:pointer;font-weight:600">Daily Interest Calculator</summary><div class="ins-grid">' +
+      '<div><label for="dcBal" data-help="Starts as the balance owed in this account. Change it to work out interest on any other amount.">Principal Balance</label><input type="text" id="dcBal" inputmode="decimal" style="width:140px" value="' + bal.toFixed(2) + '"></div>' +
+      '<div><label for="dcRate">Interest Rate (%)</label><input type="text" id="dcRate" inputmode="decimal" style="width:110px" value="' + esc(L.rate != null ? String(Number(L.rate)) : '') + '" placeholder="6.75"></div>' +
+      '<div><label for="dcBasis" data-help="Most loans figure a day of interest as one 365th of a year. Many commercial loans use 360. The note says which.">Days in the Year</label><select id="dcBasis" style="width:110px"><option>365</option><option>360</option><option>366</option></select></div>' +
+      '<div><label for="dcFrom" data-help="The day interest was last paid through.">From</label><input type="date" id="dcFrom" style="width:auto" value="' + t + '"></div>' +
+      '<div><label for="dcTo" data-help="The day to figure interest through, such as a payoff date.">Through</label><input type="date" id="dcTo" style="width:auto" value="' + esc(to) + '"></div></div>' +
+      '<div class="stats" id="dcOut" style="margin:8px 0 0" role="status"></div><div class="muted" style="font-size:12px;margin-top:4px">Simple interest on the balance shown: the balance times the rate, divided by the days in the year. Nothing here is saved.</div></details>'; }
+  function loanCalc() { var out = $('dcOut'); if (!out) return; var n = function (id) { var v = String($(id).value).replace(/[$,%\s]/g, ''); return v === '' || isNaN(Number(v)) ? null : Number(v); }, b = n('dcBal'), r = n('dcRate'), basis = Number($('dcBasis').value), f = $('dcFrom').value, t = $('dcTo').value;
+    if (b == null || r == null) { out.innerHTML = '<span class="muted">Enter a balance and an interest rate.</span>'; return; }
+    var day = b * r / 100 / basis, days = f && t ? Math.round((Date.parse(t + 'T00:00:00Z') - Date.parse(f + 'T00:00:00Z')) / 86400000) : null, st = function (k, v) { return '<div class="stat"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; };
+    var h = st('Daily Interest', money(day) + ' <span class="muted" style="font-size:12px;font-weight:normal">' + day.toFixed(4) + ' before rounding</span>');
+    if (days != null && days < 0) h += '<div style="color:var(--neg);align-self:center">The Through date is before the From date.</div>';
+    else if (days != null) { var i = Math.round(day * days * 100) / 100; h += st('Days', days.toLocaleString('en-US')) + st('Interest for These Days', money(i)) + st('Balance Plus Interest', money(Math.round(b * 100) / 100 + i)); }
+    out.innerHTML = h; }
+  function loanCalcWire() { var d = $('lnCalc'); if (!d) return; d.ontoggle = function () { bank.calc = d.open; }; ['dcBal', 'dcRate', 'dcBasis', 'dcFrom', 'dcTo'].forEach(function (id) { $(id).oninput = $(id).onchange = loanCalc; }); loanCalc(); }
   function loanStats(L, st) { if (!L) return ''; var h = '', num = function (v) { return v != null && v !== '' && !isNaN(Number(v)); };
     if (num(L.rate)) h += st('Interest Rate', esc(String(Number(L.rate))) + '%' + (L.rate_type ? ' <span class="muted" style="font-size:12px;font-weight:normal">' + esc(L.rate_type) + '</span>' : ''));
     if (num(L.payment)) h += st('Payment', money(L.payment) + (L.frequency || L.pay_type ? ' <span class="muted" style="font-size:12px;font-weight:normal">' + esc([L.frequency, L.pay_type].filter(Boolean).join(' &middot; ')).replace(/&amp;middot;/g, '&middot;') + '</span>' : ''));
@@ -2639,8 +2656,8 @@ def convert(text, opts_json='{}'):
     var row = bank.row;
     if (!bank.ok) { box.innerHTML = ''; return; }
     if (!row && !bank.editing) {
-      box.innerHTML = '<div style="margin:8px 0 0"><button id="bankEdit" style="padding:3px 10px;font-size:13px" title="Record the institution, account number, website and the people to contact">Add Account Details</button><div class="stats" style="margin:8px 0 0"><div id="bankOnline" style="display:none"></div></div></div>';
-      $('bankEdit').onclick = function () { bank.editing = true; drawBankDetail(); }; bankOnlineLoad(); return;
+      box.innerHTML = '<div style="margin:8px 0 0"><button id="bankEdit" style="padding:3px 10px;font-size:13px" title="Record the institution, account number, website and the people to contact">Add Account Details</button><div class="stats" style="margin:8px 0 0"><div id="bankOnline" style="display:none"></div></div>' + (a.kind === 'liability' ? loanCalcHtml(a, null) : '') + '</div>';
+      $('bankEdit').onclick = function () { bank.editing = true; drawBankDetail(); }; loanCalcWire(); bankOnlineLoad(); return;
     }
     if (!bank.editing) {
       var mask = function (n) { n = String(n || ''); if (!n) return '&mdash;'; return bank.show ? esc(n) : (n.length > 4 ? '&bull;&bull;&bull;&bull; ' + esc(n.slice(-4)) : '&bull;&bull;&bull;&bull;'); };
@@ -2650,14 +2667,14 @@ def convert(text, opts_json='{}'):
       var bSum = [row.institution || '', last4 ? 'Ending ' + last4 : '', cons.length ? cons.length + (cons.length === 1 ? ' Contact' : ' Contacts') : ''].filter(Boolean).join(' \u00b7 ');
       var bTog = '<span id="bankTog" role="button" tabindex="0" aria-expanded="' + (bOpen ? 'true' : 'false') + '" title="' + (bOpen ? 'Hide' : 'Show') + ' the account details" style="cursor:pointer;user-select:none"><span class="tw" style="display:inline-block;width:16px">' + (bOpen ? '&#9662;' : '&#9656;') + '</span><strong>Account Details</strong></span>';
       var bWire = function () { var t = $('bankTog'); if (!t) return; var flip = function (kbd) { store.set('fa_bankopen', store.get('fa_bankopen') === '1' ? '0' : '1'); drawBankDetail(); stickLayout(); if (kbd && $('bankTog')) $('bankTog').focus(); }; t.onclick = function () { flip(false); }; t.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); flip(true); } }; };
-      if (!bOpen) { box.innerHTML = '<div class="ins-panel" id="bankFolded"><div class="ins-head" style="margin:0">' + bTog + '<span class="muted">' + esc(bSum) + '</span><button id="bankEdit" style="padding:3px 10px;font-size:13px">Edit</button></div></div>';
-        bWire(); $('bankEdit').onclick = function () { bank.editing = true; drawBankDetail(); }; return; }
+      if (!bOpen) { box.innerHTML = '<div class="ins-panel" id="bankFolded"><div class="ins-head" style="margin:0">' + bTog + '<span class="muted">' + esc(bSum) + '</span><button id="bankEdit" style="padding:3px 10px;font-size:13px">Edit</button></div>' + (a.kind === 'liability' ? loanCalcHtml(a, row.loan) : '') + '</div>';
+        bWire(); loanCalcWire(); $('bankEdit').onclick = function () { bank.editing = true; drawBankDetail(); }; return; }
       box.innerHTML = '<div class="ins-panel"><div class="ins-head">' + bTog + (a.kind === 'insurance' ? '' : '<button id="bankShow" style="padding:3px 10px;font-size:13px">' + (bank.show ? 'Hide Numbers' : 'Show Numbers') + '</button>') + '<button id="bankEdit" style="padding:3px 10px;font-size:13px">Edit</button></div>' +
-        (a.kind === 'insurance' ? '' : '<div class="stats" style="margin:6px 0 0">' + st(a.kind === 'liability' ? 'Lender' : a.kind === 'credit_card' ? 'Card Issuer' : 'Institution', esc(row.institution || '') || '&mdash;') + (a.kind === 'bank' || a.kind === 'investment' ? st('Routing Number', row.routing_number ? esc(row.routing_number) : '&mdash;') : '') + st(a.kind === 'liability' ? 'Loan Number' : 'Account Number', mask(row.account_number)) + '<div id="bankOnline" style="display:none"></div></div>' + loanStats(row.loan, st)) +
+        (a.kind === 'insurance' ? '' : '<div class="stats" style="margin:6px 0 0">' + st(a.kind === 'liability' ? 'Lender' : a.kind === 'credit_card' ? 'Card Issuer' : 'Institution', esc(row.institution || '') || '&mdash;') + (a.kind === 'bank' || a.kind === 'investment' ? st('Routing Number', row.routing_number ? esc(row.routing_number) : '&mdash;') : '') + st(a.kind === 'liability' ? 'Loan Number' : 'Account Number', mask(row.account_number)) + '<div id="bankOnline" style="display:none"></div></div>' + loanStats(row.loan, st) + (a.kind === 'liability' ? loanCalcHtml(a, row.loan) : '')) +
         (site ? '<div style="margin-top:8px"><span class="muted">Website</span> <a href="' + esc(site) + '" target="_blank" rel="noopener noreferrer" id="bankSite">' + esc(row.website) + '</a></div>' : '') +
         (cons.length ? '<table style="margin-top:8px"><thead><tr><th>Contact</th><th>Title</th><th>Phone</th><th>Mobile</th><th>Email</th><th>Note</th></tr></thead><tbody>' + cons.map(function (c) { var tel = function (n) { return n ? '<a href="tel:' + esc(String(n).replace(/[^0-9+]/g, '')) + '">' + esc(n) + '</a>' : ''; }; return '<tr><td>' + esc(c.name || '') + '</td><td class="muted">' + esc(c.title || '') + '</td><td>' + tel(c.phone) + '</td><td>' + tel(c.mobile) + '</td><td>' + (c.email && /^[^\s@<>"']+@[^\s@<>"']+$/.test(c.email) ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : esc(c.email || '')) + '</td><td class="muted">' + esc(c.note || '') + '</td></tr>'; }).join('') + '</tbody></table>' : '') +
         (row.note ? '<div class="muted" style="margin-top:6px">' + esc(row.note) + '</div>' : '') + '</div>';
-      bWire(); if ($('bankShow')) $('bankShow').onclick = function () { bank.show = !bank.show; drawBankDetail(); };
+      bWire(); loanCalcWire(); if ($('bankShow')) $('bankShow').onclick = function () { bank.show = !bank.show; drawBankDetail(); };
       bankOnlineLoad();
       $('bankEdit').onclick = function () { bank.editing = true; drawBankDetail(); }; return;
     }
@@ -2804,7 +2821,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '352';
+  var APP_VERSION = '353';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

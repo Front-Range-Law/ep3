@@ -332,6 +332,10 @@
   .tr-cust input[type=search] { width: 100%; }
   .tr-list { max-height: 264px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; }
   .tr-list table { border: 0; margin: 0; width: 100%; } .tr-list td { padding: 3px 8px; }
+  #trTable.tr-grouped tr.tr-row > td:first-child { padding-left: 30px; }
+  #trTable tr.tr-group { cursor: pointer; }
+  .tr-fold { border: 0; background: none; padding: 0 6px 0 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
+  .tr-fold .car { display: inline-block; width: 14px; }
   .tr-foot { display: flex; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); }
   @media print {
     body.print-bs header, body.print-bs aside, body.print-bs main > *:not(#bsPanel):not(#plPanel):not(#lsBody):not(#trPanel), body.print-bs .noprint { display: none !important; }
@@ -2821,7 +2825,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '355';
+  var APP_VERSION = '356';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -6039,12 +6043,16 @@ def convert(text, opts_json='{}'):
         '<table id="trTable" style="margin-top:10px"><thead><tr><th>' + (o.group ? esc(label) : 'Report') + '</th><th class="num">Transactions</th><th class="num">Amount</th></tr></thead><tbody>' + x.groups.map(function (g) { return '<tr><td>' + esc(o.group ? trGroupName(o, g.g) : 'All Transactions') + '</td><td class="num">' + N(g.n) + '</td>' + cell(g.sum) + '</tr>'; }).join('') +
         '<tr id="trTotal"><td style="' + B + '">Total</td><td class="num" style="' + B + '">' + N(x.txns) + '</td>' + cell(total, B) + '</tr></tbody></table>'; }
     else { var cols = TR_COLS.filter(function (c) { return o.cols[c[0]]; }), amt = !!o.cols.amount, text = cols.filter(function (c) { return c[0] !== 'amount'; }), span = Math.max(text.length, 1), gs = trArrange(o, x.rows), i = 0; tr.shown = [];
-      var line = function (r) { tr.shown.push(r); return '<tr data-i="' + (i++) + '">' + (text.length ? text.map(function (c) { var v = esc(trCell(o, r, c[0])); return c[0] === 'payee' ? '<td><a href="#" class="tr-go bs-acct" title="Open this transaction in its account">' + (v || '(No Payee)') + '</a></td>' : '<td' + (c[0] === 'date' ? ' style="white-space:nowrap"' : '') + '>' + v + '</td>'; }).join('') : '<td></td>') + (amt ? cell(r.v) : '') + '</tr>'; };
-      html = '<table id="trTable" style="margin-top:10px"><thead><tr>' + (text.length ? text.map(function (c) { return '<th>' + c[1] + '</th>'; }).join('') : '<th></th>') + (amt ? '<th class="num">Amount</th>' : '') + '</tr></thead><tbody>' +
-        gs.map(function (g) { return (o.group ? '<tr class="tr-group" style="background:#eef1f4;font-weight:600"><td colspan="' + span + '">' + esc(g.name) + ' <span class="muted" style="font-weight:400">(' + N(g.rows.length) + ')</span></td>' + (amt ? cell(g.sum) : '') + '</tr>' : '') + g.rows.map(line).join(''); }).join('') +
+      var gi = -1, shut = false, fk = function (g) { return o.group + '|' + g.g; }; tr.fold = tr.fold || {};
+      var line = function (r) { tr.shown.push(r); return '<tr class="tr-row" data-g="' + gi + '"' + (shut ? ' hidden' : '') + ' data-i="' + (i++) + '">' + (text.length ? text.map(function (c) { var v = esc(trCell(o, r, c[0])); return c[0] === 'payee' ? '<td><a href="#" class="tr-go bs-acct" title="Open this transaction in its account">' + (v || '(No Payee)') + '</a></td>' : '<td' + (c[0] === 'date' ? ' style="white-space:nowrap"' : '') + '>' + v + '</td>'; }).join('') : '<td></td>') + (amt ? cell(r.v) : '') + '</tr>'; };
+      html = (o.group ? '<div class="noprint" id="trFoldBar" style="margin-top:10px"><button type="button" id="trFoldAll">Collapse All</button> <button type="button" id="trOpenAll">Expand All</button></div>' : '') + '<table id="trTable"' + (o.group ? ' class="tr-grouped"' : '') + ' style="margin-top:10px"><thead><tr>' + (text.length ? text.map(function (c) { return '<th>' + c[1] + '</th>'; }).join('') : '<th></th>') + (amt ? '<th class="num">Amount</th>' : '') + '</tr></thead><tbody>' +
+        gs.map(function (g) { gi++; shut = !!(o.group && tr.fold[fk(g)]); return (o.group ? '<tr class="tr-group" data-g="' + gi + '" style="background:#eef1f4;font-weight:600"><td colspan="' + span + '"><button type="button" class="tr-fold" aria-expanded="' + !shut + '" title="Show or hide the transactions in this group"><span class="car">' + (shut ? '\u25B8' : '\u25BE') + '</span>' + esc(g.name) + '</button> <span class="muted" style="font-weight:400">(' + N(g.rows.length) + ')</span></td>' + (amt ? cell(g.sum) : '') + '</tr>' : '') + g.rows.map(line).join(''); }).join('') +
         '<tr id="trTotal"><td style="' + B + '" colspan="' + span + '">Total (' + N(tr.shown.length) + ')</td>' + (amt ? cell(total, B) : '') + '</tr></tbody></table>'; }
     box.innerHTML = head + stats + html;
-    $('trTable').onclick = function (ev) { var a = ev.target.closest('.tr-go'); if (!a) return; ev.preventDefault(); var r = tr.shown[Number(a.closest('tr').dataset.i)]; if (!r) return; navWatch(); goToTxn(r.a, r.t); }; }
+    var fold = function (n, shut) { var h = $('trTable').querySelector('tr.tr-group[data-g="' + n + '"]'), b = h.querySelector('.tr-fold'); if (shut) tr.fold[fk(gs[n])] = 1; else delete tr.fold[fk(gs[n])];
+      b.setAttribute('aria-expanded', String(!shut)); b.querySelector('.car').textContent = shut ? '\u25B8' : '\u25BE'; for (var e = h.nextElementSibling; e && e.classList.contains('tr-row'); e = e.nextElementSibling) e.hidden = shut; };
+    if ($('trFoldAll')) { $('trFoldAll').onclick = function () { gs.forEach(function (g, n) { fold(n, true); }); }; $('trOpenAll').onclick = function () { gs.forEach(function (g, n) { fold(n, false); }); }; }
+    $('trTable').onclick = function (ev) { var h = ev.target.closest('tr.tr-group'); if (h) { var n = Number(h.dataset.g); fold(n, !tr.fold[fk(gs[n])]); return; } var a = ev.target.closest('.tr-go'); if (!a) return; ev.preventDefault(); var r = tr.shown[Number(a.closest('tr').dataset.i)]; if (!r) return; navWatch(); goToTxn(r.a, r.t); }; }
   function trCsvText(o, x, rows) { var q = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }, label = (TR_GROUPS.filter(function (g) { return g[0] === o.group; })[0] || ['', ''])[1], out;   // a leading = + - or @ would be run as a formula
     if (!rows) out = [[q(o.group ? label : 'Report'), q('Transactions'), q('Amount')].join(',')].concat(x.groups.map(function (g) { return [q(o.group ? trGroupName(o, g.g) : 'All Transactions'), g.n, Number(g.sum).toFixed(2)].join(','); }));
     else { var cols = TR_COLS.filter(function (c) { return o.cols[c[0]]; }); out = [(o.group ? [q(label)] : []).concat(cols.map(function (c) { return q(c[1]); })).join(',')];

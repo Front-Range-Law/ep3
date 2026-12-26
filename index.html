@@ -355,7 +355,20 @@
   @media (max-width: 860px) {
     .body { grid-template-columns: 1fr; }
     #split { display: none; }
-    aside { max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); }
+    aside { border-right: 0; }
+    /* a phone shows one thing at a time: the list of accounts, or the register of the account that was chosen */
+    .body { display: flex; flex-direction: column; min-width: 0; max-width: 100vw; } .body > aside:not(#askPanel), .body > main { flex: 1 1 auto; min-height: 0; }
+    body:not([data-view=accounts]) .body > aside, body[data-view=accounts].m-reg .body > aside { display: none; }
+    body[data-view=accounts]:not(.m-reg) .body > main { display: none; }
+    body[data-view=accounts].m-reg #mAcctBar { display: block; }
+    main { padding: 12px 12px 40px; overflow-x: auto; }
+  }
+  #mAcctBar { display: none; flex: 0 0 auto; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); } #mAcctBar button { padding: 6px 12px; }
+  @media (max-width: 520px) {
+    header { padding: 8px 10px; gap: 6px 6px; } header .brand { font-size: 14px; }
+    header #navBack, header #navFwd { padding: 3px 7px !important; margin-left: 2px !important; } header #askBtn { padding: 4px 8px; font-size: 13px; }
+    #pxBar { max-width: calc(100vw - 32px); box-sizing: border-box; }
+    #navBurger { padding: 3px 9px; } header #subNav { width: calc(100% + 20px); margin: 0 -10px -8px; padding: 0 10px; }
   }
 
   /* feature switches: a group that is off is hidden everywhere; nothing is removed from the database */
@@ -461,6 +474,7 @@
   </header>
   <aside id="askPanel" class="hidden noprint" aria-label="Ask Claude"></aside>
   <div class="body">
+    <div id="mAcctBar" class="noprint"><button type="button" id="mAcctBack">&#9664; All Accounts</button></div>
     <aside>
       <div class="worth">
         <div class="label">Net worth</div>
@@ -2391,6 +2405,14 @@ def convert(text, opts_json='{}'):
     navPaint();
   }
 
+  // ---------- on a phone: choosing something in the account list shows it in place of the list; All Accounts goes back ----------
+  (function () { var side = document.querySelector('.body > aside:not(#askPanel)'), touched = 0; if (!side || !$('main')) return;
+    var mark = function (ev) { if (ev.target && ev.target.closest && ev.target.closest('#sideUpdate, #sideFilt, #sideDisp')) return; touched = Date.now(); };
+    side.addEventListener('click', mark, true); side.addEventListener('submit', mark, true);
+    try { new MutationObserver(function () { if (Date.now() - touched < 5000 && !document.querySelector('#main > .empty:only-child')) { touched = 0; document.body.classList.add('m-reg'); $('main').scrollTop = 0; } }).observe($('main'), { childList: true, subtree: true }); } catch (e) { }
+    $('mAcctBack').onclick = function () { document.body.classList.remove('m-reg'); };
+  })();
+
   // ---------- Back and Forward: the places visited in this sitting (a section, an open entity, an open contact) ----------
   var navH = { list: [], at: -1, busy: false };
   function navPlace() { if (!view) return null; var p = { v: view, d: null }; if (view === 'contacts') p.d = con.edit && !con.edit.isNew ? con.edit.row.id : null; else if (view === 'entities' || view === 'client') p.d = ent.open || null; else if (view === 'accounts') p.d = current ? current.id : null; return p; }
@@ -2825,7 +2847,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '356';
+  var APP_VERSION = '357';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

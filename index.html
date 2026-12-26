@@ -318,8 +318,23 @@
   .seg button { border: 0; border-radius: 0; background: var(--panel); padding: 7px 16px; }
   .seg button + button { border-left: 1px solid var(--line); }
   .seg button.on { background: var(--accent); color: #fff; }
+  /* the Customize panel of the Transaction Report */
+  .tr-cust { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); margin: 0 0 14px; }
+  .tr-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--line); background: #eef1f4; border-radius: 10px 10px 0 0; }
+  .tr-tabs button { border: 1px solid transparent; border-bottom: 0; border-radius: 7px 7px 0 0; background: transparent; padding: 7px 14px; margin-bottom: -1px; }
+  .tr-tabs button.on { background: var(--panel); border-color: var(--line); font-weight: 600; }
+  .tr-pane { padding: 14px 16px; display: flex; gap: 14px 22px; flex-wrap: wrap; align-items: flex-start; }
+  .tr-box { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .tr-box h4 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .tr-box > label, .tr-box div > label { display: flex; gap: 6px; align-items: center; margin: 5px 0; }
+  .tr-box label.fld { display: block; margin: 0 0 8px; } .tr-box label.fld input, .tr-box label.fld select { display: block; width: 100%; margin-top: 3px; }
+  .tr-cust input[type=checkbox], .tr-cust input[type=radio] { width: auto; margin: 0; }
+  .tr-cust input[type=search] { width: 100%; }
+  .tr-list { max-height: 264px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; }
+  .tr-list table { border: 0; margin: 0; width: 100%; } .tr-list td { padding: 3px 8px; }
+  .tr-foot { display: flex; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); }
   @media print {
-    body.print-bs header, body.print-bs aside, body.print-bs main > *:not(#bsPanel):not(#plPanel):not(#lsBody), body.print-bs .noprint { display: none !important; }
+    body.print-bs header, body.print-bs aside, body.print-bs main > *:not(#bsPanel):not(#plPanel):not(#lsBody):not(#trPanel), body.print-bs .noprint { display: none !important; }
     body.print-bs, body.print-bs #app, body.print-bs .body, body.print-bs main { display: block; height: auto; overflow: visible; background: #fff; padding: 0; }
     body.print-bs .entry { border: 0; padding: 0; }
     body.print-bs .printonly { display: block; }
@@ -425,6 +440,7 @@
       <button data-view="reports" data-g="reports" data-rw="own">Balance Sheet by Owner</button>
       <button data-view="reports" data-g="reports" data-rw="pl">Profit and Loss</button>
       <button data-view="report" data-g="reports">Income and Spending</button>
+      <button data-view="txreport" data-g="reports" title="A report of transactions you build yourself: choose the accounts, categories, payees, tags, securities, columns and layout">Transaction Report</button>
       <button data-view="client" data-g="planning" title="The Ultimate Client whose books are open, its household members and its matters">Client &amp; Household</button>
       <button data-view="entities" data-g="planning">Entities</button>
       <button data-view="inventory" data-g="planning" title="Every asset and obligation with its value, date and source. Add an item or change a value here without keeping a register.">Inventory</button>
@@ -2353,6 +2369,7 @@ def convert(text, opts_json='{}'):
     if (v === 'accounts') { if (current) openAccount(current.id); else if (accounts.length) $('main').innerHTML = '<div class="empty">Choose an account on the left to see its register.</div>'; else $('main').innerHTML = '<div class="empty" id="noAccts">There are no accounts here yet. To add the first one, choose Setup, Lists, Accounts, then Add Account.</div>'; }
     if (v === 'report') drawReport();
     if (v === 'reports') drawReports();
+    if (v === 'txreport') drawTxReport();
     if (v === 'contacts') drawContacts();
     if (v === 'search') drawSearch();
     if (v === 'review') drawReview();
@@ -2787,7 +2804,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '351';
+  var APP_VERSION = '352';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -5832,7 +5849,7 @@ def convert(text, opts_json='{}'):
   function itemRptPeriod(x) { return x.from && x.to ? longDate(x.from) + ' to ' + longDate(x.to) : x.from ? 'From ' + longDate(x.from) : x.to ? 'Through ' + longDate(x.to) : 'All Dates'; }
   function itemRptPaint() { var x = lst.rp, box = $('lsBody'), c = catTxOf(x), tg = x && x.t === 'tag'; if (!box || !x) return; if (!c) { lst.rp = null; if (tg) paintTags(); else paintCats(); return; }
     var kids = !tg && Number(c.children) > 0, groups = [['month', 'Month'], ['year', 'Year'], ['payee', 'Payee'], ['account', 'Account']].concat(tg || kids ? [['category', 'Category']] : []).concat([['none', 'No Grouping']]);
-    box.innerHTML = '<div class="toolbar noprint"><button type="button" id="rpBack">&larr; ' + (x.tx ? 'Transactions' : tg ? 'Tag List' : 'Category List') + '</button><span style="flex:1"></span><button type="button" id="rpCsv" disabled title="Saves this report as a file that opens in Excel">Save for Excel</button><button type="button" id="rpPrint" disabled>Print</button></div>' +
+    box.innerHTML = '<div class="toolbar noprint"><button type="button" id="rpBack">&larr; ' + (x.tx ? 'Transactions' : tg ? 'Tag List' : 'Category List') + '</button><span style="flex:1"></span><button type="button" id="rpCust" title="Opens this report in the Transaction Report builder, where you can choose accounts, categories, payees, tags, columns and more">Customize</button><button type="button" id="rpCsv" disabled title="Saves this report as a file that opens in Excel">Save for Excel</button><button type="button" id="rpPrint" disabled>Print</button></div>' +
       '<div class="toolbar noprint"><label class="inline">Period <select id="rpRange" style="width:auto">' + RP_RANGES.map(function (o) { return '<option value="' + o[0] + '"' + (x.range === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label><label class="inline">From <input type="date" id="rpFrom" value="' + esc(x.from) + '" style="width:auto"></label><label class="inline">To <input type="date" id="rpTo" value="' + esc(x.to) + '" style="width:auto"></label>' +
       '<label class="inline">Group By <select id="rpGroup" style="width:auto">' + groups.map(function (o) { return '<option value="' + o[0] + '"' + (x.group === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' + (kids ? '<label class="inline"><input type="checkbox" id="rpSub" style="width:auto"' + (x.sub ? ' checked' : '') + '> Include Sub-Categories</label>' : '') + '<label class="inline"><input type="checkbox" id="rpDet" style="width:auto"> Show Transactions</label></div>' +
       '<div id="rpHead" style="margin:10px 0"><h3 style="margin:0;font-size:19px">' + esc(tg ? c.name : c.full_name) + '</h3><div class="muted">' + (tg ? 'Tag Report' : 'Category Report' + (kids && x.sub ? ', Including Sub-Categories' : '')) + (uc.list.length > 1 ? ' for ' + esc(ucName()) : '') + '</div><div class="muted">' + esc(itemRptPeriod(x)) + (x.q ? '. Only transactions matching \u201c' + esc(x.q) + '\u201d' : '') + '</div></div><div id="rpBody"><div class="empty">Loading...</div></div>';
@@ -5841,7 +5858,7 @@ def convert(text, opts_json='{}'):
     $('rpRange').onchange = function () { x.range = this.value; if (x.range === 'custom') { $('rpFrom').focus(); return; } var d = x.range === 'all' ? ['', ''] : rptRange(x.range); x.from = d[0]; x.to = d[1]; again(); };
     ['rpFrom', 'rpTo'].forEach(function (id) { $(id).onchange = function () { x[id === 'rpFrom' ? 'from' : 'to'] = this.value; x.range = 'custom'; again(); }; });
     $('rpPrint').onclick = function () { document.body.classList.add('print-bs'); window.print(); setTimeout(function () { document.body.classList.remove('print-bs'); }, 500); };
-    $('rpCsv').onclick = function () { itemRptCsv(c); };
+    $('rpCsv').onclick = function () { itemRptCsv(c); }; $('rpCust').onclick = function () { trFromItem(x, c); };
     if (x.rows) itemRptRows(); }
   // the groups in order: months and years as they happened, everything else by size
   function itemRptGroups(x) { var m = {}, by = x.group, out = [];
@@ -5851,18 +5868,176 @@ def convert(text, opts_json='{}'):
   function itemRptRows() { var x = lst.rp, box = $('rpBody'); if (!x || !box) return; var ok = !x.err && x.rows && x.rows.length; $('rpPrint').disabled = $('rpCsv').disabled = !ok; if (x.err) { box.innerHTML = '<div class="notice">' + esc(x.err) + '</div>'; return; } if (!x.rows) return;
     var det = x.detail === null ? x.rows.length <= RP_MANY : x.detail; $('rpDet').checked = det; if (!ok) { box.innerHTML = '<div class="empty">No transactions in this period.</div>'; return; }
     var inn = 0, outt = 0, xfer = 0, n = function (k) { return k.toLocaleString('en-US'); }; x.rows.forEach(function (r) { var v = Math.round(-Number(r.amount) * 100); if (r.transfer) xfer += v; else if (v > 0) inn += v; else outt += v; });
-    var anyX = x.rows.some(function (r) { return r.transfer; }), cat = x.t === 'tag' || x.sub, cols = cat ? 6 : 5, gs = itemRptGroups(x), one = x.group === 'none', tot = (inn + outt + xfer) / 100 || 0;
+    var anyX = x.rows.some(function (r) { return r.transfer; }), cat = x.t === 'tag' || x.sub, cols = cat ? 7 : 6, gs = itemRptGroups(x), one = x.group === 'none', tot = (inn + outt + xfer) / 100 || 0;
     var label = { month: 'Month', year: 'Year', payee: 'Payee', account: 'Account', category: 'Category', none: '' }[x.group], B = 'font-weight:700;border-top:2px solid var(--ink)';
-    var line = function (r) { return '<tr data-line="' + esc(r.line_id) + '"><td style="white-space:nowrap">' + fmtDate(r.date) + '</td><td>' + (r.account_id ? '<a href="#" class="rp-go bs-acct" title="Open this transaction in its account">' + esc(r.payee || '(No Payee)') + '</a>' : esc(r.payee || '')) + '</td><td>' + esc(r.account || '') + '</td>' + (cat ? '<td>' + esc(r.category || '') + '</td>' : '') + '<td>' + esc(r.memo || '') + '</td>' + moneyCell(-Number(r.amount) || 0) + '</tr>'; };
+    var line = function (r) { return '<tr data-line="' + esc(r.line_id) + '"><td style="white-space:nowrap">' + fmtDate(r.date) + '</td><td>' + (r.account_id ? '<a href="#" class="rp-go bs-acct" title="Open this transaction in its account">' + esc(r.payee || '(No Payee)') + '</a>' : esc(r.payee || '')) + '</td><td>' + esc(r.account || '') + '</td>' + (cat ? '<td>' + esc(r.category || '') + '</td>' : '') + '<td>' + esc(r.tags || '') + '</td><td>' + esc(r.memo || '') + '</td>' + moneyCell(-Number(r.amount) || 0) + '</tr>'; };
     box.innerHTML = '<div class="stats">' + stat('Money In', inn / 100) + stat('Money Out', outt / 100) + (anyX ? stat('Transfers', xfer / 100) : '') + stat('Total', tot) + '</div>' + (x.detail === null && !det ? '<div class="muted noprint" style="margin:4px 0">There are ' + n(x.rows.length) + ' transactions, so only totals are shown. Tick Show Transactions to list them.</div>' : '') +
-      '<table id="rpTable" style="margin-top:10px"><thead><tr>' + (det ? '<th>Date</th><th>Payee</th><th>Account</th>' + (cat ? '<th>Category</th>' : '') + '<th>Memo</th>' : '<th>' + (label || 'Report') + '</th><th class="num">Transactions</th>') + '<th class="num">Amount</th></tr></thead><tbody>' +
+      '<table id="rpTable" style="margin-top:10px"><thead><tr>' + (det ? '<th>Date</th><th>Payee</th><th>Account</th>' + (cat ? '<th>Category</th>' : '') + '<th>Tags</th><th>Memo</th>' : '<th>' + (label || 'Report') + '</th><th class="num">Transactions</th>') + '<th class="num">Amount</th></tr></thead><tbody>' +
       gs.map(function (g) { if (!det) return '<tr><td>' + esc(one ? 'All Transactions' : g.name) + '</td><td class="num">' + n(g.rows.length) + '</td>' + moneyCell(g.sum) + '</tr>';
         return (one ? '' : '<tr class="rp-group" style="background:#eef1f4;font-weight:600"><td colspan="' + (cols - 1) + '">' + esc(g.name) + ' <span class="muted" style="font-weight:400">(' + n(g.rows.length) + ')</span></td>' + moneyCell(g.sum) + '</tr>') + g.rows.map(line).join(''); }).join('') +
       '<tr id="rpTotal"><td style="' + B + '"' + (det ? ' colspan="' + (cols - 1) + '">Total (' + n(x.rows.length) + ')</td>' : '>Total</td><td class="num" style="' + B + '">' + n(x.rows.length) + '</td>') + moneyCell(tot).replace('<td', '<td style="' + B + '"') + '</tr></tbody></table>';
     $('rpTable').onclick = function (ev) { var a = ev.target.closest('.rp-go'); if (!a) return; ev.preventDefault(); var id = a.closest('tr').dataset.line, r = x.rows.filter(function (y) { return y.line_id === id; })[0]; navWatch(); goToTxn(r.account_id, r.txn_id); }; }
   function itemRptCsvText(x) { var by = { month: 'Month', year: 'Year' }[x.group], q = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };   // a leading = + - or @ would be run as a formula
-    return '\ufeff' + [(by ? [by] : []).concat(['Date', 'Payee', 'Account', 'Category', 'Memo', 'Amount']).map(q).join(',')].concat([].concat.apply([], itemRptGroups(x).map(function (g) { return g.rows.map(function (r) { return (by ? [q(g.name)] : []).concat([String(r.date), q(r.payee), q(r.account), q(r.category), q(r.memo), (-Number(r.amount) || 0).toFixed(2)]).join(','); }); }))).join('\r\n') + '\r\n'; }
+    return '\ufeff' + [(by ? [by] : []).concat(['Date', 'Payee', 'Account', 'Category', 'Tags', 'Memo', 'Amount']).map(q).join(',')].concat([].concat.apply([], itemRptGroups(x).map(function (g) { return g.rows.map(function (r) { return (by ? [q(g.name)] : []).concat([String(r.date), q(r.payee), q(r.account), q(r.category), q(r.tags), q(r.memo), (-Number(r.amount) || 0).toFixed(2)]).join(','); }); }))).join('\r\n') + '\r\n'; }
   function itemRptCsv(c) { var x = lst.rp, a = document.createElement('a'), u = URL.createObjectURL(new Blob([itemRptCsvText(x)], { type: 'text/csv;charset=utf-8' })); a.href = u; a.download = String(c.full_name || c.name).replace(/[\\\/:*?"<>|]+/g, ' - ') + ' Report.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000); }
+  // ---- Transaction Report: a report builder whose Customize panel offers the same choices as Quicken's ----
+  var TR_COLS = [['date', 'Date'], ['account', 'Account'], ['num', 'Num'], ['payee', 'Description'], ['memo', 'Memo'], ['category', 'Category'], ['tag', 'Tag'], ['security', 'Security'], ['tax', 'Tax Item'], ['clr', 'Clr'], ['amount', 'Amount']];
+  var TR_COLS_ON = ['date', 'account', 'num', 'payee', 'memo', 'category', 'tag', 'clr', 'amount'];
+  var TR_GROUPS = [['', 'Don\u2019t Subtotal'], ['category', 'Category'], ['tag', 'Tag'], ['payee', 'Payee'], ['account', 'Account'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']];
+  var TR_SORTS = [['date', 'Date/Account'], ['account', 'Account/Date'], ['payee', 'Payee'], ['category', 'Category'], ['amount', 'Amount']];
+  var TR_TABS = [['display', 'Display', ''], ['accounts', 'Accounts', 'accts'], ['categories', 'Categories', 'cats'], ['payees', 'Payees', 'payees'], ['tags', 'Tags', 'tags'], ['securities', 'Securities', 'secs'], ['advanced', 'Advanced', '']];
+  var TR_KIND = { bank: 'Bank', cash: 'Cash', credit_card: 'Credit Card', investment: 'Investment', asset: 'Asset', liability: 'Liability', insurance: 'Insurance' };
+  var TR_SHOW = 5000, TR_LIST = 400;   // the most lines listed on the page, and the most rows drawn in one of the Customize lists
+  var tr = { o: null, d: null, open: false, tab: 'display', lists: null, res: null, err: '', seq: 0, side: 'all', find: {}, hid: {}, shown: [] };
+  function trDefaults() { var d = rptRange('ytd'), c = {}; TR_COLS_ON.forEach(function (k) { c[k] = 1; });
+    return { title: 'Transaction Report', range: 'ytd', from: d[0], to: d[1], group: '', sort: 'date', org: 'ie', cents: true, totals: false, splits: true, cols: c, accts: null, cats: null, payees: null, tags: null, secs: null,
+      payeeHas: '', catHas: '', memoHas: '', tagHas: '', secHas: '', amtOp: '', amt: '', taxOnly: false, type: '', st: { n: 1, c: 1, r: 1 }, xfer: '', subs: '' }; }
+  function trCopy(o) { return JSON.parse(JSON.stringify(o)); }
+  function trOpt(list, cur) { return list.map(function (p) { return '<option value="' + p[0] + '"' + (cur === p[0] ? ' selected' : '') + '>' + esc(p[1]) + '</option>'; }).join(''); }
+  function trSide(a) { return a.kind === 'investment' ? 'invest' : a.kind === 'asset' || a.kind === 'liability' || a.kind === 'insurance' ? 'prop' : 'bank'; }
+  async function trLists() { var L = { cats: [], tags: [], secs: [], payees: [], payErr: '' }, arr = function (v) { return Array.isArray(v) ? v : (v ? [v] : []); }, none = function () { return []; };
+    var got = await Promise.all([rpc('category_list').catch(none), rpc('tag_list').catch(none), rpc('security_list').catch(none), rpc('report_payees').catch(function (e) { L.payErr = fail(e); return []; })]);
+    L.cats = arr(got[0]); L.tags = arr(got[1]); L.secs = arr(got[2]); L.payees = arr(got[3]); tr.lists = L; }
+  // a choice that names something this database does not have, such as one made in another client's books, is dropped
+  function trPrune() { var L = tr.lists, changed = false; if (!L) return false; var have = { accts: {}, cats: {}, tags: {}, secs: {} };
+    accounts.forEach(function (a) { have.accts[a.id] = 1; }); L.cats.forEach(function (c) { have.cats[c.id] = 1; }); L.tags.forEach(function (t) { have.tags[t.id] = 1; }); L.secs.forEach(function (s) { have.secs[s.id] = 1; });
+    [tr.o, tr.d].forEach(function (o, i) { if (!o) return; Object.keys(have).forEach(function (key) { var m = o[key]; if (!m) return; var gone = Object.keys(m).filter(function (k) { return k !== '' && !have[key][k]; }); if (!gone.length) return;
+      gone.forEach(function (k) { delete m[k]; }); if (!Object.keys(m).length) o[key] = null; if (!i) changed = true; }); });
+    return changed; }
+  // every item one of the Customize lists can show, after the search box and the Show Hidden tick
+  function trItems(key) { var L = tr.lists || { cats: [], tags: [], secs: [], payees: [] }, f = String(tr.find[key] || '').toLowerCase(), hid = !!tr.hid[key], out;
+    if (key === 'accts') out = accounts.filter(function (a) { return (hid || !a.is_hidden) && (tr.side === 'all' || trSide(a) === tr.side); }).map(function (a) { return { id: a.id, name: a.name, hidden: !!a.is_hidden, sub: (TR_KIND[a.kind] || a.kind || '') + (a.is_closed ? ', Closed' : '') + (a.is_hidden ? ', Hidden' : '') }; });
+    else if (key === 'cats') out = L.cats.filter(function (c) { return hid || !c.is_hidden; }).map(function (c) { return { id: c.id, name: c.full_name, sub: (c.kind === 'income' ? 'Income' : c.kind === 'expense' ? 'Expense' : 'Built In') + (c.is_hidden ? ', Hidden' : '') }; });
+    else if (key === 'tags') out = [{ id: '', name: 'Not Tagged', sub: '' }].concat(L.tags.filter(function (t) { return hid || !t.is_hidden; }).map(function (t) { return { id: t.id, name: t.name, sub: t.description || '' }; }));
+    else if (key === 'secs') out = [{ id: '', name: 'No Security (Includes Cash)', sub: '' }].concat(L.secs.filter(function (s) { return hid || !s.is_hidden; }).map(function (s) { return { id: s.id, name: s.name, sub: s.symbol || '' }; }));
+    else out = [{ id: '', name: 'No Payee', sub: '' }].concat(L.payees.map(function (p) { return { id: String(p.name).toLowerCase(), name: String(p.name), sub: Number(p.n).toLocaleString('en-US') }; }));
+    return f ? out.filter(function (x) { return x.name.toLowerCase().indexOf(f) >= 0; }) : out; }
+  // everything ticked: where choosing Selected starts from. Hidden accounts start unticked, as they are left out of All Accounts.
+  function trAllMap(key) { var m = {}, f = tr.find[key], h = tr.hid[key], s = tr.side; tr.find[key] = ''; tr.hid[key] = key !== 'accts'; tr.side = 'all'; trItems(key).forEach(function (x) { m[x.id] = 1; }); tr.find[key] = f; tr.hid[key] = h; tr.side = s; return m; }
+  function trParams(o, limit) { var ids = function (m) { return Object.keys(m).filter(function (k) { return k !== ''; }); }, p = { from: o.from || '', to: o.to || '', group: o.group || '', limit: limit };
+    if (o.accts) p.accounts = ids(o.accts); else { var vis = accounts.filter(function (a) { return !a.is_hidden; }); if (vis.length < accounts.length) p.accounts = vis.map(function (a) { return a.id; }); }
+    if (o.cats) p.categories = ids(o.cats); if (o.payees) p.payees = Object.keys(o.payees);
+    if (o.tags) { p.tags = ids(o.tags); p.no_tag = !!o.tags['']; } if (o.secs) { p.securities = ids(o.secs); p.no_security = !!o.secs['']; }
+    if (o.payeeHas) p.payee_has = o.payeeHas; if (o.catHas) p.category_has = o.catHas; if (o.memoHas) p.memo_has = o.memoHas; if (o.tagHas) p.tag_has = o.tagHas; if (o.secHas) p.security_has = o.secHas;
+    if (o.amtOp && o.amt !== '' && isFinite(Number(o.amt))) { p.amount_op = o.amtOp; p.amount = Math.abs(Number(o.amt)); }
+    if (o.taxOnly) p.tax_only = true; if (o.type) p.type = o.type; if (o.xfer) p.transfers = o.xfer; if (o.subs) p.subcategories = o.subs;
+    p.status = ['n', 'c', 'r'].filter(function (k) { return o.st[k]; }).join('') || 'x'; return p; }
+  async function trLoad() { var o = tr.o, n = ++tr.seq; tr.res = null; tr.err = ''; trBody();
+    try { var r = await rpc('txn_report', { p: trParams(o, o.totals ? 0 : TR_SHOW) }); if (n !== tr.seq) return; tr.res = Array.isArray(r) ? (r[0] || null) : r; if (!tr.res) tr.err = 'The report came back empty. Try again.'; }
+    catch (e) { if (n !== tr.seq) return; var t = fail(e); tr.err = /txn_report/.test(t) && /find|exist|schema/i.test(t) ? 'This report needs the Transaction Report database step, which has not reached this database yet.' : /timeout/i.test(t) ? 'That is too much for one report. Choose a shorter period or fewer accounts, then try again.' : t; }
+    if (view === 'txreport') trBody(); }
+  function drawTxReport() { if (!tr.o) tr.o = trDefaults();
+    $('main').innerHTML = '<h2 class="noprint">Transaction Report</h2><div class="toolbar noprint" id="trBar"></div><div id="trCust" class="noprint"></div><div id="trPanel"></div>';
+    trCustEvents($('trCust')); trBar(); trCust(); trLoad();
+    trLists().then(function () { if (view !== 'txreport' || !$('trCust')) return; var again = trPrune(); if (tr.open) trCust(); if (again) trLoad(); else trBody(); }); }
+  function trBar() { var o = tr.o, box = $('trBar'); if (!box) return;
+    box.innerHTML = '<button type="button" id="trCustBtn" class="primary" aria-expanded="' + (tr.open ? 'true' : 'false') + '" title="Choose the accounts, categories, payees, tags, securities, columns and layout for this report">Customize</button>' +
+      '<label class="inline">Date Range <select id="trRange" style="width:auto">' + trOpt(RP_RANGES, o.range) + '</select></label><label class="inline">From <input type="date" id="trFrom" value="' + esc(o.from) + '" style="width:auto"></label><label class="inline">To <input type="date" id="trTo" value="' + esc(o.to) + '" style="width:auto"></label>' +
+      '<span style="flex:1"></span><button type="button" id="trCsv" disabled title="Saves this report as a file that opens in Excel">Save for Excel</button><button type="button" id="trPrint" disabled>Print</button>';
+    var dates = function (range, f, t) { [tr.o, tr.d].forEach(function (x) { if (x) { x.range = range; x.from = f; x.to = t; } }); trLoad(); };
+    $('trCustBtn').onclick = function () { tr.open = !tr.open; tr.d = tr.open ? trCopy(tr.o) : null; this.setAttribute('aria-expanded', tr.open ? 'true' : 'false'); trCust(); };
+    $('trRange').onchange = function () { if (this.value === 'custom') { tr.o.range = 'custom'; if (tr.d) tr.d.range = 'custom'; $('trFrom').focus(); return; } var d = this.value === 'all' ? ['', ''] : rptRange(this.value); $('trFrom').value = d[0]; $('trTo').value = d[1]; dates(this.value, d[0], d[1]); };
+    ['trFrom', 'trTo'].forEach(function (id) { $(id).onchange = function () { $('trRange').value = 'custom'; dates('custom', $('trFrom').value, $('trTo').value); }; });
+    $('trPrint').onclick = function () { document.body.classList.add('print-bs'); window.print(); setTimeout(function () { document.body.classList.remove('print-bs'); }, 500); };
+    $('trCsv').onclick = trCsv; }
+  function trTick(attr, on, text) { return '<label><input type="checkbox" ' + attr + (on ? ' checked' : '') + '> ' + text + '</label>'; }
+  function trListPane(key, labels, match) { var d = tr.d, sel = d[key], L = tr.lists;
+    return '<div style="flex:1 1 100%"><label class="inline"><input type="radio" name="trMode" data-mode="' + key + '" value="all"' + (sel ? '' : ' checked') + '> ' + labels[0] + '</label><br><label class="inline"><input type="radio" name="trMode" data-mode="' + key + '" value="sel"' + (sel ? ' checked' : '') + '> ' + labels[1] + '</label></div>' +
+      '<div class="tr-box" style="flex:3 1 440px"><h4>Select ' + labels[2] + '</h4>' + (key === 'accts' ? '<div class="seg" style="margin-bottom:8px">' + [['all', 'All Accounts'], ['bank', 'Banking'], ['invest', 'Investing'], ['prop', 'Property and Debt']].map(function (s) { return '<button type="button" data-side="' + s[0] + '"' + (tr.side === s[0] ? ' class="on"' : '') + '>' + s[1] + '</button>'; }).join('') + '</div>' : '') +
+      '<input type="search" data-find="' + key + '" placeholder="Search ' + labels[2] + '" aria-label="Search ' + labels[2] + '" value="' + esc(tr.find[key] || '') + '">' + (key === 'payees' && L && L.payErr ? '<div class="notice" style="margin:8px 0 0">The list of payees needs the Transaction Report database step, which has not reached this database yet.</div>' : '') +
+      '<div class="tr-list" id="trList"></div><div class="toolbar" style="margin:0"><button type="button" data-all="' + key + '">Select All</button><button type="button" data-none="' + key + '">Clear All</button><span style="flex:1"></span>' + (key === 'payees' ? '' : '<label class="inline"><input type="checkbox" data-hid="' + key + '"' + (tr.hid[key] ? ' checked' : '') + '> Show Hidden ' + labels[2] + '</label>') + '</div></div>' +
+      (match.length ? '<div class="tr-box" style="flex:1 1 220px"><h4>Matching</h4>' + match.map(function (m) { return '<label class="fld">' + m[1] + '<input type="text" data-f="' + m[0] + '" value="' + esc(d[m[0]] || '') + '"></label>'; }).join('') + '</div>' : ''); }
+  function trListFill(key) { var box = $('trList'), d = tr.d; if (!box || !d) return; var sel = d[key], all = trItems(key), items = all.slice(0, TR_LIST);
+    box.innerHTML = (!tr.lists && key !== 'accts' ? '<div class="muted" style="padding:8px">Loading...</div>' : '') + '<table><tbody>' + items.map(function (x) { return '<tr><td style="width:28px"><input type="checkbox" data-pick="' + key + '" data-id="' + esc(x.id) + '"' + ((sel ? sel[x.id] : !x.hidden) ? ' checked' : '') + ' aria-label="' + esc(x.name) + '"></td><td>' + esc(x.name) + '</td><td class="muted">' + esc(x.sub) + '</td></tr>'; }).join('') + '</tbody></table>' +
+      (all.length > items.length ? '<div class="muted" style="padding:6px 8px">Showing the first ' + TR_LIST + ' of ' + all.length.toLocaleString('en-US') + '. Type in the search box to narrow the list. Select All and Clear All cover all ' + all.length.toLocaleString('en-US') + '.</div>' : '') + (all.length || !tr.lists ? '' : '<div class="muted" style="padding:8px">Nothing to show.</div>'); }
+  function trCust() { var box = $('trCust'), d = tr.d; if (!box) return; if (!tr.open || !d) { box.innerHTML = ''; return; }
+    var key = TR_TABS.filter(function (t) { return t[0] === tr.tab; })[0][2], pane, P = ['payeeHas', 'Payee Contains'], C = ['catHas', 'Category Contains'], M = ['memoHas', 'Memo Contains'];
+    if (tr.tab === 'display') pane = '<div class="tr-box" style="flex:3 1 440px"><h4>Report Layout</h4><label class="fld">Title<input type="text" data-f="title" value="' + esc(d.title) + '"></label><div style="display:flex;gap:22px;flex-wrap:wrap;margin-top:8px"><div style="flex:1 1 190px"><h4>Heading</h4><label class="fld">Subtotal By<select data-f="group">' + trOpt(TR_GROUPS, d.group) + '</select></label><label class="fld">Sort By<select data-f="sort">' + trOpt(TR_SORTS, d.sort) + '</select></label>' +
+        '<label class="fld">Organization<select data-f="org">' + trOpt([['ie', 'Income & Expense'], ['cf', 'Cash Flow']], d.org) + '</select></label></div><div style="flex:1 1 190px"><h4>Show</h4>' + trTick('data-f="cents"', d.cents, 'Cents (No Rounding)') + trTick('data-f="totals"', d.totals, 'Totals Only') + trTick('data-f="splits"', d.splits, 'Show Splits') + '</div></div></div>' +
+        '<div class="tr-box" style="flex:1 1 200px"><h4>Show Columns</h4>' + TR_COLS.map(function (c) { return trTick('data-col="' + c[0] + '"', d.cols[c[0]], c[1]); }).join('') + '<button type="button" id="trColReset" style="margin-top:6px">Reset</button></div>';
+    else if (tr.tab === 'advanced') pane = '<div class="tr-box" style="flex:3 1 440px"><h4>Transactions</h4><div style="display:flex;gap:22px;flex-wrap:wrap"><div style="flex:1 1 190px"><label class="fld">Amounts<select data-f="amtOp">' + trOpt([['', 'All'], ['lt', 'Less Than'], ['eq', 'Equal To'], ['gt', 'Greater Than']], d.amtOp) + '</select></label><label class="fld">Amount<input type="number" step="0.01" min="0" data-f="amt" value="' + esc(d.amt) + '"></label>' + trTick('data-f="taxOnly"', d.taxOnly, 'Tax-Related Transactions Only') + '</div>' +
+        '<div style="flex:1 1 190px"><label class="fld">Transaction Types<select data-f="type">' + trOpt([['', 'All Transactions'], ['payments', 'Payments'], ['deposits', 'Deposits']], d.type) + '</select></label><label class="fld">Transfers<select data-f="xfer">' + trOpt([['', 'Include All'], ['none', 'Exclude All'], ['external', 'Exclude Internal']], d.xfer) + '</select></label><label class="fld">Subcategories<select data-f="subs">' + trOpt([['', 'Show All'], ['hide', 'Hide All']], d.subs) + '</select></label></div></div></div>' +
+        '<div class="tr-box" style="flex:1 1 200px"><h4>Status</h4>' + trTick('data-st="n"', d.st.n, 'Not Cleared') + trTick('data-st="c"', d.st.c, 'Newly Cleared') + trTick('data-st="r"', d.st.r, 'Reconciled') + '</div>';
+    else if (key === 'accts') pane = trListPane(key, ['All Accounts (Excludes Hidden Accounts)', 'Selected Accounts', 'Accounts'], []);
+    else if (key === 'cats') pane = trListPane(key, ['Include Transactions With Any Category, and Transfers', 'Include Only Transactions With Selected Categories', 'Categories'], [P, C, M]);
+    else if (key === 'payees') pane = trListPane(key, ['Include Transactions With Any or No Payee', 'Include Only Transactions With Selected Payees', 'Payees'], [C, P, M]);
+    else if (key === 'tags') pane = trListPane(key, ['Include Transactions With Any or No Tags', 'Include Only Transactions With Selected Tags', 'Tags'], [P, ['tagHas', 'Tag Contains'], M]);
+    else pane = trListPane(key, ['Include All Securities', 'Include Only Selected Securities', 'Securities'], [['secHas', 'Security Contains'], M]);
+    box.innerHTML = '<div class="tr-cust"><div class="tr-tabs" role="tablist">' + TR_TABS.map(function (t) { var n = t[2] && d[t[2]] ? ' \u2022' : ''; return '<button type="button" role="tab" data-tab="' + t[0] + '" aria-selected="' + (tr.tab === t[0] ? 'true' : 'false') + '"' + (tr.tab === t[0] ? ' class="on"' : '') + (n ? ' title="This tab limits the report"' : '') + '>' + t[1] + n + '</button>'; }).join('') + '</div>' +
+      '<div class="tr-pane">' + pane + '</div><div class="tr-foot"><button type="button" id="trReset" title="Puts every choice on every tab back to where it started. The dates stay.">Reset All</button><span style="flex:1"></span><button type="button" id="trShow" class="primary">Show Report</button><button type="button" id="trCancel">Cancel</button></div></div>';
+    if (key) trListFill(key); }
+  function trCustEvents(box) {
+    box.addEventListener('click', function (ev) { var b = ev.target.closest('button'), d = tr.d; if (!b || !d) return; var s = b.dataset;
+      if (s.tab) { tr.tab = s.tab; trCust(); }
+      else if (s.side) { tr.side = s.side; trCust(); }
+      else if (s.all || s.none) { var key = s.all || s.none; if (!d[key]) d[key] = trAllMap(key); trItems(key).forEach(function (x) { if (s.all) d[key][x.id] = 1; else delete d[key][x.id]; }); trCust(); }
+      else if (b.id === 'trColReset') { d.cols = trDefaults().cols; trCust(); }
+      else if (b.id === 'trReset') { var k = trDefaults(); k.range = d.range; k.from = d.from; k.to = d.to; tr.d = k; tr.find = {}; tr.side = 'all'; trCust(); }
+      else if (b.id === 'trCancel') { tr.open = false; tr.d = null; trCust(); trBar(); }
+      else if (b.id === 'trShow') { tr.o = d; tr.d = null; tr.open = false; trCust(); trBar(); trLoad(); } });
+    box.addEventListener('change', function (ev) { var t = ev.target, d = tr.d, s = t.dataset; if (!d) return;
+      if (s.f) d[s.f] = t.type === 'checkbox' ? t.checked : t.value;
+      else if (s.col) { if (t.checked) d.cols[s.col] = 1; else delete d.cols[s.col]; }
+      else if (s.st) d.st[s.st] = t.checked ? 1 : 0;
+      else if (s.mode) { d[s.mode] = t.value === 'all' ? null : (d[s.mode] || trAllMap(s.mode)); trCust(); }
+      else if (s.pick) { var first = !d[s.pick]; if (first) d[s.pick] = trAllMap(s.pick); if (t.checked) d[s.pick][s.id] = 1; else delete d[s.pick][s.id]; if (first) { var r = box.querySelector('input[data-mode][value=sel]'); if (r) r.checked = true; } }
+      else if (s.hid) { tr.hid[s.hid] = t.checked; trListFill(s.hid); } });
+    box.addEventListener('input', function (ev) { var t = ev.target, s = t.dataset; if (s.find) { tr.find[s.find] = t.value; trListFill(s.find); } else if (s.f && t.type !== 'checkbox' && tr.d) tr.d[s.f] = t.value; }); }
+  // the choices that narrow the report, in words, under its title
+  function trSummary(o) { var out = [], n = function (m) { return Object.keys(m).length.toLocaleString('en-US'); }, q = function (v) { return '\u201c' + v + '\u201d'; };
+    if (o.accts) out.push('Accounts: ' + n(o.accts) + ' of ' + accounts.length); if (o.cats) out.push('Categories: ' + n(o.cats) + ' selected'); if (o.payees) out.push('Payees: ' + n(o.payees) + ' selected'); if (o.tags) out.push('Tags: ' + n(o.tags) + ' selected'); if (o.secs) out.push('Securities: ' + n(o.secs) + ' selected');
+    if (o.payeeHas) out.push('Payee contains ' + q(o.payeeHas)); if (o.catHas) out.push('Category contains ' + q(o.catHas)); if (o.memoHas) out.push('Memo contains ' + q(o.memoHas)); if (o.tagHas) out.push('Tag contains ' + q(o.tagHas)); if (o.secHas) out.push('Security contains ' + q(o.secHas));
+    if (o.amtOp && o.amt !== '' && isFinite(Number(o.amt))) out.push('Amounts ' + { lt: 'less than ', eq: 'equal to ', gt: 'greater than ' }[o.amtOp] + money(Math.abs(Number(o.amt))));
+    if (o.taxOnly) out.push('Tax-related only'); if (o.type) out.push(o.type === 'payments' ? 'Payments only' : 'Deposits only');
+    if (!(o.st.n && o.st.c && o.st.r)) out.push('Status: ' + ([o.st.n ? 'not cleared' : '', o.st.c ? 'newly cleared' : '', o.st.r ? 'reconciled' : ''].filter(Boolean).join(', ') || 'none ticked'));
+    if (o.xfer) out.push(o.xfer === 'none' ? 'Transfers left out' : 'Transfers between these accounts left out'); if (o.subs) out.push('Subcategories folded into their categories');
+    return out.length ? '<div class="muted" id="trWhy">' + esc(out.join('. ')) + '.</div>' : ''; }
+  function trGroupName(o, g) { return o.group === 'month' ? longDate(g + '-01').replace(' 1,', '') : o.group === 'quarter' ? g.slice(5) + ' ' + g.slice(0, 4) : g; }
+  // the lines in the order the report shows them, in their groups. With Show Splits off the lines of one transaction in one account become a single row.
+  function trArrange(o, rows) { var list = rows, low = function (v) { return String(v || '').toLowerCase(); };
+    if (!o.splits && o.group !== 'category' && o.group !== 'tag') { var m = {}; list = [];
+      rows.forEach(function (r) { var k = r.t + '|' + r.a + '|' + (r.m ? r.l : ''), y = m[k]; if (!y) { y = m[k] = {}; Object.keys(r).forEach(function (f) { y[f] = r[f]; }); y.cents = 0; y.cs = {}; y.ts = {}; list.push(y); }
+        y.cents += Math.round(Number(r.v) * 100); y.cs[r.c] = 1; String(r.tg || '').split(', ').forEach(function (t) { if (t) y.ts[t] = 1; }); y.x = y.x || r.x; });
+      list.forEach(function (y) { var c = Object.keys(y.cs); y.c = c.length > 1 ? 'Split' : c[0]; y.tg = Object.keys(y.ts).sort().join(', '); y.v = y.cents / 100; }); }
+    else list = rows.slice();
+    var by = { account: function (a, b) { return low(a.an).localeCompare(low(b.an)); }, payee: function (a, b) { return low(a.p).localeCompare(low(b.p)); }, category: function (a, b) { return low(a.c).localeCompare(low(b.c)); }, amount: function (a, b) { return Number(a.v) - Number(b.v); } }[o.sort];
+    if (by) list.sort(by);   // the lines arrive by date and account, and the sort keeps that order among equals
+    var gm = {}, gs = []; list.forEach(function (r) { var k = '$' + r.g; if (!gm[k]) { gm[k] = { g: r.g, name: trGroupName(o, r.g), rows: [], cents: 0 }; gs.push(gm[k]); } gm[k].rows.push(r); gm[k].cents += Math.round(Number(r.v) * 100); });
+    gs.sort(function (a, b) { return a.g < b.g ? -1 : a.g > b.g ? 1 : 0; }); gs.forEach(function (g) { g.sum = g.cents / 100 || 0; }); return gs; }
+  function trCell(o, r, k) { return k === 'date' ? fmtDate(r.d) : k === 'account' ? (r.an || '') : k === 'num' ? (r.n || '') : k === 'payee' ? (r.p || '') : k === 'memo' ? (r.o || '') : k === 'category' ? (r.c || '') : k === 'tag' ? (r.tg || '') : k === 'security' ? (r.s || '') : k === 'tax' ? (r.x ? 'Yes' : '') : k === 'clr' ? (r.r === 'r' ? 'R' : r.r === 'c' ? 'c' : '') : ''; }
+  function trBody() { var box = $('trPanel'), o = tr.o, x = tr.res; if (!box || !o) return; var ok = !tr.err && x && Number(x.count) > 0; if ($('trPrint')) { $('trPrint').disabled = !ok; $('trCsv').disabled = !ok; }
+    var head = '<div id="trHead" style="margin:10px 0"><h3 style="margin:0;font-size:19px">' + esc(o.title || 'Transaction Report') + '</h3><div class="muted">' + esc(itemRptPeriod(o)) + (uc.list.length > 1 ? ' for ' + esc(ucName()) : '') + '</div>' + trSummary(o) + '</div>';
+    if (tr.err) { box.innerHTML = head + '<div class="notice">' + esc(tr.err) + '</div>'; return; } if (!x) { box.innerHTML = head + '<div class="empty">Loading...</div>'; return; }
+    if (!ok) { box.innerHTML = head + '<div class="empty" id="trNone">No transactions match these choices.</div>'; return; }
+    var M = function (v) { if (o.cents) return money(v); var w = Math.round(Number(v) || 0); return (w < 0 ? '-' : '') + Math.abs(w).toLocaleString('en-US'); }, neg = function (v) { return Number(v) < -0.004 ? ' neg' : ''; }, N = function (k) { return Number(k).toLocaleString('en-US'); };
+    var S = function (k, v) { return '<div class="stat"><div class="k">' + k + '</div><div class="v' + neg(v) + '">' + M(v) + '</div></div>'; }, cell = function (v, st) { return '<td class="num' + neg(v) + '"' + (st ? ' style="' + st + '"' : '') + '>' + M(v) + '</td>'; };
+    var total = (Math.round(Number(x['in']) * 100) + Math.round(Number(x.out) * 100)) / 100 || 0, B = 'font-weight:700;border-top:2px solid var(--ink)';
+    var stats = '<div class="stats">' + (o.org === 'cf' ? S('Money In', x['in']) + S('Money Out', x.out) : S('Income', x.income) + S('Expenses', x.expense) + (Number(x.n_transfers) ? S('Transfers', x.transfers) : '') + (Number(x.n_investments) ? S('Investments', x.investments) : '') + (Number(x.n_other) ? S('Other', x.other) : '')) + S('Total', total) + '</div>';
+    var label = (TR_GROUPS.filter(function (g) { return g[0] === o.group; })[0] || ['', ''])[1], html;
+    if (o.totals || x.more) { tr.shown = [];
+      html = (x.more && !o.totals ? '<div class="notice noprint" id="trMany">There are ' + N(x.count) + ' lines, more than ' + N(TR_SHOW) + ', so only totals are shown. Choose a shorter period or narrow the report under Customize to list them. Save for Excel saves up to 20,000 lines.</div>' : '') +
+        '<table id="trTable" style="margin-top:10px"><thead><tr><th>' + (o.group ? esc(label) : 'Report') + '</th><th class="num">Transactions</th><th class="num">Amount</th></tr></thead><tbody>' + x.groups.map(function (g) { return '<tr><td>' + esc(o.group ? trGroupName(o, g.g) : 'All Transactions') + '</td><td class="num">' + N(g.n) + '</td>' + cell(g.sum) + '</tr>'; }).join('') +
+        '<tr id="trTotal"><td style="' + B + '">Total</td><td class="num" style="' + B + '">' + N(x.txns) + '</td>' + cell(total, B) + '</tr></tbody></table>'; }
+    else { var cols = TR_COLS.filter(function (c) { return o.cols[c[0]]; }), amt = !!o.cols.amount, text = cols.filter(function (c) { return c[0] !== 'amount'; }), span = Math.max(text.length, 1), gs = trArrange(o, x.rows), i = 0; tr.shown = [];
+      var line = function (r) { tr.shown.push(r); return '<tr data-i="' + (i++) + '">' + (text.length ? text.map(function (c) { var v = esc(trCell(o, r, c[0])); return c[0] === 'payee' ? '<td><a href="#" class="tr-go bs-acct" title="Open this transaction in its account">' + (v || '(No Payee)') + '</a></td>' : '<td' + (c[0] === 'date' ? ' style="white-space:nowrap"' : '') + '>' + v + '</td>'; }).join('') : '<td></td>') + (amt ? cell(r.v) : '') + '</tr>'; };
+      html = '<table id="trTable" style="margin-top:10px"><thead><tr>' + (text.length ? text.map(function (c) { return '<th>' + c[1] + '</th>'; }).join('') : '<th></th>') + (amt ? '<th class="num">Amount</th>' : '') + '</tr></thead><tbody>' +
+        gs.map(function (g) { return (o.group ? '<tr class="tr-group" style="background:#eef1f4;font-weight:600"><td colspan="' + span + '">' + esc(g.name) + ' <span class="muted" style="font-weight:400">(' + N(g.rows.length) + ')</span></td>' + (amt ? cell(g.sum) : '') + '</tr>' : '') + g.rows.map(line).join(''); }).join('') +
+        '<tr id="trTotal"><td style="' + B + '" colspan="' + span + '">Total (' + N(tr.shown.length) + ')</td>' + (amt ? cell(total, B) : '') + '</tr></tbody></table>'; }
+    box.innerHTML = head + stats + html;
+    $('trTable').onclick = function (ev) { var a = ev.target.closest('.tr-go'); if (!a) return; ev.preventDefault(); var r = tr.shown[Number(a.closest('tr').dataset.i)]; if (!r) return; navWatch(); goToTxn(r.a, r.t); }; }
+  function trCsvText(o, x, rows) { var q = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }, label = (TR_GROUPS.filter(function (g) { return g[0] === o.group; })[0] || ['', ''])[1], out;   // a leading = + - or @ would be run as a formula
+    if (!rows) out = [[q(o.group ? label : 'Report'), q('Transactions'), q('Amount')].join(',')].concat(x.groups.map(function (g) { return [q(o.group ? trGroupName(o, g.g) : 'All Transactions'), g.n, Number(g.sum).toFixed(2)].join(','); }));
+    else { var cols = TR_COLS.filter(function (c) { return o.cols[c[0]]; }); out = [(o.group ? [q(label)] : []).concat(cols.map(function (c) { return q(c[1]); })).join(',')];
+      trArrange(o, rows).forEach(function (g) { g.rows.forEach(function (r) { out.push((o.group ? [q(g.name)] : []).concat(cols.map(function (c) { return c[0] === 'amount' ? Number(r.v).toFixed(2) : c[0] === 'date' ? String(r.d) : q(trCell(o, r, c[0])); })).join(',')); }); }); }
+    return '\ufeff' + out.join('\r\n') + '\r\n'; }
+  async function trCsv() { var o = tr.o, x = tr.res, rows = null; if (!x) return;
+    if (!o.totals) { if (!x.more) rows = x.rows; else { try { var r = await rpc('txn_report', { p: trParams(o, 20000) }); r = Array.isArray(r) ? r[0] : r; if (r && !r.more) rows = r.rows; } catch (e) { window.alert(fail(e)); return; }
+      if (!rows) window.alert('There are more than 20,000 lines, so the file holds the totals only.'); } }
+    var a = document.createElement('a'), u = URL.createObjectURL(new Blob([trCsvText(o, x, rows)], { type: 'text/csv;charset=utf-8' })); a.href = u; a.download = String(o.title || 'Transaction Report').replace(/[\\\/:*?"<>|]+/g, ' - ') + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000); }
+  // Customize on the report for one category or tag: the same report, opened in the builder with that item chosen
+  function trFromItem(x, c) { var o = trDefaults(), tg = x.t === 'tag'; o.title = (tg ? c.name : c.full_name) + ' Report'; o.range = x.range; o.from = x.from || ''; o.to = x.to || ''; o.group = x.group === 'none' ? '' : x.group;
+    if (tg) { o.tags = {}; o.tags[c.id] = 1; } else { o.cats = {}; o.cats[c.id] = 1; if (x.sub) lst.cats.forEach(function (k) { if (k.full_name.indexOf(c.full_name + ':') === 0) o.cats[k.id] = 1; }); }
+    if (x.detail === false) o.totals = true; tr.o = o; tr.d = trCopy(o); tr.open = true; tr.tab = 'display'; tr.find = {}; navWatch(); setView('txreport'); }
 
   function paintCats() {
     var box = $('lsBody'); if (!box) return; if (lst.rp && lst.rp.t !== 'tag') { itemRptPaint(); itemRptLoad(); return; } if (lst.cx && lst.cx.t !== 'tag') { catTxPaint(); catTxLoad(); return; }

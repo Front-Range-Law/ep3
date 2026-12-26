@@ -2821,7 +2821,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '353';
+  var APP_VERSION = '354';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -5941,7 +5941,7 @@ def convert(text, opts_json='{}'):
     p.status = ['n', 'c', 'r'].filter(function (k) { return o.st[k]; }).join('') || 'x'; return p; }
   async function trLoad() { var o = tr.o, n = ++tr.seq; tr.res = null; tr.err = ''; trBody();
     try { var r = await rpc('txn_report', { p: trParams(o, o.totals ? 0 : TR_SHOW) }); if (n !== tr.seq) return; tr.res = Array.isArray(r) ? (r[0] || null) : r; if (!tr.res) tr.err = 'The report came back empty. Try again.'; }
-    catch (e) { if (n !== tr.seq) return; var t = fail(e); tr.err = /txn_report/.test(t) && /find|exist|schema/i.test(t) ? 'This report needs the Transaction Report database step, which has not reached this database yet.' : /timeout/i.test(t) ? 'That is too much for one report. Choose a shorter period or fewer accounts, then try again.' : t; }
+    catch (e) { if (n !== tr.seq) return; var t = fail(e); tr.err = /txn_report/.test(t) && /find|exist|schema/i.test(t) ? 'This report needs the Transaction Report database step, which has not reached this database yet.' : /timeout/i.test(t) ? 'The database took too long to answer. It can be slow for a minute right after an update, so choose Try Again. If it keeps happening, choose a shorter period or fewer accounts.' : t; }
     if (view === 'txreport') trBody(); }
   function drawTxReport() { if (!tr.o) tr.o = trDefaults();
     $('main').innerHTML = '<h2 class="noprint">Transaction Report</h2><div class="toolbar noprint" id="trBar"></div><div id="trCust" class="noprint"></div><div id="trPanel"></div>';
@@ -6024,7 +6024,9 @@ def convert(text, opts_json='{}'):
   function trCell(o, r, k) { return k === 'date' ? fmtDate(r.d) : k === 'account' ? (r.an || '') : k === 'num' ? (r.n || '') : k === 'payee' ? (r.p || '') : k === 'memo' ? (r.o || '') : k === 'category' ? (r.c || '') : k === 'tag' ? (r.tg || '') : k === 'security' ? (r.s || '') : k === 'tax' ? (r.x ? 'Yes' : '') : k === 'clr' ? (r.r === 'r' ? 'R' : r.r === 'c' ? 'c' : '') : ''; }
   function trBody() { var box = $('trPanel'), o = tr.o, x = tr.res; if (!box || !o) return; var ok = !tr.err && x && Number(x.count) > 0; if ($('trPrint')) { $('trPrint').disabled = !ok; $('trCsv').disabled = !ok; }
     var head = '<div id="trHead" style="margin:10px 0"><h3 style="margin:0;font-size:19px">' + esc(o.title || 'Transaction Report') + '</h3><div class="muted">' + esc(itemRptPeriod(o)) + (uc.list.length > 1 ? ' for ' + esc(ucName()) : '') + '</div>' + trSummary(o) + '</div>';
-    if (tr.err) { box.innerHTML = head + '<div class="notice">' + esc(tr.err) + '</div>'; return; } if (!x) { box.innerHTML = head + '<div class="empty">Loading...</div>'; return; }
+    if (tr.err) { box.innerHTML = head + '<div class="notice" id="trErr">' + esc(tr.err) + ' <button type="button" id="trAgain" class="noprint" style="margin-left:8px">Try Again</button></div>';
+      $('trAgain').onclick = function () { trLoad(); trLists().then(function () { if (view === 'txreport' && $('trCust') && tr.open) trCust(); }); }; return; }
+    if (!x) { box.innerHTML = head + '<div class="empty">Loading...</div>'; return; }
     if (!ok) { box.innerHTML = head + '<div class="empty" id="trNone">No transactions match these choices.</div>'; return; }
     var M = function (v) { if (o.cents) return money(v); var w = Math.round(Number(v) || 0); return (w < 0 ? '-' : '') + Math.abs(w).toLocaleString('en-US'); }, neg = function (v) { return Number(v) < -0.004 ? ' neg' : ''; }, N = function (k) { return Number(k).toLocaleString('en-US'); };
     var S = function (k, v) { return '<div class="stat"><div class="k">' + k + '</div><div class="v' + neg(v) + '">' + M(v) + '</div></div>'; }, cell = function (v, st) { return '<td class="num' + neg(v) + '"' + (st ? ' style="' + st + '"' : '') + '>' + M(v) + '</td>'; };

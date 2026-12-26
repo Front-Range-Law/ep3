@@ -355,7 +355,7 @@
   <h1>Finance &amp; Planning</h1>
   <p>Connect this page to a database. You only do this once for each database on this computer.</p>
   <label for="cfgName">Database Name</label>
-  <input id="cfgName" list="cfgNames" placeholder="Client, Firm, LGM or Person" autocomplete="off" maxlength="40"><datalist id="cfgNames"><option value="Client"><option value="Firm"><option value="LGM"><option value="Person"></datalist>
+  <input id="cfgName" list="cfgNames" placeholder="Client, Firm, LGM or Personal" autocomplete="off" maxlength="40"><datalist id="cfgNames"><option value="Client"><option value="Firm"><option value="LGM"><option value="Personal"></datalist>
   <label for="cfgUrl">Project Address</label>
   <input id="cfgUrl" placeholder="https://your-project.supabase.co" autocomplete="off">
   <label for="cfgKey">Publishable Key</label>
@@ -427,7 +427,7 @@
       <button data-view="lists" data-g="setup">Lists</button>
       <button data-view="features" data-g="setup" title="Turn parts of the app on or off for everyone who uses this database">Features</button>
       <button data-view="connections" data-g="setup" title="Connect your banks and download transactions automatically, and bring information in from HotDocs and LEAP">Connections &amp; Sync</button>
-      <button data-view="admin" data-g="setup" class="hidden" title="Who can open each database: Client, Firm, LGM and Person">Admin Settings</button>
+      <button data-view="admin" data-g="setup" class="hidden" title="Who can open each database: Client, Firm, LGM and Personal">Admin Settings</button>
       <button data-view="activity" data-g="setup" title="Who added, changed or deleted what, and when">Activity</button>
       <button data-view="ideas" data-g="setup" title="Ideas, questions and problems saved for later">Updates &amp; Enhancements</button>
       <span class="spacer"></span><span id="subEnt"><select id="entSel" aria-label="Show one entity" title="Show one entity" class="hidden"></select></span>
@@ -1146,17 +1146,17 @@ def convert(text, opts_json='{}'):
   async function rpc(name, args) { var r = await sb.rpc(name, args || {}); if (r.error) throw r.error; return r.data || []; }
 
   // ---------- start up ----------
-  // ---------- databases: this browser can hold more than one connection, such as Person and Firm ----------
+  // ---------- databases: this browser can hold more than one connection, such as Personal and Firm ----------
   // Each is a separate database with its own sign-in and its own list of members, so only the people on Firm's or LGM's list can open it.
-  var DB_NAMES = ['Client', 'Firm', 'LGM', 'Person'];   // the order in the drop-down; Person is listed only where it is set up
-  function dbName(n) { n = String(n || '').trim(); if (/^personal$/i.test(n)) return 'Person'; return DB_NAMES.filter(function (x) { return x.toLowerCase() === n.toLowerCase(); })[0] || n; }
+  var DB_NAMES = ['Client', 'Firm', 'LGM', 'Personal'];   // the order in the drop-down; Personal is listed only where it is set up
+  function dbName(n) { n = String(n || '').trim(); if (/^person$/i.test(n)) return 'Personal'; return DB_NAMES.filter(function (x) { return x.toLowerCase() === n.toLowerCase(); })[0] || n; }
   function dbList() { var l; try { l = JSON.parse(store.get('fa_dbs') || '[]'); } catch (e) { l = []; } if (!Array.isArray(l)) l = [];
     var url = store.get('fa_url'), key = store.get('fa_key');
-    if (url && key && !l.some(function (d) { return d.url === url; })) { l.push({ name: l.length ? 'Database ' + (l.length + 1) : 'Person', url: url, key: key }); store.set('fa_dbs', JSON.stringify(l)); }
+    if (url && key && !l.some(function (d) { return d.url === url; })) { l.push({ name: l.length ? 'Database ' + (l.length + 1) : 'Personal', url: url, key: key }); store.set('fa_dbs', JSON.stringify(l)); }
     // The database called Firm until version 342 is the Client database. It is renamed once on each computer; a Firm set up after that is the firm's own.
     if (store.get('fa_firmclient') !== '1') { var fm = l.filter(function (d) { return dbName(d.name) === 'Firm'; })[0]; if (fm && !l.some(function (d) { return dbName(d.name) === 'Client'; })) { fm.name = 'Client'; store.set('fa_dbs', JSON.stringify(l)); } store.set('fa_firmclient', '1'); }
     var at = function (d) { var i = DB_NAMES.indexOf(d.name); return i < 0 ? DB_NAMES.length : i; };
-    l.forEach(function (d) { var n = dbName(d.name); if (n !== d.name && !l.some(function (x) { return x.name === n; })) d.name = n; });   // the one called Personal until now is Person
+    l.forEach(function (d) { var n = dbName(d.name); if (n !== d.name && !l.some(function (x) { return x.name === n; })) d.name = n; });   // the one called Person until version 348 is Personal
     return l.sort(function (x, y) { return at(x) - at(y); }); }
   // The project address as the app needs it, also when it was copied from a page of the Supabase site or with a path after it
   function dbUrl(v) { v = String(v || '').trim(); var m = v.match(/^https:\/\/supabase\.com\/dashboard\/project\/([a-z0-9]+)/i); if (m) return 'https://' + m[1] + '.supabase.co'; m = v.match(/^https:\/\/[^\/\s?#]+/i); return m ? m[0].toLowerCase() : v; }
@@ -1170,7 +1170,7 @@ def convert(text, opts_json='{}'):
     // The choice of database is offered only on a computer that already has more than one saved, or to an owner once signed in.
     // Everyone else has the one database they were set up with and never sees a choice. Only an owner sees the names of databases not set up on this computer.
     var owner = typeof feat !== 'undefined' && feat.role === 'owner', many = l.length > 1;
-    var left = DB_NAMES.filter(function (n) { return n !== 'Person' && !l.some(function (d) { return d.name === n; }); });
+    var left = DB_NAMES.filter(function (n) { return n !== 'Personal' && !l.some(function (d) { return d.name === n; }); });
     var row = function (d) { return '<option value="' + esc(d.url) + '"' + (d.url === cur ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }, add = function (n) { return '<option value="+' + n + '">' + n + ' (Set Up\u2026)</option>'; };
     var opts = (owner ? DB_NAMES.map(function (n) { var d = l.filter(function (x) { return x.name === n; })[0]; return d ? row(d) : left.indexOf(n) >= 0 ? add(n) : ''; }).join('') + l.filter(function (d) { return DB_NAMES.indexOf(d.name) < 0; }).map(row).join('') : l.map(row).join('')) +
       (many || owner ? '<option value="+">Add Another Database\u2026</option>' : '');
@@ -2781,7 +2781,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '347';
+  var APP_VERSION = '348';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -6101,7 +6101,7 @@ def convert(text, opts_json='{}'):
     return lnk.cli[k] || (lnk.cli[k] = window.supabase.createClient(d.url, d.key, ucId ? { global: { headers: { 'x-uc': ucId } } } : undefined)); }
   async function linkOpen(url, ucId) { var c = linkClient(url, ucId); if (!c) return null; var g = await c.auth.getSession(); return g.data && g.data.session ? c : null; }
   function linkOf(id) { return lnk.list.filter(function (k) { return k.account_id === id; })[0]; }
-  function linkDb(k) { var d = dbList().filter(function (x) { return x.url === k.db_url; })[0]; return d ? d.name : k.db_name; }
+  function linkDb(k) { var d = dbList().filter(function (x) { return x.url === k.db_url; })[0]; return d ? d.name : dbName(k.db_name); }
   function linkWrites() { return feat.role === 'owner' || feat.role === 'editor'; }
   function linkNeedsSignIn(n) { return 'Not signed in to ' + n + ' on this computer. Choose ' + n + ' in the database list, sign in, then come back here.'; }
   async function linkLoad() {
@@ -6267,7 +6267,7 @@ def convert(text, opts_json='{}'):
       catch (e) { err.textContent = /USR_MISSING/.test(fail(e)) ? 'This database does not have the user-accounts server function yet, so the password cannot be changed here.' : usrFail(e); $('pwGo').disabled = false; } }; }); }
   $('pwBtn').onclick = async function () { $('userPop').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); if (await pwForm(false)) window.alert('Your password was changed.'); };
   // ---------- the databases this computer knows: name, project address and publishable key ----------
-  function dbsHtml() { var l = dbList(), cur = store.get('fa_url'), f = adm.dbf, gone = DB_NAMES.filter(function (n) { return n !== 'Person' && !l.some(function (d) { return d.name === n; }); });
+  function dbsHtml() { var l = dbList(), cur = store.get('fa_url'), f = adm.dbf, gone = DB_NAMES.filter(function (n) { return n !== 'Personal' && !l.some(function (d) { return d.name === n; }); });
     var cp = function (v, what) { return ' <button type="button" data-dbcopy="' + esc(v) + '" aria-label="Copy the ' + what + '">Copy</button>'; };
     return '<h3 style="margin:16px 0 4px">Databases</h3><div class="sub">The project address and publishable key this computer uses for each database. Both are safe to share: a login is still needed to open anything.</div>' +
       '<table id="dbsTable" style="width:auto"><thead><tr><th>Database</th><th>Project Address</th><th>Publishable Key</th><th></th></tr></thead><tbody>' + l.map(function (d) { var b = function (a, t) { return '<button type="button" data-dbs="' + a + '" data-url="' + esc(d.url) + '">' + t + '</button>'; };

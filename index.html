@@ -263,6 +263,12 @@
   .ent-actions button { padding: 3px 10px; font-size: 13px; }
   .actions { margin-top: 8px; display: flex; gap: 8px; align-items: center; }
   button.danger { color: var(--neg); }
+  /* the buttons at the end of each row on the Lists pages: a light tint, so they read as buttons against the white rows */
+  #lsBody td button:not(.link):not(.primary) { background: var(--accent-soft); border-color: #cfe0ec; }
+  #lsBody td button:not(.link):not(.primary):hover { background: #d6e7f3; border-color: var(--accent); }
+  #lsBody td button:not(.link):not(.primary)[data-ls=del], #lsBody td button:not(.link):not(.primary).danger { background: #fbeceb; border-color: #f0cfcc; }
+  #lsBody td button:not(.link):not(.primary)[data-ls=del]:hover, #lsBody td button:not(.link):not(.primary).danger:hover { background: #f6dad7; border-color: var(--neg); }
+  #lsBody td button:not(.link):not(.primary):disabled, #lsBody td button:not(.link):not(.primary):disabled:hover { background: #f1f3f5; border-color: var(--line); color: var(--muted); cursor: not-allowed; }
   @media (max-width: 1100px) { .entry .grid { grid-template-columns: 1fr 1fr; } }
   .printonly { display: none; }
   .con-sec { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 8px; }
@@ -2781,7 +2787,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '350';
+  var APP_VERSION = '351';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

@@ -2847,7 +2847,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '357';
+  var APP_VERSION = '358';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7505,8 +7505,8 @@ def convert(text, opts_json='{}'):
         var rows = await rpc('search_all', Object.assign({ p_search: q, p_limit: entFilter === 'assigned' ? 1500 : 300 }, entArgs())); if (!$('allOut') || run !== srch.run) return;
         if (entFilter === 'assigned') { var asg = {}; accounts.forEach(function (a) { if (a.entity_id) asg[a.id] = 1; }); rows = rows.filter(function (r) { return asg[r.account_id]; }).slice(0, 300); }
         if (!rows.length) { $('allOut').innerHTML = '<div class="empty">Nothing found.</div>'; return; }
-        var h = '<div class="muted" style="margin-bottom:8px">' + (rows.length >= 300 ? 'Showing the 300 most recent matches.' : rows.length + ' matches.') + '</div><table><thead><tr><th>Date</th><th>Account</th><th>Number</th><th>Payee</th><th>Memo</th><th class="num">Amount</th></tr></thead><tbody>';
-        rows.forEach(function (r) { h += '<tr class="row" data-hit="' + esc(r.txn_id) + '" data-acct="' + esc(r.account_id) + '" tabindex="0" title="Open in ' + esc(r.account) + '"><td>' + fmtDate(r.date) + '</td><td>' + esc(r.account) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.payee) + '</td><td class="muted">' + esc(r.memo) + '</td>' + moneyCell(r.amount) + '</tr>'; });
+        var h = '<div class="muted" style="margin-bottom:8px">' + (rows.length >= 300 ? 'Showing the 300 most recent matches.' : rows.length + ' matches.') + '</div><table><thead><tr><th>Date</th><th>Payee</th><th>Number</th><th>Account</th><th>Memo</th><th class="num">Amount</th></tr></thead><tbody>';
+        rows.forEach(function (r) { h += '<tr class="row" data-hit="' + esc(r.txn_id) + '" data-acct="' + esc(r.account_id) + '" tabindex="0" title="Open in ' + esc(r.account) + '"><td>' + fmtDate(r.date) + '</td><td>' + esc(r.payee) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.account) + '</td><td class="muted">' + esc(r.memo) + '</td>' + moneyCell(r.amount) + '</tr>'; });
         $('allOut').innerHTML = h + '</tbody></table>';
         var was = srch.at && [].slice.call(document.querySelectorAll('#allOut tr[data-hit]')).filter(function (x) { return x.dataset.hit + '|' + x.dataset.acct === srch.at; })[0];
         if (was) { was.classList.add('flash'); was.scrollIntoView({ block: 'center' }); setTimeout(function () { was.classList.remove('flash'); }, 4000); }

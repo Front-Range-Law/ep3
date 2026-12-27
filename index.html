@@ -363,6 +363,8 @@
     body[data-view=accounts].m-reg #mAcctBar { display: block; }
     main { padding: 12px 12px 40px; overflow-x: auto; }
   }
+  th[draggable=true] { cursor: grab; } th.col-drag { opacity: .45; } th.col-drop-l { box-shadow: inset 3px 0 0 var(--accent); } th.col-drop-r { box-shadow: inset -3px 0 0 var(--accent); }
+  .col-reset { font-size: 12px; margin-top: 6px; }
   #mAcctBar { display: none; flex: 0 0 auto; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); } #mAcctBar button { padding: 6px 12px; }
   @media (max-width: 520px) {
     header { padding: 8px 10px; gap: 6px 6px; } header .brand { font-size: 14px; }
@@ -2405,6 +2407,56 @@ def convert(text, opts_json='{}'):
     navPaint();
   }
 
+  // ---------- columns a person can drag into their own order ----------
+  // A list named in COL_TABLES lets its column headings be dragged left or right. The order is saved for the person signed in
+  // (table user_pref), with a copy on this computer so it applies at once. The list's own code still writes its cells in the
+  // original order; the cells are moved into the person's order each time the list is drawn. Rows with merged cells are left alone.
+  var COL_TABLES = [
+    { sel: '#regTable', name: function () { return current && current.kind === 'asset' ? 'register-property' : 'register'; } },
+    { sel: '#allOut', name: function () { return 'search'; } }
+  ];
+  var colPref = { map: {}, asked: false, drag: null };
+  try { colPref.map = JSON.parse(store.get('fa_cols') || '{}') || {}; } catch (e) { colPref.map = {}; }
+  function colLabel(th) { return th.textContent.replace(/[\u25B2\u25BC]/g, '').replace(/\s+/g, ' ').trim(); }
+  function colLocked(th) { return !colLabel(th) || !!th.querySelector('input'); }
+  function colLoad() { if (colPref.asked || !sb) return; colPref.asked = true;
+    sb.from('user_pref').select('key,value').then(function (r) { if (r.error || !r.data) return; var m = {}; r.data.forEach(function (x) { if (String(x.key).indexOf('cols:') === 0 && Array.isArray(x.value)) m[x.key.slice(5)] = x.value; });
+      colPref.map = m; store.set('fa_cols', JSON.stringify(m)); colApplyAll(); }, function () { }); }
+  function colSave(name, order) { if (order) colPref.map[name] = order; else delete colPref.map[name]; store.set('fa_cols', JSON.stringify(colPref.map));
+    if (sb) sb.rpc('pref_set', { p_key: 'cols:' + name, p_value: order || null }).then(function () { }, function () { }); }
+  // the original position of every column, in the order they should be shown
+  function colOrder(head, saved) { var ths = [].slice.call(head.cells).sort(function (a, b) { return a.__ci - b.__ci; }), n = ths.length, labels = ths.map(colLabel), free = [], i;
+    for (i = 0; i < n; i++) if (!colLocked(ths[i])) free.push(i);
+    var want = []; (saved || []).forEach(function (lb) { var k = free.filter(function (x) { return labels[x] === lb && want.indexOf(x) < 0; })[0]; if (k != null) want.push(k); });
+    free.forEach(function (x) { if (want.indexOf(x) >= 0) return; var at = 0, prev = free[free.indexOf(x) - 1]; if (prev != null && want.indexOf(prev) >= 0) at = want.indexOf(prev) + 1; want.splice(at, 0, x); });   // a column the saved order does not know keeps its place beside its neighbor
+    var out = [], w = 0; for (i = 0; i < n; i++) out.push(free.indexOf(i) >= 0 ? want[w++] : i); return out; }
+  function colApply(t) { var box = document.querySelector(t.sel), table = box && box.querySelector('table'); if (!table || !table.tHead || !table.tHead.rows[0]) return;
+    var head = table.tHead.rows[0], n = head.cells.length, name = t.name(), saved = colPref.map[name], rows = [head], b, r, i;
+    for (b = 0; b < table.tBodies.length; b++) for (r = 0; r < table.tBodies[b].rows.length; r++) { var tr = table.tBodies[b].rows[r]; if (tr.cells.length === n && ![].some.call(tr.cells, function (c) { return c.colSpan > 1; })) rows.push(tr); }
+    rows.forEach(function (tr) { if (tr.cells[0].__ci == null) for (i = 0; i < n; i++) tr.cells[i].__ci = i; });
+    var order = colOrder(head, saved);
+    rows.forEach(function (tr) { var same = true; for (i = 0; i < n; i++) if (tr.cells[i].__ci !== order[i]) { same = false; break; } if (same) return;
+      var by = {}; [].forEach.call(tr.cells, function (c) { by[c.__ci] = c; }); order.forEach(function (ci) { if (by[ci]) tr.appendChild(by[ci]); }); });
+    [].forEach.call(head.cells, function (th) { var can = !colLocked(th); if (th.draggable !== can) th.draggable = can; });
+    table.__colT = t;
+    var note = box.querySelector('.col-reset');
+    if (saved && saved.length && !note) { note = document.createElement('div'); note.className = 'col-reset muted noprint'; note.innerHTML = 'The columns are in your own order. <a href="#" data-col-reset>Reset Columns</a>'; box.appendChild(note); }
+    else if ((!saved || !saved.length) && note) note.remove(); }
+  function colApplyAll() { COL_TABLES.forEach(function (t) { try { colApply(t); } catch (e) { } }); }
+  (function () {
+    var clear = function () { [].forEach.call(document.querySelectorAll('th.col-drop-l, th.col-drop-r, th.col-drag'), function (x) { x.classList.remove('col-drop-l', 'col-drop-r', 'col-drag'); }); };
+    var over = function (ev) { var d = colPref.drag, th = ev.target.closest && ev.target.closest('th'); if (!d || !th || th.closest('table') !== d.table || th.__ci === d.ci || colLocked(th)) return null; var bx = th.getBoundingClientRect(); return { th: th, after: ev.clientX > bx.left + bx.width / 2 }; };
+    document.addEventListener('dragstart', function (ev) { var th = ev.target.closest && ev.target.closest('th[draggable=true]'), table = th && th.closest('table'); if (!th || !table || !table.__colT) return; colPref.drag = { table: table, ci: th.__ci }; th.classList.add('col-drag'); try { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', colLabel(th)); } catch (e) { } });
+    document.addEventListener('dragover', function (ev) { var o = over(ev); if (!o) return; ev.preventDefault(); [].forEach.call(document.querySelectorAll('th.col-drop-l, th.col-drop-r'), function (x) { x.classList.remove('col-drop-l', 'col-drop-r'); }); o.th.classList.add(o.after ? 'col-drop-r' : 'col-drop-l'); });
+    document.addEventListener('drop', function (ev) { var o = over(ev), d = colPref.drag; if (!o) return; ev.preventDefault();
+      var head = d.table.tHead.rows[0], cur = [].filter.call(head.cells, function (th) { return !colLocked(th); }), moved = cur.filter(function (th) { return th.__ci === d.ci; })[0]; if (!moved) return;
+      cur.splice(cur.indexOf(moved), 1); cur.splice(cur.indexOf(o.th) + (o.after ? 1 : 0), 0, moved);
+      colSave(d.table.__colT.name(), cur.map(colLabel)); clear(); colPref.drag = null; colApplyAll(); });
+    document.addEventListener('dragend', function () { clear(); colPref.drag = null; });
+    document.addEventListener('click', function (ev) { var a = ev.target.closest && ev.target.closest('a[data-col-reset]'); if (!a) return; ev.preventDefault(); var box = a.closest(COL_TABLES.map(function (t) { return t.sel; }).join(',')), t = COL_TABLES.filter(function (x) { return box && box.matches(x.sel); })[0]; if (t) { colSave(t.name(), null); colApplyAll(); } });
+    try { new MutationObserver(function () { colLoad(); colApplyAll(); }).observe($('main'), { childList: true, subtree: true }); } catch (e) { }
+  })();
+
   // ---------- on a phone: choosing something in the account list shows it in place of the list; All Accounts goes back ----------
   (function () { var side = document.querySelector('.body > aside:not(#askPanel)'), touched = 0; if (!side || !$('main')) return;
     var mark = function (ev) { if (ev.target && ev.target.closest && ev.target.closest('#sideUpdate, #sideFilt, #sideDisp')) return; touched = Date.now(); };
@@ -2847,7 +2899,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '358';
+  var APP_VERSION = '359';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

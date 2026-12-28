@@ -2956,7 +2956,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '386';
+  var APP_VERSION = '387';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -8526,8 +8526,10 @@ def convert(text, opts_json='{}'):
   async function entPrint(e) { var msg = $('edPrintMsg'), pk = {}; [].slice.call(document.querySelectorAll('#edPrintBox [data-ep]')).forEach(function (c) { pk[c.dataset.ep] = c.checked; });
     if (!ENT_PRINT.some(function (x) { return pk[x[0]]; })) { msg.textContent = 'Tick at least one section.'; return; }
     var sec = function (k) { return document.querySelector('#entDetail details[data-sec="' + k + '"]'); };
-    var bsReady = function () { return bs.open === e.id && !!bs.rows && !!$('bsSheet') && !$('bsSheet').querySelector('.empty'); };   // drawn with its figures, not still adding up
-    if (pk.bs && !bsReady()) { msg.textContent = 'Getting the balance sheet\u2026'; var d = sec('bs'); if (d && !d.open) d.open = true; else if (bs.open !== e.id) openBalanceSheet(e.id);
+    var asOf = ($('edPrintDate') && $('edPrintDate').value) || today(), dated = asOf !== today(), wasAsOf = bs.asOf || today();
+    var bsReady = function () { return bs.open === e.id && bs.asOf === asOf && !!bs.rows && !!$('bsSheet') && !$('bsSheet').querySelector('.empty'); };   // drawn with its figures for that date, not still adding up
+    if (pk.bs && !bsReady()) { msg.textContent = 'Getting the balance sheet\u2026'; var d = sec('bs'); bs.asOf = asOf; if (d && !d.open) d.open = true; await new Promise(function (ok) { setTimeout(ok, 60); });
+      if (bs.open !== e.id || bs.rows) openBalanceSheet(e.id);   // opening the section starts the sheet by itself; otherwise it is started here, for the date chosen
       for (var i = 0; i < 300 && !bsReady(); i++) await new Promise(function (ok) { setTimeout(ok, 100); }); }
     if (!$('entDetail') || ent.open !== e.id) return; msg = $('edPrintMsg');
     var old = $('entPrintPanel'); if (old) old.parentNode.removeChild(old);
@@ -8537,18 +8539,25 @@ def convert(text, opts_json='{}'):
     var wrap = document.createElement('div'); wrap.className = 'entry'; out.appendChild(wrap);
     var head = $('entDetail').firstElementChild; if (head) wrap.appendChild(entPrintClean(head));
     var st = document.querySelector('#entDetail .stats'); if (st) wrap.appendChild(entPrintClean(st));
-    var stamp = document.createElement('div'); stamp.className = 'muted'; stamp.style.cssText = 'font-size:12px;margin-top:6px'; stamp.textContent = 'Printed ' + fmtDate(today()); wrap.appendChild(stamp);
+    var stamp = document.createElement('div'); stamp.style.cssText = 'font-size:13px;margin-top:6px'; stamp.innerHTML = '<strong>As of ' + esc(fmtDate(asOf)) + '</strong> <span class="muted">\u00B7 Printed ' + esc(fmtDate(today())) + '</span>'; wrap.appendChild(stamp);
+    if (dated && st && st.parentNode !== null) { var cur = wrap.querySelector('.stats'); if (cur) cur.parentNode.removeChild(cur); }   // the figures at the top are today's, so they are left off a printout for another date
+    // the ledger is drawn with only the entries up to the date while it is copied, then put back
+    var ledAll = null; if (pk.led && ol.ent === e.id && ol.ok) { var upTo = ol.rows.filter(function (r) { return String(r.txn_date || '') <= asOf; }); if (upTo.length !== ol.rows.length) { ledAll = ol.rows; ol.rows = upTo; olPaint(e); } }
     ENT_PRINT.forEach(function (x) { if (!pk[x[0]]) return; var k = x[0], d = sec(k);
       if (!d || (k === 'bs' && !bsReady())) { var no = document.createElement('div'); no.className = 'con-sec'; no.textContent = k === 'bs' ? 'The balance sheet could not be read in time. Open the Balance Sheet section, wait for its figures, and print again.' : x[1] + ' could not be read.'; wrap.appendChild(no); return; }
       var c = entPrintClean(d); if (k === 'bs' && !d.querySelector('#bsSheet') && $('bsSheet')) c.appendChild(entPrintClean($('bsSheet')));   // the sheet is open elsewhere on the page
+      if (dated && (k === 'own' || k === 'det')) { var nt = document.createElement('div'); nt.className = 'muted'; nt.style.cssText = 'font-size:12px;margin-top:6px'; nt.textContent = (k === 'own' ? 'Principals and their holdings' : 'These details') + ' are shown as they stand today, not as of ' + fmtDate(asOf) + '.'; c.appendChild(nt); }
+      if (k === 'led' && ledAll) { var ln = document.createElement('div'); ln.className = 'muted'; ln.style.cssText = 'font-size:12px;margin-top:6px'; ln.textContent = 'Entries dated after ' + fmtDate(asOf) + ' are left out (' + (ledAll.length - ol.rows.length) + ').'; c.appendChild(ln); }
       wrap.appendChild(c); });
+    if (ledAll) { ol.rows = ledAll; olPaint(e); }
     shut.forEach(function (d) { d.open = false; });
     $('main').appendChild(out); if (msg) msg.textContent = '';
-    document.body.classList.add('print-bs'); window.print(); setTimeout(function () { document.body.classList.remove('print-bs'); }, 500); }
+    document.body.classList.add('print-bs'); window.print(); setTimeout(function () { document.body.classList.remove('print-bs'); }, 500);
+    if (pk.bs && bs.asOf !== wasAsOf && bs.open === e.id) { bs.asOf = wasAsOf; openBalanceSheet(e.id); } }   // the sheet on the page goes back to the date it had
   function entDetailHtml(e, bsInside) {
     var mine = accounts.filter(function (a) { return a.entity_id === e.id; }).sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }); }), net = Number(e.assets) + Number(e.debts), s = ent.secs;
     return '<div class="entry" id="entDetail" data-id="' + esc(e.id) + '"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h4 style="margin:0;flex:1;font-size:17px">' + esc(e.name) + ' <span class="muted" style="font-weight:400;font-size:13px">' + esc(KIND_NAMES[e.kind] || '') + '</span></h4><button type="button" id="edPrint" data-help="Prints the sections of this entity that you tick: its details, balance sheet, principals and ownership ledger.">Print</button><button type="button" id="edClose"' + (ucSubject() === e ? ' class="hidden"' : '') + '>Close</button></div>' +
-      '<div id="edPrintBox" class="hidden toolbar" style="margin:8px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fafbfc"><strong>Print</strong>' + ENT_PRINT.map(function (x) { return '<label class="inline" style="font-weight:normal;margin:0"><input type="checkbox" data-ep="' + x[0] + '" style="width:auto"' + (entPrintPicks()[x[0]] ? ' checked' : '') + '> ' + x[1] + '</label>'; }).join('') + '<button type="button" class="primary" id="edPrintGo">Print Selected</button><button type="button" id="edPrintCancel">Cancel</button><span id="edPrintMsg" class="muted" role="status"></span></div>' +
+      '<div id="edPrintBox" class="hidden toolbar" style="margin:8px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fafbfc"><strong>Print</strong><label for="edPrintDate" class="inline" style="font-weight:normal;margin:0;white-space:nowrap" data-help="The date the printout is as of. The balance sheet is added up as of this date, and the ownership ledger shows the entries dated on or before it, with its totals as of then. Principals and Entity Details have no history, so they print as they stand today.">As Of <input type="date" id="edPrintDate" value="' + esc(today()) + '" style="width:auto;margin-left:4px"></label>' + ENT_PRINT.map(function (x) { return '<label class="inline" style="font-weight:normal;margin:0"><input type="checkbox" data-ep="' + x[0] + '" style="width:auto"' + (entPrintPicks()[x[0]] ? ' checked' : '') + '> ' + x[1] + '</label>'; }).join('') + '<button type="button" class="primary" id="edPrintGo">Print Selected</button><button type="button" id="edPrintCancel">Cancel</button><span id="edPrintMsg" class="muted" role="status"></span></div>' +
       '<div class="stats" style="margin:10px 0 0"><div class="stat"><div class="k">Accounts</div><div class="v">' + Number(e.account_count) + '</div></div><div class="stat"><div class="k">Assets</div><div class="v">' + money(e.assets) + '</div></div><div class="stat"><div class="k">Debts</div><div class="v">' + money(e.debts) + '</div></div><div class="stat"><div class="k">Equity</div><div class="v">' + money(net) + '</div></div></div>' +
       '<details class="con-sec" data-sec="det"' + (s.det ? ' open' : '') + '><summary>Entity Details</summary><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:10px"><div><label for="edName">Name</label><input id="edName" value="' + esc(e.name) + '" maxlength="120" style="width:320px"></div>' +
       '<div><label for="edShort" data-help="A shorter name for this entity, such as 3W Eden Baldy for 3W Eden Baldy, LLC. It is saved when you leave the box, and the entity\u2019s contact is given the same short name, which is the name shown in lists and selectors.">Short Name</label><input id="edShort" maxlength="80" style="width:200px" autocomplete="off" placeholder="Shown in Lists"></div>' +

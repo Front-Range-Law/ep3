@@ -346,6 +346,8 @@
     body.print-bs, body.print-bs #app, body.print-bs .body, body.print-bs main { display: block; height: auto; overflow: visible; background: #fff; padding: 0; }
     body.print-bs .entry { border: 0; padding: 0; }
     body.print-bs .printonly { display: block; }
+    body.print-bs #entPrintPanel { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body.print-bs #entPrintPanel .con-sec { break-inside: auto; } body.print-bs #entPrintPanel tr { break-inside: avoid; }
     body.print-bs table { border: 0; }
   }
   /* report tree */
@@ -2954,7 +2956,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '383';
+  var APP_VERSION = '384';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -8492,35 +8494,44 @@ def convert(text, opts_json='{}'):
   // Print for an entity: the ticked sections, copied from the page with the buttons and entry forms taken out and the boxes turned into plain text
   var ENT_PRINT = [['det', 'Entity Details'], ['bs', 'Balance Sheet'], ['own', 'Principals'], ['led', 'Ownership Ledger']];
   function entPrintPicks() { var pk = null; try { pk = JSON.parse(store.get('fa_entprint') || 'null'); } catch (e0) { } return pk && typeof pk === 'object' ? pk : { det: true, bs: true, own: true, led: true }; }
-  function entPrintClean(src) { var c = src.cloneNode(true), q = function (sel) { return [].slice.call(c.querySelectorAll(sel)); }, txt = function (t, bold) { var sp = document.createElement('span'); sp.textContent = t; if (bold) sp.style.fontWeight = '600'; return sp; };
-    // a cloned box loses what was typed or picked in it, so the values are read from the page itself
-    var live = [].slice.call(src.querySelectorAll('input, select, textarea')), copy = q('input, select, textarea'), val = live.map(function (el) { return el.tagName === 'SELECT' ? (el.selectedOptions[0] ? el.selectedOptions[0].textContent : '') : el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? '\u2611' : '\u2610') : el.value; });
-    copy.forEach(function (el, i) { el._pv = val[i]; });
-    q('#ownAdd + div, #ownAdd, #olForm, #olAddRow, summary[data-keep="0"], details.dev, datalist, .noprint, .error, [role="alert"]').forEach(function (el) { if (el.parentNode) el.parentNode.removeChild(el); });
-    q('details.rolepick').forEach(function (d) { var sm = d.querySelector('summary'); d.parentNode.replaceChild(txt(sm ? sm.textContent.replace(/\s+/g, ' ').trim().replace(/^Choose Roles$/, '') : ''), d); });
-    q('input, select, textarea').forEach(function (el) { if (el.type === 'hidden' || el.type === 'file' || el.type === 'search') { el.parentNode.removeChild(el); return; } el.parentNode.replaceChild(txt(el._pv == null ? '' : el._pv), el); });
+  function entPrintClean(src) { var c = src.cloneNode(true), q = function (sel) { return [].slice.call(c.querySelectorAll(sel)); };
+    // the copy keeps the look of the page: each box is drawn as a box holding its value, at the width it has on screen
+    var box = function (t, w, right, tall) { var sp = document.createElement('span'); sp.textContent = t == null ? '' : t; sp.style.cssText = 'display:inline-block;box-sizing:border-box;min-height:' + (tall || 32) + 'px;border:1px solid #c5ccd3;border-radius:6px;padding:6px 9px;background:#fff;vertical-align:middle;white-space:pre-wrap;line-height:1.3;' + (w ? 'width:' + w + 'px;max-width:100%;' : 'min-width:60px;') + (right ? 'text-align:right;' : ''); return sp; };
+    var live = [].slice.call(src.querySelectorAll('input, select, textarea, details.rolepick')), copy = q('input, select, textarea, details.rolepick');
+    copy.forEach(function (el, i) { var lv = live[i]; el._w = lv.offsetWidth; el._h = lv.offsetHeight; el._gone = lv.offsetParent === null;
+      el._pv = lv.tagName === 'SELECT' ? (lv.selectedOptions[0] ? lv.selectedOptions[0].textContent : '') : lv.tagName === 'DETAILS' ? ((lv.querySelector('summary') || lv).textContent.replace(/\s+/g, ' ').trim().replace(/^Choose Roles$/, '')) : lv.value; el._on = !!lv.checked; });
+    q('#ownAdd + div, #ownAdd, #olForm, #olAddRow, #edPrintBox, details.dev, datalist, .noprint, .error, [role="alert"], [role="status"]').forEach(function (el) { if (el.parentNode) el.parentNode.removeChild(el); });
+    q('details.rolepick').forEach(function (d) { d.parentNode.replaceChild(box(d._pv, d._w), d); });
+    q('input, select, textarea').forEach(function (el) { if (el.type === 'hidden' || el.type === 'file' || el.type === 'search' || el._gone) { el.parentNode.removeChild(el); return; }
+      if (el.type === 'checkbox' || el.type === 'radio') { if (el._on) el.setAttribute('checked', ''); else el.removeAttribute('checked'); el.checked = el._on; el.removeAttribute('name'); return; }
+      el.parentNode.replaceChild(box(el._pv, el._w, /\bnum\b/.test(el.className), el.tagName === 'TEXTAREA' ? el._h : 0), el); });
     q('button').forEach(function (el) { el.parentNode.removeChild(el); });
-    q('a').forEach(function (el) { el.parentNode.replaceChild(txt(el.textContent), el); });
+    q('a').forEach(function (el) { el.removeAttribute('href'); });
     q('details').forEach(function (d) { d.open = true; });
     q('table').forEach(function (t) { for (var pass = 0; pass < 2; pass++) { var rows = [].slice.call(t.rows).filter(function (r) { return r.cells.length > 1 && !r.querySelector('[colspan]'); }); if (!rows.length) return; var n = rows[0].cells.length;   // a column that held only buttons is now empty
-      if (!rows.every(function (r) { return r.cells.length === n && !r.cells[n - 1].textContent.trim(); })) return; rows.forEach(function (r) { r.deleteCell(n - 1); }); } });
-    q('[id]').forEach(function (el) { el.removeAttribute('id'); }); q('[style]').forEach(function (el) { el.style.background = ''; });
+      if (!rows.every(function (r) { return r.cells.length === n && !r.cells[n - 1].textContent.trim() && !r.cells[n - 1].querySelector('input'); })) return; rows.forEach(function (r) { r.deleteCell(n - 1); }); } });
+    q('[id]').forEach(function (el) { el.removeAttribute('id'); }); q('[for]').forEach(function (el) { el.removeAttribute('for'); }); if (c.removeAttribute) c.removeAttribute('id');
     return c; }
   async function entPrint(e) { var msg = $('edPrintMsg'), pk = {}; [].slice.call(document.querySelectorAll('#edPrintBox [data-ep]')).forEach(function (c) { pk[c.dataset.ep] = c.checked; });
     if (!ENT_PRINT.some(function (x) { return pk[x[0]]; })) { msg.textContent = 'Tick at least one section.'; return; }
     var sec = function (k) { return document.querySelector('#entDetail details[data-sec="' + k + '"]'); };
-    if (pk.bs && !(bs.open === e.id && $('bsSheet'))) { msg.textContent = 'Getting the balance sheet\u2026'; var d = sec('bs'); if (d && !d.open) d.open = true; else openBalanceSheet(e.id);
-      for (var i = 0; i < 100 && !(bs.open === e.id && $('bsSheet')); i++) await new Promise(function (ok) { setTimeout(ok, 100); }); }
+    var bsReady = function () { return bs.open === e.id && !!bs.rows && !!$('bsSheet') && !$('bsSheet').querySelector('.empty'); };   // drawn with its figures, not still adding up
+    if (pk.bs && !bsReady()) { msg.textContent = 'Getting the balance sheet\u2026'; var d = sec('bs'); if (d && !d.open) d.open = true; else if (bs.open !== e.id) openBalanceSheet(e.id);
+      for (var i = 0; i < 300 && !bsReady(); i++) await new Promise(function (ok) { setTimeout(ok, 100); }); }
     if (!$('entDetail') || ent.open !== e.id) return; msg = $('edPrintMsg');
     var old = $('entPrintPanel'); if (old) old.parentNode.removeChild(old);
+    // a closed section has no width to copy, so each chosen one is opened while it is copied and then put back as it was
+    var shut = []; ENT_PRINT.forEach(function (x) { var d = sec(x[0]); if (pk[x[0]] && d && !d.open) { d.open = true; if (x[0] !== 'bs') shut.push(d); } });
     var out = document.createElement('div'); out.id = 'entPrintPanel'; out.className = 'printonly';
-    out.innerHTML = '<h2 style="margin:0 0 2px">' + esc(e.name) + '</h2><div style="margin-bottom:10px">' + esc(KIND_NAMES[e.kind] || '') + ' \u00B7 Printed ' + fmtDate(today()) + '</div>';
-    var st = document.querySelector('#entDetail .stats'); if (st) out.appendChild(entPrintClean(st));
-    ENT_PRINT.forEach(function (x) { if (!pk[x[0]]) return; var k = x[0], d = sec(k), h = document.createElement('h3'); h.textContent = k === 'bs' ? 'Balance Sheet' : x[1]; h.style.cssText = 'margin:18px 0 6px;border-bottom:1px solid #999;padding-bottom:2px'; out.appendChild(h);
-      var src = k === 'bs' ? ($('bsSheet') || $('bsPanel')) : k === 'own' ? $('ownPanel') : k === 'led' ? $('olPanel') : d;
-      if (!src || (k === 'bs' && !$('bsSheet'))) { var no = document.createElement('div'); no.textContent = 'Could not be read.'; out.appendChild(no); return; }
-      var c = entPrintClean(src); if (k === 'det') { var sm = c.querySelector('summary'); if (sm) sm.parentNode.removeChild(sm); var box = document.createElement('div'); while (c.firstChild) box.appendChild(c.firstChild); c = box; }
-      out.appendChild(c); });
+    var wrap = document.createElement('div'); wrap.className = 'entry'; out.appendChild(wrap);
+    var head = $('entDetail').firstElementChild; if (head) wrap.appendChild(entPrintClean(head));
+    var st = document.querySelector('#entDetail .stats'); if (st) wrap.appendChild(entPrintClean(st));
+    var stamp = document.createElement('div'); stamp.className = 'muted'; stamp.style.cssText = 'font-size:12px;margin-top:6px'; stamp.textContent = 'Printed ' + fmtDate(today()); wrap.appendChild(stamp);
+    ENT_PRINT.forEach(function (x) { if (!pk[x[0]]) return; var k = x[0], d = sec(k);
+      if (!d || (k === 'bs' && !bsReady())) { var no = document.createElement('div'); no.className = 'con-sec'; no.textContent = k === 'bs' ? 'The balance sheet could not be read in time. Open the Balance Sheet section, wait for its figures, and print again.' : x[1] + ' could not be read.'; wrap.appendChild(no); return; }
+      var c = entPrintClean(d); if (k === 'bs' && !d.querySelector('#bsSheet') && $('bsSheet')) c.appendChild(entPrintClean($('bsSheet')));   // the sheet is open elsewhere on the page
+      wrap.appendChild(c); });
+    shut.forEach(function (d) { d.open = false; });
     $('main').appendChild(out); if (msg) msg.textContent = '';
     document.body.classList.add('print-bs'); window.print(); setTimeout(function () { document.body.classList.remove('print-bs'); }, 500); }
   function entDetailHtml(e, bsInside) {

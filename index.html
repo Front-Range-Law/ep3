@@ -2915,7 +2915,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '376';
+  var APP_VERSION = '377';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7813,13 +7813,25 @@ def convert(text, opts_json='{}'):
       (units ? '<input id="ownLabel" style="width:190px" placeholder="What they are called" value="' + esc(e.unit_label || '') + '" aria-label="Name of the units, such as shares">' : '') +
       (ol.ent === e.id && ol.ok && ol.rows.length ? '<button type="button" id="ownFromLed" data-help="Sets each principal\u2019s holding to what the Ownership Ledger adds up to: starting balances and issues, less surrenders. A principal the ledger does not name is left as it is. Use it once the ledger is complete, or after a holding was changed here by hand.">Update Ownership From Ledger</button><span class="muted" style="font-size:13px">' + ol.rows.length + (ol.rows.length === 1 ? ' Ledger Entry' : ' Ledger Entries') + '</span>' : '') + '</div>' + (own.note && own.noteFor === e.id ? own.note : '');
     h += '<table><thead><tr><th>Name</th><th>Roles</th>' + (units ? '<th class="num">' + esc(label.charAt(0).toUpperCase() + label.slice(1)) + '</th>' : '') + '<th class="num">Interest</th><th class="num">Share of Net Value</th><th></th></tr></thead><tbody>';
-    list.forEach(function (x) {
+    // grouped by role, in the order the roles are offered for this type of entity; a principal with several roles is listed once, under the first of them
+    var roleOrd = []; (ROLES_BY_KIND[e.kind] || ROLE_GROUPS).forEach(function (g) { g[1].forEach(function (r) { roleOrd.push(r); }); });
+    var roleOf = function (x) { var rs = String(x.role || '').split(/[,;]/).map(function (r) { return r.trim(); }).filter(Boolean); if (!rs.length) return ''; var hit = roleOrd.filter(function (r) { return rs.some(function (y) { return y.toLowerCase() === r.toLowerCase(); }); })[0]; return hit || rs[0]; };
+    var grpKeys = [], grp = {}; list.forEach(function (x) { var k = roleOf(x); if (!grp[k]) { grp[k] = []; grpKeys.push(k); } grp[k].push(x); });
+    var rank = function (k) { if (!k) return 9999; var i = roleOrd.map(function (r) { return r.toLowerCase(); }).indexOf(k.toLowerCase()); return i < 0 ? 5000 : i; };
+    grpKeys.sort(function (a, b) { return rank(a) - rank(b) || a.localeCompare(b); });
+    // someone who holds a position only (a manager, an agent, a signer) has no interest to state, so those boxes are left out for them
+    var ownRoles = {}; (ROLES_BY_KIND[e.kind] || ROLE_GROUPS).forEach(function (g) { if (g[0] === 'Ownership') g[1].forEach(function (r) { ownRoles[r.toLowerCase()] = 1; }); });
+    var holds = function (x) { var rs = String(x.role || '').split(/[,;]/).map(function (r) { return r.trim().toLowerCase(); }).filter(Boolean); return !rs.length || rs.some(function (r) { return ownRoles[r]; }) || Number(x.percent) > 0 || Number(x.units) > 0 || Number(x.interest_percent) > 0; };
+    var cols = units ? 6 : 5, plural = function (k) { return /s$/i.test(k) ? k : k + 's'; };
+    grpKeys.forEach(function (k) { var g = grp[k], gp = 0, gu = 0, gAny = false; g.forEach(function (x) { if (x.interest_percent != null) { gp += Number(x.interest_percent); gAny = true; } if (x.units != null) gu += Number(x.units); });
+      if (grpKeys.length > 1 || k) h += '<tr class="own-grp" data-own-grp="' + esc(k) + '" style="background:#f4f6f8;font-weight:600"><td colspan="2">' + esc(k ? (g.length === 1 ? k : plural(k)) : 'No Role') + ' <span class="muted" style="font-weight:400">(' + g.length + ')</span></td>' + (units ? '<td class="num">' + (gu ? qty(gu) : '') + '</td>' : '') + '<td class="num">' + (gAny ? pct(Math.round(gp * 10000) / 10000) : '') + '</td><td colspan="2"></td></tr>';
+    g.forEach(function (x) {
       var shownAs = ownRowDisp(x);
-      h += '<tr><td' + (shownAs !== x.owner_name ? ' title="Entered as ' + esc(x.owner_name) + '"' : '') + ' data-own-shown>' + nameLink(x, shownAs) + (x.owner_entity_id ? ' <span class="tag">Entity</span>' : '') + '</td><td>' + rolePick('rp_' + x.id, x.role, x.id, e.kind) + '</td>' +
-           (units ? '<td class="num"><input class="num own-val" data-id="' + esc(x.id) + '" style="width:130px" inputmode="decimal" value="' + esc(x.units == null ? '' : Number(x.units)) + '" aria-label="' + esc(label) + ' held by ' + esc(shownAs) + '"></td><td class="num">' + pct(x.interest_percent) + '</td>'
+      h += '<tr><td style="padding-left:22px"' + (shownAs !== x.owner_name ? ' title="Entered as ' + esc(x.owner_name) + '"' : '') + ' data-own-shown>' + nameLink(x, shownAs) + (x.owner_entity_id ? ' <span class="tag">Entity</span>' : '') + '</td><td>' + rolePick('rp_' + x.id, x.role, x.id, e.kind) + '</td>' +
+           (!holds(x) ? (units ? '<td></td><td></td>' : '<td></td>') : units ? '<td class="num"><input class="num own-val" data-id="' + esc(x.id) + '" style="width:130px" inputmode="decimal" value="' + esc(x.units == null ? '' : Number(x.units)) + '" aria-label="' + esc(label) + ' held by ' + esc(shownAs) + '"></td><td class="num">' + pct(x.interest_percent) + '</td>'
                   : '<td class="num"><input class="num own-val" data-id="' + esc(x.id) + '" style="width:110px" inputmode="decimal" value="' + esc(x.percent == null ? '' : Number(x.percent)) + '" aria-label="Percentage held by ' + esc(shownAs) + '"> %</td>') +
-           (x.share_of_net == null ? '<td></td>' : moneyCell(x.share_of_net)) + '<td class="num"><button class="danger" data-own-del="' + esc(x.id) + '">Remove</button></td></tr>';
-    });
+           (x.share_of_net == null || !holds(x) ? '<td></td>' : moneyCell(x.share_of_net)) + '<td class="num"><button class="danger" data-own-del="' + esc(x.id) + '">Remove</button></td></tr>';
+    }); });
     if (list.length) h += '<tr class="total" style="font-weight:700;background:#eef1f4"><td>Total</td><td></td>' + (units ? '<td class="num">' + qty(totU) + '</td>' : '') + '<td class="num">' + (anyP ? pct(Math.round(totP * 10000) / 10000) : '') + '</td>' + moneyCell(net) + '<td></td></tr>';
     else h += '<tr><td colspan="' + (units ? 6 : 5) + '" class="muted">No principals entered yet.</td></tr>';
     h += '</tbody></table>';
@@ -7829,8 +7841,9 @@ def convert(text, opts_json='{}'):
          '<button class="primary">Add Principal</button><button type="button" id="ownNewCon" data-help="For a principal who is not in Contacts yet. Opens a new contact, where you can look the person or company up in LEAP. Saving it brings you back here with that contact chosen.">New Contact</button><span class="error" id="ownErr" style="margin:0"></span></form><div class="muted" style="margin-top:6px;font-size:12px">Choose a name from your Principal List, your entities or anyone in Contacts' + (con.mine ? ' (this client\u2019s own contacts are listed first)' : '') + ', or pick Add a New Name to type one; new names are added to the list. For someone who is not in Contacts yet, click New Contact to add them, with a LEAP lookup, and come back here. Tick every role the person holds; the choices follow the entity type shown in the list above. Leave the interest blank for an officer, director or manager who is not an owner. <button type="button" class="link" id="ownToList">Edit Principal List</button></div></div>';
     box.innerHTML = h; $('ownBasis').value = units ? 'units' : 'percent';
     var roleSave = async function (d) { var v = roleShow(d); if (!d.dataset.row) return; var r = await sb.from('entity_owner').update({ role: v || null }).eq('id', d.dataset.row); if (r.error) { window.alert(fail(r.error)); return; }
-      own.all.forEach(function (x) { if (x.id === d.dataset.row) x.role = v || null; }); };
+      own.all.forEach(function (x) { if (x.id === d.dataset.row) x.role = v || null; }); own.roleDirty = true; };
     if (!box.dataset.wired) { box.dataset.wired = '1';
+    box.addEventListener('toggle', function (ev) { var d = ev.target; if (d && d.matches && d.matches('details.rolepick') && !d.open && own.roleDirty) { own.roleDirty = false; drawOwners(); } }, true);   // once the role choices are closed, the list regroups
     box.addEventListener('change', function (ev) { var d = ev.target.closest('details.rolepick'); if (d && ev.target.type === 'checkbox') { ev.stopPropagation(); roleSave(d); } });
     box.addEventListener('keydown', function (ev) { var t = ev.target; if (!t.classList || !t.classList.contains('rp-other') || ev.key !== 'Enter') return; ev.preventDefault(); var v = t.value.replace(/[,;]/g, ' ').trim(); if (!v) return;
       var d = t.closest('details.rolepick'), has = [].slice.call(d.querySelectorAll('input[type=checkbox]')).filter(function (c) { return c.value.toLowerCase() === v.toLowerCase(); })[0];

@@ -342,7 +342,7 @@
   .tr-fold .car { display: inline-block; width: 14px; }
   .tr-foot { display: flex; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); }
   @media print {
-    body.print-bs header, body.print-bs aside, body.print-bs main > *:not(#bsPanel):not(#plPanel):not(#lsBody):not(#trPanel):not(#regPrintPanel), body.print-bs .noprint { display: none !important; }
+    body.print-bs header, body.print-bs aside, body.print-bs main > *:not(#bsPanel):not(#plPanel):not(#lsBody):not(#trPanel):not(#regPrintPanel):not(#entPrintPanel), body.print-bs .noprint { display: none !important; }
     body.print-bs, body.print-bs #app, body.print-bs .body, body.print-bs main { display: block; height: auto; overflow: visible; background: #fff; padding: 0; }
     body.print-bs .entry { border: 0; padding: 0; }
     body.print-bs .printonly { display: block; }
@@ -2954,7 +2954,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '382';
+  var APP_VERSION = '383';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -8489,9 +8489,44 @@ def convert(text, opts_json='{}'):
     if ($('olApply')) $('olApply').onclick = async function () { this.disabled = true; var m = await olSync(e, []); ol.msg = m || '<div class="notice ok">Principals already match the ledger.</div>'; if (/were updated/.test(m)) await reloadEntities(); else olPaint(e); };
   }
   // ---------- entity detail: everything about one entity in one place ----------
+  // Print for an entity: the ticked sections, copied from the page with the buttons and entry forms taken out and the boxes turned into plain text
+  var ENT_PRINT = [['det', 'Entity Details'], ['bs', 'Balance Sheet'], ['own', 'Principals'], ['led', 'Ownership Ledger']];
+  function entPrintPicks() { var pk = null; try { pk = JSON.parse(store.get('fa_entprint') || 'null'); } catch (e0) { } return pk && typeof pk === 'object' ? pk : { det: true, bs: true, own: true, led: true }; }
+  function entPrintClean(src) { var c = src.cloneNode(true), q = function (sel) { return [].slice.call(c.querySelectorAll(sel)); }, txt = function (t, bold) { var sp = document.createElement('span'); sp.textContent = t; if (bold) sp.style.fontWeight = '600'; return sp; };
+    // a cloned box loses what was typed or picked in it, so the values are read from the page itself
+    var live = [].slice.call(src.querySelectorAll('input, select, textarea')), copy = q('input, select, textarea'), val = live.map(function (el) { return el.tagName === 'SELECT' ? (el.selectedOptions[0] ? el.selectedOptions[0].textContent : '') : el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? '\u2611' : '\u2610') : el.value; });
+    copy.forEach(function (el, i) { el._pv = val[i]; });
+    q('#ownAdd + div, #ownAdd, #olForm, #olAddRow, summary[data-keep="0"], details.dev, datalist, .noprint, .error, [role="alert"]').forEach(function (el) { if (el.parentNode) el.parentNode.removeChild(el); });
+    q('details.rolepick').forEach(function (d) { var sm = d.querySelector('summary'); d.parentNode.replaceChild(txt(sm ? sm.textContent.replace(/\s+/g, ' ').trim().replace(/^Choose Roles$/, '') : ''), d); });
+    q('input, select, textarea').forEach(function (el) { if (el.type === 'hidden' || el.type === 'file' || el.type === 'search') { el.parentNode.removeChild(el); return; } el.parentNode.replaceChild(txt(el._pv == null ? '' : el._pv), el); });
+    q('button').forEach(function (el) { el.parentNode.removeChild(el); });
+    q('a').forEach(function (el) { el.parentNode.replaceChild(txt(el.textContent), el); });
+    q('details').forEach(function (d) { d.open = true; });
+    q('table').forEach(function (t) { for (var pass = 0; pass < 2; pass++) { var rows = [].slice.call(t.rows).filter(function (r) { return r.cells.length > 1 && !r.querySelector('[colspan]'); }); if (!rows.length) return; var n = rows[0].cells.length;   // a column that held only buttons is now empty
+      if (!rows.every(function (r) { return r.cells.length === n && !r.cells[n - 1].textContent.trim(); })) return; rows.forEach(function (r) { r.deleteCell(n - 1); }); } });
+    q('[id]').forEach(function (el) { el.removeAttribute('id'); }); q('[style]').forEach(function (el) { el.style.background = ''; });
+    return c; }
+  async function entPrint(e) { var msg = $('edPrintMsg'), pk = {}; [].slice.call(document.querySelectorAll('#edPrintBox [data-ep]')).forEach(function (c) { pk[c.dataset.ep] = c.checked; });
+    if (!ENT_PRINT.some(function (x) { return pk[x[0]]; })) { msg.textContent = 'Tick at least one section.'; return; }
+    var sec = function (k) { return document.querySelector('#entDetail details[data-sec="' + k + '"]'); };
+    if (pk.bs && !(bs.open === e.id && $('bsSheet'))) { msg.textContent = 'Getting the balance sheet\u2026'; var d = sec('bs'); if (d && !d.open) d.open = true; else openBalanceSheet(e.id);
+      for (var i = 0; i < 100 && !(bs.open === e.id && $('bsSheet')); i++) await new Promise(function (ok) { setTimeout(ok, 100); }); }
+    if (!$('entDetail') || ent.open !== e.id) return; msg = $('edPrintMsg');
+    var old = $('entPrintPanel'); if (old) old.parentNode.removeChild(old);
+    var out = document.createElement('div'); out.id = 'entPrintPanel'; out.className = 'printonly';
+    out.innerHTML = '<h2 style="margin:0 0 2px">' + esc(e.name) + '</h2><div style="margin-bottom:10px">' + esc(KIND_NAMES[e.kind] || '') + ' \u00B7 Printed ' + fmtDate(today()) + '</div>';
+    var st = document.querySelector('#entDetail .stats'); if (st) out.appendChild(entPrintClean(st));
+    ENT_PRINT.forEach(function (x) { if (!pk[x[0]]) return; var k = x[0], d = sec(k), h = document.createElement('h3'); h.textContent = k === 'bs' ? 'Balance Sheet' : x[1]; h.style.cssText = 'margin:18px 0 6px;border-bottom:1px solid #999;padding-bottom:2px'; out.appendChild(h);
+      var src = k === 'bs' ? ($('bsSheet') || $('bsPanel')) : k === 'own' ? $('ownPanel') : k === 'led' ? $('olPanel') : d;
+      if (!src || (k === 'bs' && !$('bsSheet'))) { var no = document.createElement('div'); no.textContent = 'Could not be read.'; out.appendChild(no); return; }
+      var c = entPrintClean(src); if (k === 'det') { var sm = c.querySelector('summary'); if (sm) sm.parentNode.removeChild(sm); var box = document.createElement('div'); while (c.firstChild) box.appendChild(c.firstChild); c = box; }
+      out.appendChild(c); });
+    $('main').appendChild(out); if (msg) msg.textContent = '';
+    document.body.classList.add('print-bs'); window.print(); setTimeout(function () { document.body.classList.remove('print-bs'); }, 500); }
   function entDetailHtml(e, bsInside) {
     var mine = accounts.filter(function (a) { return a.entity_id === e.id; }).sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }); }), net = Number(e.assets) + Number(e.debts), s = ent.secs;
-    return '<div class="entry" id="entDetail" data-id="' + esc(e.id) + '"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h4 style="margin:0;flex:1;font-size:17px">' + esc(e.name) + ' <span class="muted" style="font-weight:400;font-size:13px">' + esc(KIND_NAMES[e.kind] || '') + '</span></h4><button type="button" id="edClose"' + (ucSubject() === e ? ' class="hidden"' : '') + '>Close</button></div>' +
+    return '<div class="entry" id="entDetail" data-id="' + esc(e.id) + '"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h4 style="margin:0;flex:1;font-size:17px">' + esc(e.name) + ' <span class="muted" style="font-weight:400;font-size:13px">' + esc(KIND_NAMES[e.kind] || '') + '</span></h4><button type="button" id="edPrint" data-help="Prints the sections of this entity that you tick: its details, balance sheet, principals and ownership ledger.">Print</button><button type="button" id="edClose"' + (ucSubject() === e ? ' class="hidden"' : '') + '>Close</button></div>' +
+      '<div id="edPrintBox" class="hidden toolbar" style="margin:8px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fafbfc"><strong>Print</strong>' + ENT_PRINT.map(function (x) { return '<label class="inline" style="font-weight:normal;margin:0"><input type="checkbox" data-ep="' + x[0] + '" style="width:auto"' + (entPrintPicks()[x[0]] ? ' checked' : '') + '> ' + x[1] + '</label>'; }).join('') + '<button type="button" class="primary" id="edPrintGo">Print Selected</button><button type="button" id="edPrintCancel">Cancel</button><span id="edPrintMsg" class="muted" role="status"></span></div>' +
       '<div class="stats" style="margin:10px 0 0"><div class="stat"><div class="k">Accounts</div><div class="v">' + Number(e.account_count) + '</div></div><div class="stat"><div class="k">Assets</div><div class="v">' + money(e.assets) + '</div></div><div class="stat"><div class="k">Debts</div><div class="v">' + money(e.debts) + '</div></div><div class="stat"><div class="k">Equity</div><div class="v">' + money(net) + '</div></div></div>' +
       '<details class="con-sec" data-sec="det"' + (s.det ? ' open' : '') + '><summary>Entity Details</summary><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:10px"><div><label for="edName">Name</label><input id="edName" value="' + esc(e.name) + '" maxlength="120" style="width:320px"></div>' +
       '<div><label for="edShort" data-help="A shorter name for this entity, such as 3W Eden Baldy for 3W Eden Baldy, LLC. It is saved when you leave the box, and the entity\u2019s contact is given the same short name, which is the name shown in lists and selectors.">Short Name</label><input id="edShort" maxlength="80" style="width:200px" autocomplete="off" placeholder="Shown in Lists"></div>' +
@@ -8522,6 +8557,10 @@ def convert(text, opts_json='{}'):
   function bsToHome() { if ($('bsHome')) { $('bsPanel').innerHTML = ''; $('bsPanel').id = 'bsSlot'; $('bsHome').id = 'bsPanel'; var d = document.querySelector('#entDetail details[data-sec="bs"]'); if (d) d.open = false; } }
   function entDetailWire(e) {
     olLoad(e);
+    $('edPrint').onclick = function () { $('edPrintBox').classList.toggle('hidden'); $('edPrintMsg').textContent = ''; };
+    $('edPrintCancel').onclick = function () { $('edPrintBox').classList.add('hidden'); };
+    $('edPrintBox').onchange = function () { var pk = {}; [].slice.call(this.querySelectorAll('[data-ep]')).forEach(function (c) { pk[c.dataset.ep] = c.checked; }); store.set('fa_entprint', JSON.stringify(pk)); };
+    $('edPrintGo').onclick = function () { entPrint(e); };
     // The Secretary of State ID (on the entity) and the EIN (in entity_tax, a table Ask Claude cannot read) are read and saved on their own.
     (async function () { if (!$('edSos') || !$('edEin')) return;
       var rs = await sb.from('entity').select('*').eq('id', e.id), rt = await sb.from('entity_tax').select('*').eq('entity_id', e.id); if (!$('edSos') || ent.open !== e.id) return;

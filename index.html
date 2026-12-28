@@ -82,7 +82,7 @@
   body:not([data-view]) header #subNav { min-height: 38px; }
   header #subNav select { background: var(--panel); color: var(--ink); border-color: var(--line); margin: 4px 0; }
   #rptBar > .seg:first-child { display: none; }   /* the three reports are chosen in the row under the top bar */
-  body[data-view=client] #main > :not(h2):not(.sub):not(#ucPanel):not(#ucOff):not(.notice) { display: none; }
+  body[data-view=client]:not(.uc-subj) #main > :not(h2):not(.sub):not(#ucPanel):not(#ucOff):not(.notice) { display: none; }
   body[data-view=entities] #ucPanel, body[data-view=entities] #ucOff { display: none; }
   #sideFilt summary, #sideDisp summary { cursor: pointer; color: var(--accent); font-size: 13px; } #sideFilt summary span, #sideDisp summary span { color: var(--muted); } #sideFilt[open] summary, #sideDisp[open] summary { margin-bottom: 8px; } #sideFilt > label, #sideDisp > label { margin-bottom: 8px; } #sideDisp { margin-top: 6px; }
   #acctSetup { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); } #acctSetup.hidden { display: none; }
@@ -1455,7 +1455,7 @@ def convert(text, opts_json='{}'):
   function ucSolo() { return !!ucSubject() && entities.length === 1; }   // the client is an entity and it is the only one: choices between entities are left out
   function ucNav() { var sj = ucSubject(), b = document.querySelector('#subNav [data-view="client"]'), eb = document.querySelector('#subNav [data-view="entities"]');
     if (b) { b.textContent = sj ? 'Client & Entity' : 'Client & Household'; b.title = sj ? 'The entity whose books are open, its principals and its matters' : 'The Ultimate Client whose books are open, its household members and its matters'; }
-    if (eb) eb.style.display = sj ? 'none' : ''; }
+    if (eb) eb.style.display = sj ? 'none' : ''; document.body.classList.toggle('uc-subj', !!sj); }
   function ucName() { var x = uc.list.filter(function (y) { return y.id === uc.cur; })[0]; return x ? x.name : ''; }
   async function ucLoad() {
     try { var r = await sb.from('ultimate_client').select('*').order('name'); if (r.error) throw r.error; uc.list = r.data || []; uc.ok = true; }
@@ -1948,11 +1948,7 @@ def convert(text, opts_json='{}'):
     var rank = function (x) { var i = HH_ROLES.indexOf(x.role); return i < 0 ? 99 : i; };
     var hh = uc.hh.slice().sort(function (a, b) { return rank(a) - rank(b) || (ucContactName(a.contact_id) < ucContactName(b.contact_id) ? -1 : 1); });
     var sj = ucSubject(), h;
-    if (sj) { var os = ownersOf(sj.id), units = sj.ownership_basis === 'units';
-      h = '<div id="hhBox" style="margin-top:12px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Principals</strong><button type="button" id="ucPrinEdit" data-help="Goes to the Principals section of ' + esc(sj.name) + ', where principals are added and their roles and interests are changed.">Add or Change Principals</button>' + (uc.msg ? '<span class="muted" id="ucMsg2">' + esc(uc.msg) + '</span>' : '') + '</div>' +
-        (os.length ? '<table id="ucPrin" style="margin-top:6px;width:auto;min-width:420px"><thead><tr><th>Name</th><th>Roles</th>' + (units ? '<th class="num">' + esc((sj.unit_label || 'units').replace(/^./, function (c) { return c.toUpperCase(); })) + '</th>' : '') + '<th class="num">Interest</th></tr></thead><tbody>' + os.map(function (o) { var nm = ownRowDisp(o);
-          return '<tr><td>' + (o.contact_id ? '<a href="#" data-hh-con="' + esc(o.contact_id) + '" title="Open this contact">' + esc(nm) + '</a>' : esc(nm)) + '</td><td>' + esc(o.role || '') + '</td>' + (units ? '<td class="num">' + qty(o.units) + '</td>' : '') + '<td class="num">' + pct(o.interest_percent) + '</td></tr>'; }).join('') + '</tbody></table>'
-          : '<div class="muted" style="margin-top:4px">No principals are recorded for ' + esc(sj.name) + ' yet.</div>'); }
+    if (sj) h = '<div id="hhBox" style="margin-top:12px">' + (uc.msg ? '<div class="muted" id="ucMsg2">' + esc(uc.msg) + '</div>' : '') + '<div id="entSlot"></div>';
     else { h = '<div id="hhBox" style="margin-top:12px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Household Members</strong>' +
       '<button type="button" id="hhAdd" data-help="Marks a contact as one of the people who make up this Household.">Add Member</button>' + (uc.msg ? '<span class="muted" id="ucMsg2">' + esc(uc.msg) + '</span>' : '') + '</div>' +
       (hh.length ? '<table id="hhTable" style="margin-top:6px;width:auto;min-width:420px"><thead><tr><th>Name</th><th>Role</th><th></th></tr></thead><tbody>' + hh.map(function (x) {
@@ -1974,7 +1970,7 @@ def convert(text, opts_json='{}'):
         (m.id ? '' : '<div id="matLookHits"></div>' + (leap.ok ? '<div class="muted" id="matLookMsg" style="font-size:12px;margin-top:4px">Looking up in ' + leap.matters.length.toLocaleString() + ' current matters read from LEAP ' + (leap.cached ? 'on ' : 'at ') + esc(leap.when) + '.</div>'
           : '<div id="matLookRow" class="muted" style="font-size:12px;margin-top:4px">To look a matter up by client, description or number, LEAP\u2019s matter list has to be read on this computer once. <button type="button" id="matLookLoad" style="padding:1px 8px;font-size:12px">Load LEAP Data</button></div>')); }
     h += '</div>';
-    if (uc.giftOk) { var gs = uc.gifts || [], gf = uc.gForm, tot = gs.reduce(function (t, g) { return t + Number(g.value || 0); }, 0);
+    if (uc.giftOk && !sj) { var gs = uc.gifts || [], gf = uc.gForm, tot = gs.reduce(function (t, g) { return t + Number(g.value || 0); }, 0);
       h += '<div id="giftBox" style="margin-top:14px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Gifts</strong><button type="button" id="giftAdd" data-help="Records a gift made by a member of this household: who gave it, who received it, what it was and what it was worth. Gifts in a HotDocs answer file come in with Import From HotDocs.">Add Gift</button></div>' +
         (gs.length ? '<table id="giftTable" style="margin-top:6px"><thead><tr><th>Date</th><th>Donor</th><th>Donee</th><th>Description</th><th class="num">Value</th><th>Source of Valuation</th><th class="num">Adjusted Basis</th><th></th></tr></thead><tbody>' + gs.map(function (g) {
           return '<tr><td>' + (g.gift_date ? fmtDate(g.gift_date) : '') + '</td><td>' + nameLink(g.donor || '') + '</td><td>' + nameLink(g.donee || '') + '</td><td>' + esc(g.description || '') + '</td><td class="num">' + (g.value != null ? money(g.value) : '') + '</td><td>' + esc(estLabel(EST_SRC, g.value_source) || g.value_source || '') + '</td><td class="num">' + (g.adjusted_basis != null ? money(g.adjusted_basis) : '') + '</td>' +
@@ -2919,7 +2915,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '373';
+  var APP_VERSION = '374';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -8448,7 +8444,7 @@ def convert(text, opts_json='{}'):
           '<div><label for="edDc" data-help="The discount, in percent, applied to the interest the client holds, for lack of control.">Control Discount, Client\u2019s Interest (%)</label><input id="edDc" data-col="discount_client" data-num="1" inputmode="decimal" style="width:120px" autocomplete="off"></div><div><label for="edDs">Control Discount, Spouse\u2019s Interest (%)</label><input id="edDs" data-col="discount_spouse" data-num="1" inputmode="decimal" style="width:120px" autocomplete="off"></div></div>') +
         '<span id="edMoreMsg" class="muted" style="font-size:13px" role="status"></span></div></details>' +
       '<details class="con-sec" data-sec="bs"' + (bsInside ? ' open' : '') + '><summary>Balance Sheet</summary><div id="' + (bsInside ? 'bsPanel' : 'bsSlot') + '"></div></details>' +
-      '<details class="con-sec" data-sec="own"' + (s.own ? ' open' : '') + '><summary>Principals (' + ownersOf(e.id).length + ')</summary><div id="ownPanel"></div></details>' +
+      '<details class="con-sec" data-sec="own"' + ((ucSubject() === e ? s.own !== false : s.own) ? ' open' : '') + '><summary>Principals (' + ownersOf(e.id).length + ')</summary><div id="ownPanel"></div></details>' +
       '<details class="con-sec" data-sec="led"' + (s.led ? ' open' : '') + '><summary>Ownership Ledger</summary><div id="olPanel"></div></details>' +
       devBox([['Database GUID (Entity)', e.id]], ' data-dev-ent="' + esc(e.id) + '"') + '<div class="con-sec" id="entFoot" style="display:flex;gap:10px;align-items:center;margin-top:14px">' + (ucSubject() === e ? histBtn('entity', e.id, e.name) + '<span class="muted" style="font-size:13px">This entity is the client, so it is not deleted from here. To remove it, delete the Ultimate Client, or first change This Client Is to A Household.</span>' : '<button type="button" class="danger" data-ent-del="' + esc(e.id) + '">Delete Entity</button>' + histBtn('entity', e.id, e.name) + '<span class="muted" style="font-size:13px">Its accounts are kept and become not assigned.</span>') + '</div></div>';
   }
@@ -8520,7 +8516,7 @@ def convert(text, opts_json='{}'):
   function drawEntities() {
     var subj = ucSubject(); if (subj && !entities.some(function (e) { return e.id === ent.open; })) ent.open = subj.id;   // an entity client opens on its own page
     var cur = entities.filter(function (e) { return e.id === ent.open; })[0]; if (!cur) ent.open = null; own.open = ent.open; var bsIn = !!cur && bs.open === cur.id;
-    var h = (subj ? '<h2>Client &amp; Entity</h2><div class="sub">' + esc(subj.name) + ' is the client. Its principals and matters are listed first, then its own sections. Use the buttons below to go straight to one. Related entities, if any, are at the bottom.</div>' +
+    var h = (subj ? '<h2>Client &amp; Entity</h2><div class="sub">' + esc(subj.name) + ' is the client. Its own sections come first and open and close with a click, then its matters. Related entities, if any, are at the bottom.</div>' +
         '<div class="toolbar" id="entJump" style="margin-bottom:10px"><span class="muted">Go To</span>' + [['det', 'Entity Details'], ['bs', 'Balance Sheet'], ['own', 'Principals'], ['led', 'Ownership Ledger'], ['acct', 'Assign Accounts']].map(function (x) { return '<button type="button" data-ent-jump="' + x[0] + '" data-help="Opens the ' + x[1] + ' section of ' + esc(subj.name) + ' further down this page.">' + x[1] + '</button>'; }).join('') + '</div>'
       : view === 'client' ? '<h2>Client &amp; Household</h2><div class="sub">The Ultimate Client whose books are open, the members of its household and its matters. Imports from HotDocs and LEAP start here.</div>'
       : '<h2>Entities</h2><div class="sub">The household, LLCs and businesses that own your accounts and property. Click an entity to see and change its details, principals, accounts and balance sheet. Use the entity selector to see one entity at a time.</div>') + (ent.note ? '<div class="notice" id="entNote">' + esc(ent.note) + '</div>' : '') + ucPanel() + (cur ? entDetailHtml(cur, bsIn) : ''); ent.note = '';
@@ -8541,7 +8537,10 @@ def convert(text, opts_json='{}'):
     h += '<h4 id="entAcctHead">Assign Accounts</h4><div class="toolbar"><input type="search" id="entQ" placeholder="Find an Account" value="' + esc(ent.q) + '" aria-label="Find an account">' +
          '<label><input type="checkbox" id="entUn"' + (ent.unassigned ? ' checked' : '') + '> Only Accounts Not Yet Assigned</label><label><input type="checkbox" id="entZero"' + (ent.hideZero ? ' checked' : '') + '> Hide Zero Balances</label></div>' +
          '<div class="toolbar"><span class="muted">With the ticked accounts:</span><select id="entBulk" aria-label="Assign ticked accounts to">' + entOptions('') + '</select><button id="entApply">Assign</button><span class="muted" id="entMsg"></span></div><div id="entAccts"></div>';
-    $('main').innerHTML = h; ucWire(); if (cur) entDetailWire(cur);
+    $('main').innerHTML = h;
+    if (subj && $('entSlot')) { if (cur === subj && $('entDetail')) $('entSlot').appendChild($('entDetail'));   // the client's own entity sits inside the client panel, above Matters
+      else { $('entSlot').innerHTML = '<div class="muted" id="entSlotNote" style="margin:6px 0">A related entity is open further down. <button type="button" id="entSlotBack">Show the Sections of ' + esc(subj.name) + '</button></div>'; $('entSlotBack').onclick = function () { ent.open = subj.id; if (bs.open) bs.open = null; drawEntities(); $('main').scrollTop = 0; }; } }
+    ucWire(); if (cur) entDetailWire(cur);
     if ($('entJump')) $('entJump').onclick = function (ev) { var b = ev.target.closest('button[data-ent-jump]'); if (!b) return; var k = b.dataset.entJump;
       var go = function () { var d = k === 'acct' ? $('entAcctHead') : document.querySelector('#entDetail details[data-sec="' + k + '"]'); if (!d) return; if (k !== 'acct' && !d.open) d.open = true; try { d.scrollIntoView({ block: 'start' }); } catch (e9) { } };
       if (k !== 'acct' && ent.open !== subj.id) { ent.open = subj.id; if (bs.open) bs.open = null; drawEntities(); k = b.dataset.entJump; var d2 = document.querySelector('#entDetail details[data-sec="' + k + '"]'); if (d2) { if (!d2.open) d2.open = true; try { d2.scrollIntoView({ block: 'start' }); } catch (e8) { } } return; }

@@ -254,6 +254,9 @@
   .entry td input { width: 100%; }
   .entry .foot { display: flex; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
   .entry .x { border: 0; background: none; color: var(--muted); font-size: 16px; padding: 2px 8px; }
+  .entry .e-pctc { display: none; }
+  .entry .bypct .e-pctc { display: table-cell; }
+  .entry .bypct .e-amt { background: #f3f5f7; color: var(--muted); }
   table.ent-table > tbody > tr > td { padding-top: 10px; padding-bottom: 10px; }
   table.ent-table > tbody > tr.ent-rest > td { border-top: 3px solid var(--ink); }
   table.ent-table > tbody > tr:last-child > td { border-bottom: 0; }
@@ -2899,7 +2902,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '361';
+  var APP_VERSION = '362';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -4909,6 +4912,7 @@ def convert(text, opts_json='{}'):
     l = l || {};
     return '<tr data-id="' + esc(l.id || '') + '"><td><input class="e-target" list="targets" placeholder="Category, or [Account] for a transfer" value="' + esc(l.target || '') + '" aria-label="Category or transfer"></td>' +
            '<td style="width:130px"><input class="e-amt num" inputmode="decimal" placeholder="Amount" value="' + (l.amount == null ? '' : esc(Number(l.amount).toFixed(2))) + '" aria-label="Line amount"></td>' +
+           '<td class="e-pctc" style="width:104px"><input class="e-pct num" inputmode="decimal" placeholder="Percent" value="' + (l.pct == null ? '' : esc(String(l.pct))) + '" aria-label="Percent of the total"></td>' +
            '<td><input class="e-memo" placeholder="Memo" value="' + esc(l.memo || '') + '" aria-label="Line memo"></td>' +
            '<td style="width:180px"><input class="e-tags tag-in" autocomplete="off" placeholder="Tags, separated by commas" value="' + esc(l.tags || '') + '" aria-label="Tags"></td>' +
            (entities.length ? '<td style="width:170px"><select class="e-ent" aria-label="Entity for this line"><option value="">Entity: Same as Account</option>' + entities.map(function (e) { return '<option' + (l.entity && l.entity.toLowerCase() === e.name.toLowerCase() ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join('') + '</select></td>' : '') +
@@ -4935,7 +4939,7 @@ def convert(text, opts_json='{}'):
       '<table><tbody id="eLines">' + lines.map(lineRow).join('') + '</tbody></table><div id="eFlight" class="hidden" style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px"></div>' +
       '<div class="toolbar" style="margin:10px 0 0;gap:10px"><label for="eSched" class="muted" style="margin:0">Repeat</label><select id="eSched" style="width:auto">' + SCHED_FREQ.map(function (f) { return '<option value="' + f[0] + '">' + f[1] + '</option>'; }).join('') + '</select>' +
       '<span id="eSchedMore" class="hidden" style="display:none;gap:10px;align-items:center"><label class="muted" style="display:flex;gap:6px;align-items:center;margin:0' + (d ? ';display:none' : '') + '"><input type="checkbox" id="eSchedNow" checked style="width:auto"> Also Enter This One Now</label><label for="eSchedEnd" class="muted" style="margin:0">Ends (Optional)</label><input type="date" id="eSchedEnd" style="width:160px"><span class="muted" id="eSchedNote"></span></span></div>' +
-      '<div class="foot"><button type="button" id="eAdd">Add a Split Line</button><span class="muted" id="eRemain"></span><span style="flex:1"></span>' +
+      '<div class="foot"><button type="button" id="eAdd">Add a Split Line</button><label for="eSplitBy" class="muted" style="margin:0;font-size:13px">Split By</label><select id="eSplitBy" style="width:auto" data-help="How the amount is divided between the lines. Amounts: type each line\u2019s amount. Percentages: type each line\u2019s share and the amounts are worked out from the total. Ownership: makes one line for each owner of the entity you pick, at that owner\u2019s interest."><option value="">Amounts</option><option value="pct">Percentages</option>' + (function () { var es = entities.filter(function (e) { return ownersOf(e.id).some(function (o) { return o.interest_percent != null && Number(o.interest_percent) > 0; }); }); return es.length ? '<optgroup label="Ownership Of">' + es.map(function (e) { return '<option value="own:' + esc(e.id) + '">' + esc(e.name) + '</option>'; }).join('') + '</optgroup>' : ''; })() + '</select><span class="muted" id="eRemain"></span><span style="flex:1"></span>' +
       '<label class="muted" style="display:flex;gap:6px;align-items:center;margin:0;font-size:13px"><input type="checkbox" id="eMem" style="width:auto"> <span id="eMemLbl">Memorize This Payee</span></label>' +
       '<span class="error" id="eErr" style="margin:0"></span><button type="button" id="eCancel">Cancel</button><button class="primary" type="submit">Save</button></div></form>';
     $('eType').value = out ? 'out' : 'in'; if (d) $('eClr').value = d.cleared || 'n';
@@ -4943,20 +4947,53 @@ def convert(text, opts_json='{}'):
       if (f === 'once') { $('eSchedNow').checked = false; $('eSchedNow').disabled = true; } else $('eSchedNow').disabled = false;
       var now = !!d || $('eSchedNow').checked; $('eSchedNote').textContent = f === 'once' ? 'Saved to the Scheduled list for the date above; nothing is entered in the register yet.' : (now ? 'This one is entered now; the next one goes on the Scheduled list.' : 'Nothing is entered now; it goes on the Scheduled list starting on the date above.'); };
     $('eSched').onchange = schedNote; $('eSchedNow').onchange = schedNote;
+    // Split By Percentages: each line carries a percent and its amount is worked out from the total; the last line takes the rounding when the percents come to 100
+    var byPct = function () { return $('eLines').classList.contains('bypct'); };
+    var pctOf = function (r) { var v = String(r.querySelector('.e-pct').value).replace(/[%,\s]/g, ''); if (v === '') return null; var n = Number(v); return isFinite(n) ? n : NaN; };
+    var calcPct = function () {
+      var t = parseAmt($('eAmt').value), sp = 0, used = [], run = 0;
+      [].slice.call(document.querySelectorAll('#eLines tr')).forEach(function (r) { var p = pctOf(r), ab = r.querySelector('.e-amt'); ab.readOnly = true; ab.tabIndex = -1; if (p != null && !isNaN(p)) { sp += p; used.push([ab, p]); } else ab.value = ''; });
+      sp = Math.round(sp * 1e6) / 1e6;
+      used.forEach(function (x, i) { if (t == null || isNaN(t)) { x[0].value = ''; return; }
+        var v = Math.round(t * x[1]) / 100; if (i === used.length - 1 && Math.abs(sp - 100) < 0.0005) v = Math.round((t - run) * 100) / 100; run = Math.round((run + v) * 100) / 100; x[0].value = v.toFixed(2); });
+      return sp;
+    };
     var remain = function () {
+      var sp = byPct() ? calcPct() : null;
       var t = parseAmt($('eAmt').value), rows = [].slice.call(document.querySelectorAll('#eLines tr')), sum = 0, any = false;
       rows.forEach(function (r) { var v = parseAmt(r.querySelector('.e-amt').value); if (v != null && !isNaN(v)) { sum += v; any = true; } });
       $('eRemain').textContent = (rows.length > 1 && t != null && !isNaN(t)) ? 'Left to assign: ' + money(t - sum) : (rows.length > 1 && any ? 'Lines add up to ' + money(sum) : '');
-      return { total: t, sum: Math.round(sum * 100) / 100, rows: rows };
+      if (sp != null && rows.length > 1) $('eRemain').textContent = Math.abs(sp - 100) < 0.0005 ? 'Percentages add up to 100%' : (sp < 100 ? 'Percent left to assign: ' : 'Over by ') + pct(Math.abs(Math.round((100 - sp) * 1e6) / 1e6));
+      return { total: t, sum: Math.round(sum * 100) / 100, rows: rows, pct: sp };
     };
     $('eAdd').onclick = function () {
       var r = remain(), left = (r.total != null && !isNaN(r.total)) ? Math.round((r.total - r.sum) * 100) / 100 : null;
       if (r.rows.length === 1 && parseAmt(r.rows[0].querySelector('.e-amt').value) == null) left = null;
-      $('eLines').insertAdjacentHTML('beforeend', lineRow({ amount: left && Math.abs(left) > 0.004 ? left : null }));
+      var lp = r.pct == null ? null : Math.round((100 - r.pct) * 1e6) / 1e6;
+      $('eLines').insertAdjacentHTML('beforeend', lineRow({ amount: left && Math.abs(left) > 0.004 ? left : null, pct: lp > 0 ? lp : null }));
       var rows = document.querySelectorAll('#eLines tr'); rows[rows.length - 1].querySelector('.e-target').focus(); remain();
     };
     $('eLines').onclick = function (ev) { var x = ev.target.closest('button.x'); if (!x) return; if (document.querySelectorAll('#eLines tr').length > 1) x.closest('tr').remove(); else x.closest('tr').querySelectorAll('input, select').forEach(function (i) { i.value = ''; }); remain(); };
     $('entryForm').oninput = remain;
+    $('eSplitBy').onchange = function () {
+      var v = this.value, tb = $('eLines'), was = byPct(), rows = [].slice.call(tb.querySelectorAll('tr')), back = function () { $('eSplitBy').value = was ? 'pct' : ''; };
+      if (v.indexOf('own:') === 0) {
+        var eid = v.slice(4), en = entities.filter(function (e) { return e.id === eid; })[0], os = ownersOf(eid).filter(function (o) { return o.interest_percent != null && Number(o.interest_percent) > 0; });
+        if (!en || !os.length) { back(); return; }
+        if (rows.filter(function (r) { return r.querySelector('.e-target').value.trim(); }).length > 1 && !window.confirm('Replace the split lines with one line for each owner of ' + en.name + '?')) { back(); return; }
+        var f = rows[0], base = { target: f.querySelector('.e-target').value.trim(), tags: f.querySelector('.e-tags').value.trim(), entity: f.querySelector('.e-ent') ? f.querySelector('.e-ent').value : '' };
+        tb.innerHTML = os.map(function (o) { var oe = o.owner_entity_id ? entities.filter(function (e) { return e.id === o.owner_entity_id; })[0] : null;
+          return lineRow({ target: base.target, tags: base.tags, memo: ownDisp(o.owner_name), entity: oe ? oe.name : base.entity, pct: Math.round(Number(o.interest_percent) * 1e6) / 1e6 }); }).join('');
+        tb.classList.add('bypct');
+      } else if (v === 'pct') {
+        if (!was) { var t = parseAmt($('eAmt').value);   // start from the amounts already on the lines
+          rows.forEach(function (r) { var am = parseAmt(r.querySelector('.e-amt').value); r.querySelector('.e-pct').value = (t && !isNaN(t) && am != null && !isNaN(am)) ? String(Math.round(am / t * 1e8) / 1e6) : ''; });
+          if (rows.length === 1) tb.insertAdjacentHTML('beforeend', lineRow({})); }
+        tb.classList.add('bypct');
+      } else { tb.classList.remove('bypct'); rows.forEach(function (r) { var ab = r.querySelector('.e-amt'); ab.readOnly = false; ab.removeAttribute('tabindex'); }); }
+      filled = false; remain();
+      if (v) { var first = [].slice.call(tb.querySelectorAll('tr')).filter(function (r) { return v === 'pct' ? !r.querySelector('.e-pct').value : !r.querySelector('.e-target').value.trim(); })[0]; if (first) first.querySelector(v === 'pct' ? '.e-pct' : '.e-target').focus(); }
+    };
     // memorized: fill in the usual details when the payee is recognized
     var filled = false, versions = [], filledAmt = null;   // filledAmt: the amount the memorized list put in the box, so an amount you typed can be told apart from it
     var untouched = function () { var rows = document.querySelectorAll('#eLines tr'); return filled || (rows.length === 1 && !rows[0].querySelector('.e-target').value.trim()); };
@@ -4969,7 +5006,7 @@ def convert(text, opts_json='{}'):
       var rows = ls.length ? ls.map(function (l) { return { target: l.target, tags: l.tags, memo: l.memo, entity: l.entity, amount: (ls.length > 1 && l.amount != null && Number(l.amount) !== 0) ? Math.round(Number(l.amount) * sg * k * 100) / 100 : null }; }) : [{}];
       if (mine && k !== 1 && rows.length > 1 && rows.every(function (r) { return r.amount != null; })) {   // a split keeps its proportions; the last line takes the rounding so the lines add up to your amount
         var want = Math.round(Math.abs(parseAmt(typed)) * 100) / 100, rest = rows.slice(0, -1).reduce(function (t, r) { return t + r.amount; }, 0); rows[rows.length - 1].amount = Math.round((want - rest) * 100) / 100; }
-      $('eLines').innerHTML = rows.map(lineRow).join(''); filled = true; remain();
+      $('eLines').innerHTML = rows.map(lineRow).join(''); $('eLines').classList.remove('bypct'); $('eSplitBy').value = ''; filled = true; remain();
     };
     var payeeChanged = function () {
       var name = $('ePayee').value.trim(); versions = memo.by[name.toLowerCase()] || [];
@@ -4992,6 +5029,11 @@ def convert(text, opts_json='{}'):
       ev.preventDefault(); var err = $('eErr'); err.textContent = '';
       var r = remain(), sgn = $('eType').value === 'out' ? -1 : 1, total = r.total, out2 = [], fresh = [];
       if (total != null && isNaN(total)) { err.textContent = 'The amount is not a number.'; return; }
+      if (r.pct != null && r.rows.length > 1) {
+        if (total == null) { err.textContent = 'Enter the amount, so the percentages can be worked out.'; return; }
+        for (var pi = 0; pi < r.rows.length; pi++) { var pr = pctOf(r.rows[pi]); if (pr != null && isNaN(pr)) { err.textContent = 'The percentage on line ' + (pi + 1) + ' is not a number.'; return; } if (pr == null && r.rows[pi].querySelector('.e-target').value.trim()) { err.textContent = 'Line ' + (pi + 1) + ' needs a percentage.'; return; } }
+        if (Math.abs(r.pct - 100) >= 0.0005) { err.textContent = 'The percentages add up to ' + pct(r.pct) + ', not 100%.'; return; }
+      }
       for (var i = 0; i < r.rows.length; i++) {
         var row = r.rows[i], target = row.querySelector('.e-target').value.trim(), amt = parseAmt(row.querySelector('.e-amt').value);
         if (!target && amt == null && r.rows.length > 1) continue;

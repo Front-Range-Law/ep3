@@ -2902,7 +2902,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '367';
+  var APP_VERSION = '368';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -8432,7 +8432,7 @@ def convert(text, opts_json='{}'):
       '<details class="con-sec" data-sec="bs"' + (bsInside ? ' open' : '') + '><summary>Balance Sheet</summary><div id="' + (bsInside ? 'bsPanel' : 'bsSlot') + '"></div></details>' +
       '<details class="con-sec" data-sec="own"' + (s.own ? ' open' : '') + '><summary>Principals (' + ownersOf(e.id).length + ')</summary><div id="ownPanel"></div></details>' +
       '<details class="con-sec" data-sec="led"' + (s.led ? ' open' : '') + '><summary>Ownership Ledger</summary><div id="olPanel"></div></details>' +
-      '<div class="con-sec" style="display:flex;gap:10px;align-items:center"><button type="button" class="danger" data-ent-del="' + esc(e.id) + '">Delete Entity</button>' + histBtn('entity', e.id, e.name) + '<span class="muted" style="font-size:13px">Its accounts are kept and become not assigned.</span></div>' + devBox([['Database GUID (Entity)', e.id]], ' data-dev-ent="' + esc(e.id) + '"') + '</div>';
+      devBox([['Database GUID (Entity)', e.id]], ' data-dev-ent="' + esc(e.id) + '"') + '<div class="con-sec" id="entFoot" style="display:flex;gap:10px;align-items:center;margin-top:14px"><button type="button" class="danger" data-ent-del="' + esc(e.id) + '">Delete Entity</button>' + histBtn('entity', e.id, e.name) + '<span class="muted" style="font-size:13px">Its accounts are kept and become not assigned.</span></div></div>';
   }
   // The balance sheet panel lives inside the open entity when it shows that entity, and below the list otherwise.
   function bsToHome() { if ($('bsHome')) { $('bsPanel').innerHTML = ''; $('bsPanel').id = 'bsSlot'; $('bsHome').id = 'bsPanel'; var d = document.querySelector('#entDetail details[data-sec="bs"]'); if (d) d.open = false; } }

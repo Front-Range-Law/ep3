@@ -2899,7 +2899,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '359';
+  var APP_VERSION = '360';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7547,7 +7547,7 @@ def convert(text, opts_json='{}'):
   var srch = { q: '', at: '', run: 0 };   // the last search and the result opened from it, so the Back arrow returns to them
   function drawSearch() {
     var again = navH.busy && srch.q;
-    $('main').innerHTML = '<h2>Search Everything</h2><div class="sub">Looks in every account for a payee, memo, check number or amount. Click a result to open it in its account\u2019s register.</div>' +
+    $('main').innerHTML = '<h2>Search Everything</h2><div class="sub">Looks in every account for a payee, memo, check number or amount. Click a result to open its entry in its account\u2019s register.</div>' +
       '<form class="toolbar" id="allForm"><input type="search" id="allQ" placeholder="For example: NorthWestern Energy, or 1542.00" aria-label="Search all accounts"><button class="primary">Search</button></form><div id="allOut"></div>';
     if (document.activeElement !== $('sideQ')) $('allQ').focus();
     $('allForm').onsubmit = async function (ev) {
@@ -7557,14 +7557,14 @@ def convert(text, opts_json='{}'):
         var rows = await rpc('search_all', Object.assign({ p_search: q, p_limit: entFilter === 'assigned' ? 1500 : 300 }, entArgs())); if (!$('allOut') || run !== srch.run) return;
         if (entFilter === 'assigned') { var asg = {}; accounts.forEach(function (a) { if (a.entity_id) asg[a.id] = 1; }); rows = rows.filter(function (r) { return asg[r.account_id]; }).slice(0, 300); }
         if (!rows.length) { $('allOut').innerHTML = '<div class="empty">Nothing found.</div>'; return; }
-        var h = '<div class="muted" style="margin-bottom:8px">' + (rows.length >= 300 ? 'Showing the 300 most recent matches.' : rows.length + ' matches.') + '</div><table><thead><tr><th>Date</th><th>Payee</th><th>Number</th><th>Account</th><th>Memo</th><th class="num">Amount</th></tr></thead><tbody>';
-        rows.forEach(function (r) { h += '<tr class="row" data-hit="' + esc(r.txn_id) + '" data-acct="' + esc(r.account_id) + '" tabindex="0" title="Open in ' + esc(r.account) + '"><td>' + fmtDate(r.date) + '</td><td>' + esc(r.payee) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.account) + '</td><td class="muted">' + esc(r.memo) + '</td>' + moneyCell(r.amount) + '</tr>'; });
+        var h = '<div class="muted" style="margin-bottom:8px">' + (rows.length >= 300 ? 'Showing the 300 most recent matches.' : rows.length + ' matches.') + '</div><table><thead><tr><th>Date</th><th>Payee</th><th>Number</th><th>Account</th><th>Category</th><th>Memo</th><th class="num">Amount</th></tr></thead><tbody>';
+        rows.forEach(function (r) { h += '<tr class="row" data-hit="' + esc(r.txn_id) + '" data-acct="' + esc(r.account_id) + '" tabindex="0" title="Open in ' + esc(r.account) + '"><td>' + fmtDate(r.date) + '</td><td>' + esc(r.payee) + '</td><td>' + esc(r.number) + '</td><td>' + esc(r.account) + '</td><td>' + esc(r.category || '') + '</td><td class="muted">' + esc(r.memo) + '</td>' + moneyCell(r.amount) + '</tr>'; });
         $('allOut').innerHTML = h + '</tbody></table>';
         var was = srch.at && [].slice.call(document.querySelectorAll('#allOut tr[data-hit]')).filter(function (x) { return x.dataset.hit + '|' + x.dataset.acct === srch.at; })[0];
         if (was) { was.classList.add('flash'); was.scrollIntoView({ block: 'center' }); setTimeout(function () { was.classList.remove('flash'); }, 4000); }
       } catch (e) { if ($('allOut') && run === srch.run) $('allOut').innerHTML = '<div class="notice">Search failed: ' + esc(fail(e)) + '</div>'; }
     };
-    var open = function (tr) { srch.at = tr.dataset.hit + '|' + tr.dataset.acct; navWatch(); goToTxn(tr.dataset.acct, tr.dataset.hit); };
+    var open = function (tr) { srch.at = tr.dataset.hit + '|' + tr.dataset.acct; navWatch(); goToTxn(tr.dataset.acct, tr.dataset.hit, true); };
     $('allOut').onclick = function (ev) { var tr = ev.target.closest('tr[data-hit]'); if (tr && !String(window.getSelection() || '').trim()) open(tr); };   // dragging across a row to copy text does not open it
     $('allOut').onkeydown = function (ev) { var tr = ev.target.closest('tr[data-hit]'); if (tr && ev.key === 'Enter') { ev.preventDefault(); open(tr); } };
     if (again) { $('allQ').value = srch.q; $('allForm').requestSubmit(); }
@@ -8679,7 +8679,7 @@ def convert(text, opts_json='{}'):
   document.addEventListener('click', async function (ev) { var a = ev.target.closest && ev.target.closest('a.go-xfer[data-go-acct]'); if (!a) return; ev.preventDefault();
     goToTxn(a.dataset.goAcct, a.dataset.goTxn); });
   // Opens an account's register at one transaction. Filters and sorting left on from before are cleared so they cannot hide it, and older entries are loaded until it is reached.
-  async function goToTxn(id, txn) {
+  async function goToTxn(id, txn, edit) {   // edit also opens the transaction's entry form
     if (!accounts.some(function (a) { return a.id === id; })) return;
     reg.acct = ''; await openAccount(id);
     var here = function () { return view === 'accounts' && current && current.id === id; }, wait = function () { return new Promise(function (ok) { setTimeout(ok, 100); }); }, tries = 0;
@@ -8694,6 +8694,7 @@ def convert(text, opts_json='{}'):
     var row = find(); if (!row) { say('The transaction was not found in this register. It may have been changed or deleted.'); return; }
     if ($('cashHead') && $('cashHead').classList.contains('shut')) $('cashTog').click();   // an investment account's cash entries can be folded away
     row.classList.add('flash'); row.scrollIntoView({ block: 'center' }); setTimeout(function () { row.classList.remove('flash'); }, 4000);
+    if (edit) { var why = await openEntry(txn); if (!here() || reg !== mine) return; if (why) say(esc(why)); else if ($('entryForm')) { $('entryForm').scrollIntoView({ block: 'center' }); if ($('ePayee')) $('ePayee').focus({ preventScroll: true }); } }
   }
   async function loadBills() {
     var r = await sb.from('bill_list').select('*').order('due_date', { ascending: true, nullsFirst: false }).order('payee'); bill.ok = !r.error; bill.list = (!r.error && r.data) || [];

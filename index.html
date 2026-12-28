@@ -2902,7 +2902,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '366';
+  var APP_VERSION = '367';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -5670,10 +5670,14 @@ def convert(text, opts_json='{}'):
     var token = function () { var v = inp.value, m = opts.single ? null : /^([\s\S]*(?:[,;]|\band\b|&))\s*([^,;&]*)$/i.exec(v); return m && !/\band\b/i.test(m[2]) ? { head: m[1].replace(/\s*$/, ' '), text: m[2].trim() } : { head: '', text: v.trim() }; };
     var paint = function () { addrMenuClose(); if (!items.length) return; var rc = inp.getBoundingClientRect(), m = document.createElement('div'); m.id = 'addrMenu'; m._own = OWN; m.setAttribute('role', 'listbox');
       m.style.left = Math.max(4, Math.min(rc.left, window.innerWidth - 380)) + 'px'; m.style.top = (rc.bottom + 2) + 'px'; m.style.minWidth = Math.max(rc.width, 340) + 'px';
-      var grp = null; m.innerHTML = items.map(function (c, i) { var g = c._used ? 'Already Used Here' : c._leap ? 'From LEAP' : 'From Your Contacts', head = g !== grp ? '<div class="am-g">' + g + '</div>' : ''; grp = g; return head + '<div class="am-i' + (i === on ? ' on' : '') + '" role="option" data-i="' + i + '">' + esc(c._name) + (c._sub ? ' <small>' + esc(c._sub) + '</small>' : '') + '</div>'; }).join('');
+      var grp = null; m.innerHTML = items.map(function (c, i) { var g = c._used ? (opts.extraLabel || 'Already Used Here') : c._leap ? 'From LEAP' : 'From Your Contacts', head = g !== grp ? '<div class="am-g">' + g + '</div>' : ''; grp = g; return head + '<div class="am-i' + (i === on ? ' on' : '') + '" role="option" data-i="' + i + '">' + esc(c._name) + (c._sub ? ' <small>' + esc(c._sub) + '</small>' : '') + '</div>'; }).join('');
       m.onmousedown = function (ev) { ev.preventDefault(); var d = ev.target.closest('.am-i'); if (d) choose(Number(d.dataset.i)); }; document.body.appendChild(m); };
     var busy = false, choose = function (i) { var c = items[i]; if (!c) return; var tk = token(); inp.value = tk.head + c._name; close(); busy = true; inp.dispatchEvent(new Event('input', { bubbles: true })); busy = false; inp.dispatchEvent(new Event('change', { bubbles: true })); if (opts.onPick) { try { opts.onPick(c._c || null, c._name); } catch (e) {} } inp.focus(); };
-    inp.addEventListener('input', function () { if (busy) return; var tk = token(), words = tk.text.toLowerCase().split(/\s+/).filter(Boolean); if (tk.text.length < 2) { close(); return; }
+    // the names the box came with (its own short list) drop down on a click or the Down arrow, as a plain list box would
+    var showAll = function () { var ex = (opts.extra || []).filter(Boolean); if (!ex.length) return false; var seen = {}; items = []; ex.slice().sort(function (a, b) { return String(a).localeCompare(String(b), undefined, { sensitivity: 'base' }); }).forEach(function (nm) { var k = String(nm).toLowerCase(); if (seen[k] || items.length >= 60) return; seen[k] = 1; items.push({ _used: true, _name: nm, _sub: '' }); }); on = -1; paint(); return true; };
+    inp.addEventListener('click', function () { if ($('addrMenu') && items.length) { close(); return; } showAll(); });
+    inp.addEventListener('keydown', function (ev) { if (ev.key === 'ArrowDown' && !(items.length && $('addrMenu')) && showAll()) { ev.preventDefault(); ev.stopImmediatePropagation(); on = 0; paint(); } });
+    inp.addEventListener('input', function () { if (busy) return; var tk = token(), words = tk.text.toLowerCase().split(/\s+/).filter(Boolean); if (tk.text.length < 2) { if (!(tk.text.length === 0 && !tk.head && showAll())) close(); return; }
       var seen = {}; items = [];
       (opts.extra || []).forEach(function (nm) { var k = String(nm || '').toLowerCase(); if (!k || seen[k] || items.length >= 6 || !words.every(function (w) { return k.indexOf(w) >= 0; }) || k === tk.text.toLowerCase()) return; seen[k] = 1; items.push({ _used: true, _name: nm, _sub: '' }); });
       var usedN = items.length;
@@ -5692,7 +5696,7 @@ def convert(text, opts_json='{}'):
   // Every box where a person's or an organization's name is typed looks in Contacts as you type. The boxes are named here and wired the first
   // time each one is clicked into, so they keep working however often their screen is redrawn. A box that came with its own short list of
   // names (the owners already in a ledger, the household for a gift) keeps those, offered first under Already Used Here.
-  var NAME_LOOK = { ownNew: { single: true }, ppName: { single: true }, olOwner: { single: true }, gfDonor: {}, gfDonee: {}, eoAtty: { single: true }, edDn: { single: true }, cnCompany: { single: true },
+  var NAME_LOOK = { ownNew: { single: true }, ppName: { single: true }, olOwner: { single: true, extraLabel: 'Principals and Names in This Ledger' }, gfDonor: {}, gfDonee: {}, eoAtty: { single: true }, edDn: { single: true }, cnCompany: { single: true },
     eoPerson: { single: true, onPick: function (c) { var sal = $('eoSalut'); if (!c || !sal || sal.value.trim()) return; var v = c.salutation || c.preferred_name || c.first_name || ''; if (v) { sal.value = v; sal.dispatchEvent(new Event('change', { bubbles: true })); } } } };
   var nameLookWire = function (ev) { var el = ev.target, o = el && el.id && NAME_LOOK[el.id]; if (!o || el.dataset.nl) return; el.dataset.nl = '1';
     var opts = Object.assign({}, o); if (el.list) { opts.extra = [].slice.call(el.list.options).map(function (x) { return x.value; }).filter(Boolean); el.removeAttribute('list'); }

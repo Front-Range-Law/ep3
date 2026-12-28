@@ -2915,7 +2915,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '375';
+  var APP_VERSION = '376';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -8361,7 +8361,9 @@ def convert(text, opts_json='{}'):
           (Math.abs(byCls.NonVoting) > 0.0000005 ? [['Voting', byCls.Voting], ['Non-Voting', byCls.NonVoting]].map(function (c) { var v = Math.round(c[1] * 1e6) / 1e6; return '<tr><td colspan="6" class="num muted">' + c[0] + '</td><td class="num' + (v < 0 ? ' neg' : '') + '">' + num(v) + '</td><td colspan="3"></td></tr>'; }).join('') : '') +
           '<tr style="font-weight:700;border-top:2px solid var(--line)"><td colspan="6">Total Outstanding</td><td class="num' + (run < -0.0000005 ? ' neg' : '') + '">' + num(run) + '</td><td colspan="3"></td></tr>' + (function () { var gap = Math.round((100 - run) * 1e6) / 1e6; return w.pct && Math.abs(gap) > 0.0000005 ? '<tr id="olGap" style="font-weight:700;color:var(--neg)"><td colspan="6">' + (gap > 0 ? 'Remaining to Reach 100%' : 'Over 100% By') + '</td><td class="num">' + num(Math.abs(gap)) + '</td><td colspan="3"></td></tr>' : ''; })() + '</tfoot></table>'
       : '<div class="muted">No ledger entries yet. Start with an Establish Starting ' + esc(w.unit) + ' entry for each ' + w.owner.toLowerCase() + ', then record each issue and surrender as it happens.</div>');
-    h += '<form id="olForm" autocomplete="off" style="margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fafbfc"><div style="font-weight:600;margin-bottom:6px">' + (ol.edit ? 'Edit Ledger Entry' : 'Add Ledger Entry') + '</div><div style="display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end">' +
+    var olShow = !!ol.edit || ol.adding === e.id;   // the entry form stays folded away until Add Ledger Entry is pressed, or an entry is being changed
+    h += '<div id="olAddRow" style="margin-top:12px"' + (olShow ? ' class="hidden"' : '') + '><button type="button" id="olAdd" data-help="Opens the form for a new ledger entry: an issue, a transfer or a surrender of an interest.">Add Ledger Entry</button></div>';
+    h += '<form id="olForm" autocomplete="off"' + (olShow ? '' : ' class="hidden"') + ' style="margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fafbfc"><div style="font-weight:600;margin-bottom:6px">' + (ol.edit ? 'Edit Ledger Entry' : 'Add Ledger Entry') + '</div><div style="display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end">' +
       '<div><label for="olOwner">' + w.owner + '</label><input id="olOwner" list="olOwners" required style="width:230px" value="' + esc(edName) + '"><datalist id="olOwners">' + Object.keys(names).sort().map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('') + '</datalist></div>' +
       '<div><label for="olDate">Transaction Date</label><input type="date" id="olDate" required style="width:auto" value="' + esc(ed.txn_date || today()) + '"></div>' +
       '<div><label for="olAct">Action</label><select id="olAct" style="width:auto">' + acts.map(function (a) { return '<option value="' + a[0] + '"' + (a[0] === (ed.action || 'Issue') ? ' selected' : '') + '>' + esc(a[1]) + '</option>'; }).join('') + '</select></div>' +
@@ -8370,7 +8372,7 @@ def convert(text, opts_json='{}'):
       '<div><label for="olQty">' + w.qty + '</label><input id="olQty" inputmode="decimal" required style="width:150px" value="' + (ed.quantity != null ? Number(ed.quantity) : '') + '"></div>' +
       '<div><label for="olStat">Certificate Status</label><select id="olStat" style="width:auto"><option value=""></option>' + OL_STATUS.map(function (s) { return '<option' + (s === ed.cert_status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>' +
       '<div style="flex:1;min-width:220px"><label for="olNote">Comments</label><input id="olNote" style="width:100%" value="' + esc(ed.comments || '') + '"></div>' +
-      '<div><button class="primary" type="submit" id="olSave">' + (ol.edit ? 'Save' : 'Add Entry') + '</button>' + (ol.edit ? ' <button type="button" id="olCancel">Cancel</button>' : '') + '</div></div><div id="olErr" role="alert" style="color:var(--neg);margin-top:6px"></div></form>';
+      '<div><button class="primary" type="submit" id="olSave">' + (ol.edit ? 'Save' : 'Add Entry') + '</button> <button type="button" id="olCancel">Cancel</button></div></div><div id="olErr" role="alert" style="color:var(--neg);margin-top:6px"></div></form>';
     // each holding's part of the entity's net value, and what is left of it after the discount typed for that owner and class
     var netVal = Number(e.assets) + Number(e.debts);
     var propVal = function (x) { var part = w.pct ? x.q / 100 : (total > 0 ? x.q / total : 0); return Math.round(netVal * part * 100) / 100; };
@@ -8403,7 +8405,8 @@ def convert(text, opts_json='{}'):
         if (r.error) { say.textContent = 'The discount was not saved: ' + fail(r.error); i.value = was == null ? '' : was; return; }
         row.discount_percent = v; if (!d) ol.disc.push(row);
         var cell = box.querySelector('[data-ol-dv="' + i.dataset.olDisc + '"]'); if (cell) cell.textContent = money(discVal(x)); var amt = box.querySelector('[data-ol-da="' + i.dataset.olDisc + '"]'); if (amt) amt.textContent = money(discAmt(x)); if ($('olDaTot')) $('olDaTot').textContent = money(sumOf(discAmt)); if ($('olDvTot')) $('olDvTot').textContent = money(sumOf(discVal)); }; });
-    if ($('olCancel')) $('olCancel').onclick = function () { ol.edit = null; olPaint(e); };
+    if ($('olCancel')) $('olCancel').onclick = function () { ol.edit = null; ol.adding = null; olPaint(e); };
+    if ($('olAdd')) $('olAdd').onclick = function () { ol.adding = e.id; $('olAddRow').classList.add('hidden'); $('olForm').classList.remove('hidden'); if ($('olForm').scrollIntoView) $('olForm').scrollIntoView({ block: 'nearest' }); var f = $('olOwner'); if (f) f.focus(); };
     $('olForm').onsubmit = async function (ev) { ev.preventDefault(); var err = $('olErr'); err.textContent = '';
       var q = Number(String($('olQty').value).replace(/[,%\s]/g, '')), name = $('olOwner').value.replace(/\s+/g, ' ').trim();
       if (!name) { err.textContent = 'Enter the ' + w.owner.toLowerCase() + '.'; return; } if (!$('olDate').value) { err.textContent = 'Enter the transaction date.'; return; }
@@ -8415,7 +8418,7 @@ def convert(text, opts_json='{}'):
       var r = ol.edit ? await sb.from('entity_owner_txn').update(vals).eq('id', ol.edit) : await sb.from('entity_owner_txn').insert(Object.assign({ entity_id: e.id }, vals));
       if (r.error) { $('olSave').disabled = false; err.textContent = fail(r.error); return; }
       var was = ol.edit ? (ol.rows.filter(function (x) { return x.id === ol.edit; })[0] || {}).owner_name : null;
-      ol.edit = null; ol.msg = ''; olLoad(e, [name, was]); };
+      ol.edit = null; ol.adding = null; ol.msg = ''; olLoad(e, [name, was]); };
     if ($('olApply')) $('olApply').onclick = async function () { this.disabled = true; var m = await olSync(e, []); ol.msg = m || '<div class="notice ok">Principals already match the ledger.</div>'; if (/were updated/.test(m)) await reloadEntities(); else olPaint(e); };
   }
   // ---------- entity detail: everything about one entity in one place ----------

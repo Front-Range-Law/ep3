@@ -1919,7 +1919,7 @@ def convert(text, opts_json='{}'):
       var sched = one(at('EPProp_Asset_706Sched_MC', i)), own = one(at('EPPRop_Owner_MC', i)) || one(at('EPProp_Owner_MC', i)), entId = one(at('EPProp_Owner_Entity_MC', i)), trId = one(at('EPProp_Owner_Trust_MC', i)), links = [], all = names(at('EPProp_Owner_All_MC', i)), ult = names(at('EPProp_BenfUlt_MC', i)), ultName = at('EPProp_BenfUlt_Name_TE', i);
       var chg = (at('EPProp_Change_OwnershipBenf_MC', i) || []).filter(function (x) { return x && x !== 'None of the Above'; }), val = at('EPProp_Asset_Value_NU', i);
       var srcA = []; grab(srcA, 'EPProp_', i); grab(srcA, 'EPPRop_', i);
-      var ownerHid = own === 'Entity' ? entId : own === 'Trust' ? trId : null, link = function (v, note, skipMain) { (Array.isArray(v) ? v : v == null ? [] : [v]).forEach(function (x) { if (!x || !byId[x] || x === ownerHid || (skipMain && (x === 'Client' || x === 'Spouse'))) return; if (!links.some(function (l) { return l.hid === x && l.note === note; })) links.push({ hid: x, note: note, name: byId[x].name }); }); };
+      var ownerHid = own === 'Entity' ? entId : own === 'Trust' ? trId : null, link = function (v, note, skipMain) { (Array.isArray(v) ? v : v == null ? [] : [v]).forEach(function (x) { if (!x || !byId[x] || x === ownerHid || (skipMain && (x === 'Client' || x === 'Spouse'))) return; var had = links.filter(function (l) { return l.hid === x; })[0]; if (!had) links.push({ hid: x, note: note, name: byId[x].name }); else if (had.note.split(', ').indexOf(note) < 0) had.note += ', ' + note; }); };
       link(at('EPProp_Owner_Others_MC', i), 'Co-Owner', true); link(at('EPProp_Owner_All_MC', i), 'Co-Owner', true); link(at('EPProp_BenfDes_MC', i), 'Designated Beneficiary'); link(at('EPProp_BenfUlt_MC', i), 'Ultimate Beneficiary');
       assets.push({ raw: srcA, name: String(desc), item: at('EPProp_ItemID_TE', i), sched: sched, goes: hdGuess(sched, desc), coll: (at('EPProp_Liab_Collateral_MC', i) || []).filter(function (x) { return x && x !== 'None of the Above'; }), value: val == null ? null : Math.abs(Number(val)), src: one(at('EPProp_Asset_Value_Source_MC', i)), own: own,
         ent: own === 'Entity' && entId && byId[entId] ? byId[entId].name : own === 'Trust' && trId && byId[trId] ? byId[trId].name : null, links: links, owners: all.length ? all : (at('EPProp_Owner_Name_TE', i) ? [at('EPProp_Owner_Name_TE', i)] : []),
@@ -1991,7 +1991,7 @@ def convert(text, opts_json='{}'):
         if (a.comm && !es.community_property) add('account_estate.community_property', 'Community Property', true, false, 'differ', { table: 'account_estate', key: 'account_id', id: id, col: 'community_property', val: true }); }
       if (a.ent && ex.acct[id] && !ex.acct[id].entity_id) add('owner', 'Owned By', a.ent, '', 'add', function (ctx) { var eid = ctx.entId[low(a.ent)]; return eid ? sb.from('account').update({ entity_id: eid }).eq('id', id).then(ctx.must) : null; });
       (a.links || []).forEach(function (l, n) { var who = (con.list || []).filter(function (x) { return low(x.full_name) === low(l.name); })[0];
-        if (who && (con.links || []).some(function (x) { return x.contact_id === who.id && x.account_id === id && x.note === l.note; })) return;
+        if (who && (con.links || []).some(function (x) { return x.contact_id === who.id && x.account_id === id && String(l.note || '').split(', ').every(function (n1) { return String(x.note || '').split(', ').indexOf(n1) >= 0; }); })) return;
         add('link' + n, l.note, l.name, '', 'add', function (ctx) { return hdLink(ctx.cidOf[l.hid] || (who && who.id), id, l.note, ctx.must); }); }); });
   }
   var HD_ENT_MORE = [['sos_id', 'Montana Secretary of State ID'], ['management_type', 'Management Type'], ['tax_status', 'Tax Status'], ['corp_type', 'Type of Corporation'], ['purpose', 'Organization Purpose'], ['contact_person', 'Contact Person'], ['contact_salutation', 'Salutation'], ['is_pllc', 'Professional LLC'], ['llc_term', 'Duration of LLC'], ['dissolution_date', 'Date of Dissolution'],
@@ -2012,7 +2012,12 @@ def convert(text, opts_json='{}'):
     var per = {}, ord = []; e.ledger.forEach(function (r) { var n = String(r.owner_name).toLowerCase(); if (!per[n]) { per[n] = { owner: r.owner_name, q: 0 }; ord.push(n); } per[n].q += (r.action === 'Surrender' ? -1 : 1) * Number(r.quantity); });
     if (ord.some(function (n) { return per[n].q < 0; })) return; var col = (e.basis || 'percent') === 'units' ? 'units' : 'percent';
     for (var i = 0; i < ord.length; i++) { var set = { entity_id: eid, owner_name: per[ord[i]].owner, sort_order: i, as_of: today() }; set[col] = Math.round(per[ord[i]].q * 1e6) / 1e6; must(await sb.from('entity_owner').insert(set)); } }
-  async function hdLink(cid, accountId, note, must) { if (cid && accountId) must(await sb.from('contact_link').insert({ id: newId(), contact_id: cid, account_id: accountId, note: note })); }
+  // A contact is tied to an account once. When the tie is already there, what this file adds is joined to its note.
+  async function hdLink(cid, accountId, note, must) { if (!cid || !accountId) return;
+    var r = await sb.from('contact_link').select('id,note').eq('contact_id', cid).eq('account_id', accountId); must(r); var old = (r.data || [])[0];
+    if (!old) { must(await sb.from('contact_link').insert({ id: newId(), contact_id: cid, account_id: accountId, note: note })); return; }
+    var have = String(old.note || '').split(', ').filter(Boolean), extra = String(note || '').split(', ').filter(function (x) { return x && have.indexOf(x) < 0; });
+    if (extra.length) must(await sb.from('contact_link').update({ note: have.concat(extra).join(', ') }).eq('id', old.id)); }
   // a trustee or an authorized agent named in the file: the contact with that name, or a new one, tied to the entity's contact
   async function hdNamed(name, title, entContactId, code, ctx) { var lowN = String(name).trim().toLowerCase(), who = (con.list || []).filter(function (x) { return String(x.full_name || '').trim().toLowerCase() === lowN; })[0], cid = who ? who.id : ctx.named[lowN];
     if (!cid) { cid = newId(); ctx.named[lowN] = cid; var org = !!hdKindFromName(name); ctx.must(await sb.from('contact').insert({ id: cid, full_name: name, contact_nature: org ? 'Corp' : 'Indiv', title: title || null, contact_role: code === 'TRTE' ? 'TRTE' : null, is_archived: false, source_system: 'HotDocs' })); }
@@ -3196,7 +3201,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '388';
+  var APP_VERSION = '389';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

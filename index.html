@@ -2915,7 +2915,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '377';
+  var APP_VERSION = '378';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -8293,7 +8293,7 @@ def convert(text, opts_json='{}'):
   var KIND_HOTDOCS = { corporation: 'Corp', estate: 'Estate', govt: 'Govt', indiv: 'Indiv', indivfid: 'IndivFid', llc: 'LLC', llp: 'LLP', lpshp: 'LPshp', household: 'H&W', partnership: 'Pshp', trust: 'Trust', unincorp: 'Unincorp' };
   function kindOptions(cur) { return KIND_PICK.concat(cur && KIND_PICK.indexOf(cur) < 0 && KIND_NAMES[cur] ? [cur] : []).map(function (k) { return '<option value="' + k + '"' + (cur === k ? ' selected' : '') + '>' + KIND_NAMES[k] + (KIND_PICK.indexOf(k) < 0 ? ' (Older Type)' : '') + '</option>'; }).join(''); }
   function kindContactNature(k) { return k === 'trust' ? 'Trust' : k === 'govt' ? 'Govt' : k === 'indiv' || k === 'indivfid' ? 'Indiv' : 'Corp'; }
-  var ent = { q: '', unassigned: false, hideZero: store.get('fa_enthidezero') !== '0', open: null, secs: { det: true, own: true, acc: false } };
+  var ent = { q: '', unassigned: true, hideZero: store.get('fa_enthidezero') !== '0', open: null, secs: { det: true, own: true, acc: false } };
   // Every entity is also a contact: an entity without one is tied to the contact of the same name, or a contact is created for it.
   async function entSyncContacts() {
     if (ent.syncing) return; ent.syncing = true;
@@ -8598,7 +8598,7 @@ def convert(text, opts_json='{}'):
       if (ent.hideZero && !q && Math.abs(acctValue(a)) < 0.005) return false;
       return true;
     });
-    if (!list.length) { $('entAccts').innerHTML = '<div class="empty">No accounts match.</div>'; return; }
+    if (!list.length) { $('entAccts').innerHTML = '<div class="empty">' + (ent.unassigned && !ent.q && accounts.length ? 'Every account shown here is already assigned. Untick Only Accounts Not Yet Assigned to see the assigned ones' + (ent.hideZero ? ', and Hide Zero Balances to include accounts at zero' : '') + '.' : 'No accounts match.') + '</div>'; return; }
     var h = '<table><thead><tr><th style="width:34px"><input type="checkbox" id="entAll" aria-label="Tick all"></th><th>Account</th><th>Type</th><th class="num">Value</th><th>Entity</th></tr></thead><tbody>';
     list.forEach(function (a) {
       h += '<tr><td><input type="checkbox" class="pick" value="' + esc(a.id) + '" aria-label="Tick ' + esc(a.name) + '"></td><td>' + esc(a.name) + '</td><td class="muted">' + esc(labelFor(a.kind)) + '</td>' + moneyCell(acctValue(a)) +

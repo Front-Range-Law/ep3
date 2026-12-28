@@ -2956,7 +2956,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '385';
+  var APP_VERSION = '386';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -8506,8 +8506,8 @@ def convert(text, opts_json='{}'):
   var ENT_PRINT = [['det', 'Entity Details'], ['bs', 'Balance Sheet'], ['own', 'Principals'], ['led', 'Ownership Ledger']];
   function entPrintPicks() { var pk = null; try { pk = JSON.parse(store.get('fa_entprint') || 'null'); } catch (e0) { } return pk && typeof pk === 'object' ? pk : { det: true, bs: true, own: true, led: true }; }
   function entPrintClean(src) { var c = src.cloneNode(true), q = function (sel) { return [].slice.call(c.querySelectorAll(sel)); };
-    // the copy keeps the look of the page: each box is drawn as a box holding its value, at the width it has on screen
-    var box = function (t, w, right, tall) { var sp = document.createElement('span'); sp.textContent = t == null ? '' : t; sp.style.cssText = 'display:inline-block;box-sizing:border-box;min-height:' + (tall || 32) + 'px;border:1px solid #c5ccd3;border-radius:6px;padding:6px 9px;background:#fff;vertical-align:middle;white-space:pre-wrap;line-height:1.3;' + (w ? 'width:' + w + 'px;max-width:100%;' : 'min-width:60px;') + (right ? 'text-align:right;' : ''); return sp; };
+    // the copy keeps the layout of the page: each box becomes its value as plain text, in the space the box has on screen, with no frame around it
+    var box = function (t, w, right, tall) { var sp = document.createElement('span'); sp.textContent = t == null ? '' : t; sp.className = 'pv'; sp.style.cssText = 'display:inline-block;box-sizing:border-box;padding:2px 0;vertical-align:middle;white-space:pre-wrap;line-height:1.3;font-weight:600;' + (tall ? 'min-height:' + tall + 'px;' : '') + (w ? 'width:' + w + 'px;max-width:100%;' : 'min-width:60px;') + (right ? 'text-align:right;' : ''); return sp; };
     var live = [].slice.call(src.querySelectorAll('input, select, textarea, details.rolepick')), copy = q('input, select, textarea, details.rolepick');
     copy.forEach(function (el, i) { var lv = live[i]; el._w = lv.offsetWidth; el._h = lv.offsetHeight; el._gone = lv.offsetParent === null;
       el._pv = lv.tagName === 'SELECT' ? (lv.selectedOptions[0] ? lv.selectedOptions[0].textContent : '') : lv.tagName === 'DETAILS' ? ((lv.querySelector('summary') || lv).textContent.replace(/\s+/g, ' ').trim().replace(/^Choose Roles$/, '')) : lv.value; el._on = !!lv.checked; });

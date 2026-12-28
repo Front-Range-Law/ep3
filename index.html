@@ -2902,7 +2902,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '364';
+  var APP_VERSION = '365';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -6903,6 +6903,24 @@ def convert(text, opts_json='{}'):
     sets.forEach(function (line) { var w = line.split(' '); w.forEach(function (x) { if (!m[x]) m[x] = w[0]; }); }); return m; })();
   // Two contacts with a relationship recorded between them (parent and child, spouses, employer and staff) are different people, so that pair is never offered as a duplicate.
   function dupIgnored() { var m = {}; (con.rels || []).forEach(function (x) { if (x.contact_id_a && x.contact_id_b) m[x.contact_id_a < x.contact_id_b ? x.contact_id_a + '|' + x.contact_id_b : x.contact_id_b + '|' + x.contact_id_a] = 1; }); return m; }
+  // Contacts already on the list that a new contact being typed may duplicate. A name match, the same email address or the same LEAP card counts;
+  // a shared phone number alone does not (people at one firm share its main line), but it is named when the name also matches.
+  function conLikeNew(v, notId) {
+    var full = dupNorm(v.full), words = full.split(' ').filter(function (w) { return w && !/^(jr|sr|ii|iii|iv)$/.test(w); }), fa = dupNorm(String(v.first || '').split(/\s+/)[0]) || (v.ind ? words[0] || '' : ''), la = dupNorm(v.last) || (v.ind && words.length > 1 ? words[words.length - 1] : ''), sa = dupNorm(v.suffix);
+    var nick = function (f) { return DUP_NICK[f] || f; }, alike = function (a, b) { return !!a && !!b && (a === b || nick(a) === nick(b) || (a.length >= 3 && b.length >= 3 && (a.indexOf(b) === 0 || b.indexOf(a) === 0)) || (a.length === 1 && b.charAt(0) === a) || (b.length === 1 && a.charAt(0) === b)); };
+    var out = [];
+    (con.list || []).forEach(function (c) { if (c.id === notId) return; var why = [], cInd = !c.contact_nature || c.contact_nature === 'Indiv';
+      var names = [c.full_name, c.short_name].concat((con.aliases || []).filter(function (a) { return a.contact_id === c.id; }).map(function (a) { return a.alias_name; })).map(dupNorm);
+      if (full.length > 2 && names.indexOf(full) >= 0) why.push('Same name');
+      else if (v.ind && cInd && fa && la && dupNorm(c.last_name) === la && (!sa || !dupNorm(c.suffix) || sa === dupNorm(c.suffix))) { var f1 = dupNorm(String(c.first_name || '').split(/\s+/)[0]), f2 = dupNorm(String(c.preferred_name || '').split(/\s+/)[0]); if (f1 === fa) why.push('Same first and last name'); else if (alike(fa, f1) || alike(fa, f2)) why.push('Similar name'); }
+      else if (!v.ind && !cInd && full) { var b = dupNorm(c.full_name), sh = full.length <= b.length ? full : b, lg = full.length <= b.length ? b : full; if (sh !== lg && sh.length >= 8 && sh.indexOf(' ') > 0 && lg.indexOf(sh + ' ') === 0) why.push('Similar name'); }
+      var named = why.length > 0;
+      var em = [c.email_work, c.email_home, c.email_other].map(function (x) { return String(x || '').trim().toLowerCase(); }).filter(Boolean); if (v.emails.some(function (x) { return em.indexOf(x) >= 0; })) why.push('Same email');
+      var ph = [c.phone_work_main, c.phone_work_direct, c.phone_home, c.phone_mobile].map(function (x) { return String(x || '').replace(/\D/g, '').slice(-10); }).filter(function (x) { return x.length === 10; }); if (named && v.phones.some(function (x) { return ph.indexOf(x) >= 0; })) why.push('Same phone number');
+      if (v.cardG && c.leap_card_guid === v.cardG && (v.personG ? c.leap_person_guid === v.personG : !cInd)) why.push('Same LEAP card');
+      if (why.length) out.push({ c: c, why: why }); });
+    return out.sort(function (a, b) { return b.why.length - a.why.length || (a.c.is_archived ? 1 : 0) - (b.c.is_archived ? 1 : 0) || conLabel(a.c).localeCompare(conLabel(b.c)); }).slice(0, 8);
+  }
   function dupGroups() {
     var list = con.list.filter(function (c) { return !c.is_archived; }), parent = {}, why = {}, seen = {}, skip = dupIgnored();
     var find = function (x) { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
@@ -7036,7 +7054,7 @@ def convert(text, opts_json='{}'):
     var curFirm = empl ? empl.contact_id_b : (byName ? byName.id : (r.company_name ? '__other__' : ''));
     var staff = e.isNew ? [] : staffOf(r.id);
     var h = '<form class="entry" id="conForm" autocomplete="off"><h4 style="display:flex;align-items:center;gap:12px"><span id="cnHead" style="flex:1">' + (e.isNew ? 'New Contact' : esc(r.full_name || 'Contact')) + (r.leap_card_guid ? ' <span class="muted" id="cnLeapTag" style="font-size:12px;font-weight:400" title="LEAP card ID ' + esc(r.leap_card_guid) + (r.leap_person_guid ? '\nLEAP person ID ' + esc(r.leap_person_guid) : '') + '">Linked to LEAP card' + (leapByG()[r.leap_card_guid] ? ': ' + esc(leapByG()[r.leap_card_guid].n) : '') + '</span>' : '') + '</span>' + (e.isNew ? '' : conCopyBtn(r.id)) + '<button type="submit" class="primary" data-close="0" id="cnSaveTop" style="padding:3px 12px;font-size:13px;font-weight:400">Save</button><button type="submit" data-close="1" id="cnSaveCloseTop" style="padding:3px 10px;font-size:13px;font-weight:400">Save &amp; Close</button>' + (e.isNew ? '<button type="submit" data-close="2" id="cnSaveNewTop" style="padding:3px 10px;font-size:13px;font-weight:400" data-help="Saves this contact and opens a blank form for the next one, so you can keep adding contacts.">Save &amp; New</button>' : '') + '<button type="button" id="cnCancelTop" style="padding:3px 10px;font-size:13px;font-weight:400">Cancel</button>' + (r.entity_id && entities.some(function (x) { return x.id === r.entity_id; }) ? '<button type="button" id="cnEntGo" style="padding:3px 10px;font-size:13px;font-weight:400" data-help="Opens the entity this contact belongs to, with its principals, ledger and details.">Open Entity</button>' : '') + '<span aria-hidden="true" style="width:1px;height:20px;background:var(--line)"></span><button type="button" id="cnSecAll" style="padding:3px 10px;font-size:13px;font-weight:400">Expand All Sections</button><button type="button" id="cnFold" aria-expanded="true" style="padding:3px 10px;font-size:13px;font-weight:400">Collapse</button></h4><div id="cnBody">' + (e.isNew ? '' : leapStatus(r)) + (e.copyOf ? '<div class="notice" id="cnCopyNote" style="margin:0 0 10px">This is a copy of ' + esc(e.copyOf) + '. Change the name and anything else that differs, then click Save.</div>' : '') +
-      '<div id="cnLeapRow" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 10px;padding:8px 10px;background:#f3f6f9;border-radius:6px">' + leapRowInner() + '</div><div class="ins-grid">' +
+      '<div id="cnLeapRow" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 10px;padding:8px 10px;background:#f3f6f9;border-radius:6px">' + leapRowInner() + '</div>' + (e.isNew ? '<div id="cnDupBox" role="status"></div>' : '') + '<div class="ins-grid">' +
       s('cnNature', 'Type of Contact', codeOpts('ContactNature', r.contact_nature, false), 220) + s('cnRole', 'Role', codeOpts('ContactRole', r.contact_role), 200) +
       '<div style="position:relative"><label for="cnXrSum" data-help="A contact can hold more than one role, such as a relative who is also your accountant. Role is the main one; tick any others here. The Contacts list shows them all, and the Role filter finds the contact under each.">Other Roles</label><details id="cnXr"><summary id="cnXrSum" style="width:220px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">None</summary>' +
         '<div style="position:absolute;z-index:20;top:100%;left:0;width:260px;max-height:280px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.14);padding:6px 10px">' +
@@ -7175,6 +7193,17 @@ def convert(text, opts_json='{}'):
       if ($('cnLeapLoad')) $('cnLeapLoad').onclick = function () { leapCardsPick().then(function (n) { if (!n || !$('cnLeapRow')) return; $('cnLeapRow').innerHTML = leapRowInner(); wireLeapRow(); if ($('cnLeap')) $('cnLeap').focus(); },
         function (er) { var m = $('cnLeapMsg'); if (m) { m.textContent = (er && er.message) || String(er); m.style.color = 'var(--neg)'; } }); }; };
     wireLeapRow();
+    // a new contact is checked against the list as it is typed, and again when it is saved
+    var dupRead = function () { var val = function (id) { return $(id) ? $(id).value.trim() : ''; }, ind = $('cnNature').value === 'Indiv', lc = e.leapCardObj || null, lp = lc && lc.t === 'P' && (lc.p || []).length === 1 ? lc.p[0] : null;
+      return { ind: ind, full: val('cnFull') || (ind ? [val('cnFirst'), val('cnMiddle'), val('cnLast')].filter(Boolean).join(' ') : ''), first: ind ? val('cnFirst') : '', last: ind ? val('cnLast') : '', suffix: ind ? val('cnSuffix') : '',
+        emails: ['cnEmWork', 'cnEmHome', 'cnEmOther'].map(function (id) { return val(id).toLowerCase(); }).filter(Boolean), phones: ['cnPhWork', 'cnPhDirect', 'cnPhHome', 'cnPhMobile'].map(function (id) { return val(id).replace(/\D/g, '').slice(-10); }).filter(function (x) { return x.length === 10; }),
+        cardG: lc ? lc.g || '' : '', personG: lp ? lp.g || '' : '' }; };
+    var dupShow = function () { var box = $('cnDupBox'); if (!box) return; var hits = conLikeNew(dupRead(), r.id), ad = {}; con.addrs.forEach(function (a) { if (a.is_primary || !ad[a.contact_id]) ad[a.contact_id] = a; });
+      box.innerHTML = !hits.length ? '' : '<div class="notice" id="cnDupNote" style="margin:0 0 10px"><strong>' + (hits.length === 1 ? 'This Contact May Already Be on the List' : 'These Contacts May Already Be on the List') + '</strong><table style="margin-top:6px"><tbody>' +
+        hits.map(function (h) { var c = h.c, a = ad[c.id] || {}; return '<tr><td><strong>' + esc(conLabel(c)) + '</strong>' + (c.is_archived ? ' <span class="muted">(Archived)</span>' : '') + '</td><td class="muted">' + esc([c.title, c.company_name].filter(Boolean).join(', ')) + '</td><td>' + esc(c.phone_mobile || c.phone_work_direct || c.phone_work_main || c.phone_home || '') + '</td><td>' + esc(c.email_work || c.email_home || c.email_other || '') + '</td><td>' + esc([a.city, a.state].filter(Boolean).join(', ')) + '</td><td class="muted">' + esc(h.why.join(', ')) + '</td><td><button type="button" data-dup-open="' + esc(c.id) + '" style="padding:2px 9px;font-size:12px" data-help="Leaves this new contact without saving it and opens the one already on the list.">Open This One</button></td></tr>'; }).join('') +
+        '</tbody></table><div class="muted" style="font-size:12px;margin-top:4px">If it is a different person or organization, carry on; you will be asked once more when you save.</div></div>'; };
+    if (e.isNew) { var dupT = null; $('conForm').addEventListener('input', function () { clearTimeout(dupT); dupT = setTimeout(dupShow, 250); }); $('conForm').addEventListener('change', function () { clearTimeout(dupT); dupShow(); });
+      $('cnDupBox').onclick = function (ev) { var b = ev.target.closest('[data-dup-open]'); if (!b || !leave()) return; openContact(b.dataset.dupOpen); }; dupShow(); }
     var bizMsg = document.createElement('div'); bizMsg.className = 'muted'; bizMsg.id = 'cnBizMsg'; bizMsg.style.cssText = 'flex-basis:100%;font-size:12px'; $('cnFull').closest('.ins-grid').appendChild(bizMsg);
     var bizHint = function () { bizMsg.textContent = ($('cnNature').value !== 'Indiv' && addrLookup.key()) ? 'Start typing the business name to look it up; picking one fills in the name, address, phone and website.' : ''; };
     bizHint(); $('cnNature').addEventListener('change', bizHint);
@@ -7293,6 +7322,8 @@ def convert(text, opts_json='{}'):
         if (!vals.full_name) { err.textContent = ind ? 'Enter a first or last name, or a full name.' : 'A name is needed.'; (ind ? $('cnFirst') : $('cnFull')).focus(); return; }
         if (vals.web_work && !bankUrl(vals.web_work)) { err.textContent = 'That website address does not look right. Use something like www.example.com.'; return; }
         if (vals.web_bio && !bankUrl(vals.web_bio)) { err.textContent = 'That bio web page address does not look right. Use something like www.example.com/people/name.'; return; }
+        if (e.isNew) { var dHits = conLikeNew(dupRead(), r.id), dKey = dHits.map(function (h) { return h.c.id; }).join(',');
+          if (dHits.length && e.dupOk !== dKey) { if (!window.confirm((dHits.length === 1 ? 'This contact may already be on the list:' : 'These contacts may already be on the list:') + '\n\n' + dHits.map(function (h) { return conLabel(h.c) + (h.c.is_archived ? ' (Archived)' : '') + ': ' + h.why.join(', '); }).join('\n') + '\n\nAdd ' + (vals.full_name || 'this') + ' as a new contact anyway?')) { err.textContent = ''; dupShow(); return; } e.dupOk = dKey; } }
         err.textContent = 'Saving...';
         var must = function (x) { if (x.error) throw x.error; };
         var leapCard = e.isNew ? '' : leapCardOf(r), leapChanges = [], addrText = function (list) { return list.filter(function (a) { return a.street1 || a.po_box || a.city; }).map(addrLine).sort().join(' / '); };

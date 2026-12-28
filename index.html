@@ -371,6 +371,7 @@
   }
   th[draggable=true] { cursor: grab; } th.col-drag { opacity: .45; } th.col-drop-l { box-shadow: inset 3px 0 0 var(--accent); } th.col-drop-r { box-shadow: inset -3px 0 0 var(--accent); }
   .col-reset { font-size: 12px; margin-top: 6px; }
+  details.addtop { margin: 6px 0 2px; } details.addtop > summary { cursor: pointer; list-style: none; padding: 7px 16px; font-weight: 600; color: var(--accent); } details.addtop > summary::-webkit-details-marker { display: none; } details.addtop[open] > summary { border-bottom: 1px solid var(--line); } details.addtop .acct { padding-left: 30px; }
   #mAcctBar { display: none; flex: 0 0 auto; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); } #mAcctBar button { padding: 6px 12px; }
   @media (max-width: 520px) {
     header { padding: 8px 10px; gap: 6px 6px; } header .brand { font-size: 14px; }
@@ -2561,6 +2562,10 @@ def convert(text, opts_json='{}'):
       html += '</div>';
     });
     if (entFilter === 'assigned' && !mine.length) html = '<div class="acct muted" style="cursor:default;white-space:normal"><span class="name" style="white-space:normal">No accounts are assigned to an entity yet. Open an account and use Assign to an Entity, or use Planning, Entities.</span></div>' + html;
+    // one Add Account at the top of the list: any kind of account can be added from here, including the first of its kind
+    if (!q) html = '<details class="addtop" id="acctAddTop"><summary title="Add a bank account, an investment account, property, a loan, an insurance policy or any other kind of account">+ Add Account</summary>' +
+      [['bank', 'Bank Account'], ['cash', 'Cash Account'], ['credit_card', 'Credit Card'], ['investment', 'Investment Account'], ['asset', 'Property or Other Asset'], ['liability', 'Loan or Other Obligation']].map(function (k) { return '<div class="acct addrow" data-add-acct="' + k[0] + '" role="button" tabindex="0" title="' + esc(ADD_ACCT[k[0]][2]) + '"><span class="name">' + k[1] + '</span></div>'; }).join('') +
+      '<div class="acct addrow" data-add-policy="1" role="button" tabindex="0" title="Add an insurance policy of any type"><span class="name">Insurance Policy</span></div></details>' + html;
     $('acctList').innerHTML = html;
     if ($('bfFrom') && bill.fromFill) bill.fromFill();   // the Pay From list on an open bill follows the filters
   }
@@ -3201,7 +3206,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '390';
+  var APP_VERSION = '391';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

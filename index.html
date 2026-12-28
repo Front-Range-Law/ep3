@@ -1269,7 +1269,7 @@ def convert(text, opts_json='{}'):
       if (!accounts.length) { $('main').innerHTML = uc.list.length > 1 ? '<div class="notice">' + esc(ucName()) + ' has no accounts yet. Use Add Account in the list at the left to start.</div>' : '<div class="notice">This database has no accounts yet. To add the first one, choose Setup, Lists, Accounts, then Add Account.</div>'; }
       await featLoad();
       if (feat.ready && !feat.role) { noAccess(session); return; }
-      await loadEntities(); drawSidebar(); setView(uc.land ? 'client' : 'accounts'); uc.land = false; dlCounts(); recMarksLoad(); askStore.resume(); loadFirms(); loadLists(); loadMemorized(); loadScheduled(); loadBills().then(billFromLink, billFromLink); titleLoad(); linkStart();
+      await loadEntities(); drawSidebar(); setView('client'); (function () { var b = document.querySelector('#subNav button[data-view="client"]'); if (!b || !navOpen(b)) setView('accounts'); })(); uc.land = false;   /* the app opens on Planning; Accounts when Planning is switched off */ dlCounts(); recMarksLoad(); askStore.resume(); loadFirms(); loadLists(); loadMemorized(); loadScheduled(); loadBills().then(billFromLink, billFromLink); titleLoad(); linkStart();
     } catch (e) { $('main').innerHTML = '<div class="notice">Could not load accounts: ' + esc(fail(e)) + '</div>'; }
   }
 
@@ -2915,7 +2915,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '374';
+  var APP_VERSION = '375';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

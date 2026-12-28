@@ -84,6 +84,7 @@
   #rptBar > .seg:first-child { display: none; }   /* the three reports are chosen in the row under the top bar */
   body[data-view=client]:not(.uc-subj) #main > :not(h2):not(.sub):not(#ucPanel):not(#ucOff):not(.notice) { display: none; }
   body[data-view=entities] #ucPanel, body[data-view=entities] #ucOff { display: none; }
+  body:not(.dev-on) details.dev { display: none; }   /* Developer sections show only for a person who has turned them on for themself */
   #sideFilt summary, #sideDisp summary { cursor: pointer; color: var(--accent); font-size: 13px; } #sideFilt summary span, #sideDisp summary span { color: var(--muted); } #sideFilt[open] summary, #sideDisp[open] summary { margin-bottom: 8px; } #sideFilt > label, #sideDisp > label { margin-bottom: 8px; } #sideDisp { margin-top: 6px; }
   #acctSetup { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); } #acctSetup.hidden { display: none; }
   @media (max-width: 1100px) { header .brand #appVer { display: none; } #navGroups button { padding: 7px 9px; } header #dbSel { max-width: 120px; } }
@@ -448,7 +449,7 @@
     <button class="ghost" id="updBtn" title="Checks for a newer version of the app now and loads it if there is one">Update</button>
     <div class="user-menu">
       <button type="button" id="userBtn" aria-haspopup="true" aria-expanded="false" aria-label="Your sign-in and Sign Out" title="Your sign-in and Sign Out"></button>
-      <div id="userPop" class="hidden"><div class="who" id="who"></div><button type="button" id="navReset" class="hidden">Reset Menu Order</button><button type="button" id="pwBtn">Change Password</button><button type="button" id="signOut">Sign Out</button></div>
+      <div id="userPop" class="hidden"><div class="who" id="who"></div><button type="button" id="navReset" class="hidden">Reset Menu Order</button><label id="devWrap" class="hidden inline" style="display:none;gap:6px;align-items:center;padding:6px 10px;font-weight:400" data-help="Shows the Developer sections, with record identifiers, on contacts and entities. The choice is yours alone: it follows your sign-in and does not change what anyone else sees."><input type="checkbox" id="devChk" style="width:auto"> Show Developer Sections</label><button type="button" id="pwBtn">Change Password</button><button type="button" id="signOut">Sign Out</button></div>
     </div>
     <nav id="subNav" aria-label="Section">
       <button data-view="accounts" data-g="accounts" class="on">Registers</button>
@@ -1269,7 +1270,7 @@ def convert(text, opts_json='{}'):
       if (!accounts.length) { $('main').innerHTML = uc.list.length > 1 ? '<div class="notice">' + esc(ucName()) + ' has no accounts yet. Use Add Account in the list at the left to start.</div>' : '<div class="notice">This database has no accounts yet. To add the first one, choose Setup, Lists, Accounts, then Add Account.</div>'; }
       await featLoad();
       if (feat.ready && !feat.role) { noAccess(session); return; }
-      await loadEntities(); drawSidebar(); setView('client'); (function () { var b = document.querySelector('#subNav button[data-view="client"]'); if (!b || !navOpen(b)) setView('accounts'); })(); uc.land = false;   /* the app opens on Planning; Accounts when Planning is switched off */ dlCounts(); recMarksLoad(); askStore.resume(); loadFirms(); loadLists(); loadMemorized(); loadScheduled(); loadBills().then(billFromLink, billFromLink); titleLoad(); linkStart();
+      await loadEntities(); drawSidebar(); setView('client'); (function () { var b = document.querySelector('#subNav button[data-view="client"]'); if (!b || !navOpen(b)) setView('accounts'); })(); uc.land = false;   /* the app opens on Planning; Accounts when Planning is switched off */ dlCounts(); recMarksLoad(); askStore.resume(); loadFirms(); loadLists(); loadMemorized(); loadScheduled(); loadBills().then(billFromLink, billFromLink); titleLoad(); linkStart(); devLoad();
     } catch (e) { $('main').innerHTML = '<div class="notice">Could not load accounts: ' + esc(fail(e)) + '</div>'; }
   }
 
@@ -2915,7 +2916,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '379';
+  var APP_VERSION = '380';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3935,6 +3936,15 @@ def convert(text, opts_json='{}'):
   }
   // ---------- developer area: record ids, shown at the bottom of contact and entity records ----------
   function devRows(rows) { return rows.map(function (x) { var v = x[1] == null ? '' : String(x[1]); return '<tr><td style="white-space:nowrap;padding-right:14px" class="muted">' + esc(x[0]) + '</td><td style="font-family:Consolas,Menlo,monospace;font-size:13px;user-select:all">' + (v ? esc(v) : '<span class="muted" style="font-family:inherit">None</span>') + '</td><td>' + (v ? '<button type="button" data-copy="' + esc(v) + '" style="padding:1px 8px;font-size:12px">Copy</button>' : '') + '</td></tr>'; }).join(''); }
+  // Developer sections are off for everyone until an owner turns them on for themself (kept with that person's sign-in in user_pref)
+  var dev = { on: false, local: false };
+  function devPaint() { var own = feat.role === 'owner', w = $('devWrap'); document.body.classList.toggle('dev-on', own && dev.on); if (w) { w.classList.toggle('hidden', !own); w.style.display = own ? 'flex' : 'none'; $('devChk').checked = dev.on; } }
+  async function devLoad() { dev.on = false; dev.local = false;
+    try { var r = await sb.from('user_pref').select('key,value').eq('key', 'dev'); if (r.error) throw r.error; dev.on = (r.data || []).some(function (x) { return x.key === 'dev' && x.value === true; }); }
+    catch (e) { dev.local = true; dev.on = store.get('fa_dev') === '1'; }   // a database without the personal-choices step: kept on this computer instead
+    devPaint(); }
+  document.addEventListener('change', function (ev) { if (!ev.target || ev.target.id !== 'devChk') return; dev.on = ev.target.checked; devPaint();
+    if (dev.local) store.set('fa_dev', dev.on ? '1' : '0'); else sb.rpc('pref_set', { p_key: 'dev', p_value: dev.on ? true : null }).then(function (r) { if (r && r.error) { dev.local = true; store.set('fa_dev', dev.on ? '1' : '0'); } }, function () { }); });
   function devBox(rows, attrs) { return '<details class="con-sec dev"' + (attrs || '') + ' style="margin-top:14px"><summary style="cursor:pointer;font-weight:600" data-help="Record identifiers used to match this record with the database and with LEAP. Nothing here can be edited.">Developer</summary><table style="margin-top:8px;width:auto"><tbody>' + devRows(rows) + '</tbody></table></details>'; }
   document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('button[data-copy]'); if (!b) return; ev.preventDefault();
     var done = function () { var t = b.textContent; b.textContent = 'Copied'; setTimeout(function () { b.textContent = t; }, 1200); };
@@ -6448,7 +6458,7 @@ def convert(text, opts_json='{}'):
     return gone;
   }
   async function featLoad() {
-    try { var r = await rpc('app_features'); if (Array.isArray(r)) r = r[0]; feat.off = featMoved(r && r.off); feat.role = r && r.role; feat.ready = true; feat.missing = false; try { dbPaint(); } catch (e0) {} }
+    try { var r = await rpc('app_features'); if (Array.isArray(r)) r = r[0]; feat.off = featMoved(r && r.off); feat.role = r && r.role; feat.ready = true; feat.missing = false; try { dbPaint(); } catch (e0) {} try { devPaint(); } catch (e1) {} }
     catch (e) { feat.off = {}; feat.ready = false; feat.missing = /schema cache|Could not find the function/i.test(fail(e)); }
     featApply();
   }

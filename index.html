@@ -2899,7 +2899,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '360';
+  var APP_VERSION = '361';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -8667,6 +8667,7 @@ def convert(text, opts_json='{}'):
   var BILL_STATUS = { to_initiate: 'To Initiate', initiated: 'Initiated', cleared: 'Paid', cancelled: 'Cancelled' };
   var bill = { list: [], accts: [], sites: {}, ok: true, paid: false, cancelled: false, allAccts: false, form: null, open: null, sel: {}, note: '' };
   var billBank = function (inst, name) { var t = (inst || '') + ' ' + (name || ''); return BILL_BANKS.filter(function (k) { return k.match.test(t); })[0] || null; };
+  var billInst = function (a) { return (bill.sites[a.id] || {}).institution || a.institution; };   // the institution is kept in the account's bank details
   var billLoc = function (a) { return a && (a.kind === 'liability' || a.kind === 'credit_card'); };
   // The bank site for an account: the website saved in its bank details, or the sign-in page of Wells Fargo or First Interstate when the account is at one of them.
   function bankSite(acctId) { var a = bill.accts.filter(function (x) { return x.id === acctId; })[0], d = bill.sites[acctId] || {}, k = a ? billBank(d.institution || a.institution, a.name) : null;
@@ -8706,7 +8707,9 @@ def convert(text, opts_json='{}'):
   }
   function billAccts(locOnly, keep, listed) {   // accounts a bill can be paid from: Wells Fargo and First Interstate bank accounts and lines of credit
     var by = {}; if (listed) accounts.forEach(function (a) { by[a.id] = a; });   // listed: only the accounts the Account list's filters let through, unless Show All Accounts is ticked
-    return bill.accts.filter(function (a) { if (a.id === keep) return true; if (listed && !bill.allAccts ? (by[a.id] ? !acctListed(by[a.id]) : a.is_closed) : a.is_closed) return false; if (locOnly ? !billLoc(a) : !(a.kind === 'bank' || billLoc(a))) return false; return bill.allAccts || !!billBank(a.institution, a.name); });
+    var ok = function (a, any) { if (a.id === keep) return true; if (listed && !bill.allAccts ? (by[a.id] ? !acctListed(by[a.id]) : a.is_closed) : a.is_closed) return false; if (locOnly ? !billLoc(a) : !(a.kind === 'bank' || billLoc(a))) return false; return any || bill.allAccts || !!billBank(billInst(a), a.name); };
+    var out = bill.accts.filter(function (a) { return ok(a, false); });
+    return locOnly || out.some(function (a) { return a.id !== keep; }) ? out : bill.accts.filter(function (a) { return ok(a, true); });   // when no account is at Wells Fargo or First Interstate, Pay From offers the other banks instead of an empty list
   }
   function drawBills() {
     $('main').innerHTML = '<h2>Bills To Pay</h2><div class="sub">Bills waiting to be paid at the bank. The app does not pay them or move money: click Pay At to open the bank\u2019s sign-in page, set up the payment there, then click Mark Initiated to enter it in the register. A bill leaves this list once its payment clears or you click Mark Paid.</div>' +
@@ -8796,7 +8799,7 @@ def convert(text, opts_json='{}'):
   }
   function paintBillForm() {
     var box = $('billForm'); if (!box) return; var f = bill.form; if (!f) { box.innerHTML = ''; return; }
-    var opt = function (list, sel, blank) { return (blank ? '<option value="">' + blank + '</option>' : '<option value="">Choose an Account</option>') + list.map(function (a) { var k = billBank(a.institution, a.name); return '<option value="' + esc(a.id) + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.name) + (billLoc(a) ? ' (Line of Credit)' : '') + (k ? '' : ' \u2014 Other Bank') + '</option>'; }).join(''); };
+    var opt = function (list, sel, blank) { return (blank ? '<option value="">' + blank + '</option>' : '<option value="">Choose an Account</option>') + list.map(function (a) { var k = billBank(billInst(a), a.name); return '<option value="' + esc(a.id) + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.name) + (billLoc(a) ? ' (Line of Credit)' : '') + (k ? '' : ' \u2014 Other Bank') + '</option>'; }).join(''); };
     if (!f.id && f.auto_pay == null) { var mAuto = memo.by && memo.by[String(f.payee || '').trim().toLowerCase()]; f.auto_pay = !!(mAuto && mAuto.some(function (v) { return v.auto_pay; })); }   // a new bill for a payee memorized as Auto Paid starts out that way
     var split = Array.isArray(f.splits) && f.splits.length > 0;
     var pays = billAccts(false, f.pay_from_id, true), locs = billAccts(true, f.fund_from_id).filter(function (a) { return a.id !== f.pay_from_id; });

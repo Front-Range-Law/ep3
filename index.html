@@ -3275,7 +3275,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '405';
+  var APP_VERSION = '406';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3527,7 +3527,9 @@ def convert(text, opts_json='{}'):
     var c = pt.client ? (m[pt.client] || 0) : 0, s = pt.spouse ? (m[pt.spouse] || 0) : 0, o = Math.max(0, 1 - c - s); if (o < 0.00005) o = 0;
     return { c: c, s: s, o: o };
   }
-  function estOwnerOpts() { var pt = estParties(), C = pt.client ? ownShow(pt.client) : 'Client', S = pt.spouse ? ownShow(pt.spouse) : 'Spouse';
+  // The name an owner goes by on the Ownership line: the contact's Salutation, then preferred or first name; the short owner name when the owner is not a contact.
+  function estOwnSal(n) { var c = insuredShort(n); return c && c !== n ? c : ownShow(n); }
+  function estOwnerOpts() { var pt = estParties(), C = pt.client ? estOwnSal(pt.client) : 'Client', S = pt.spouse ? estOwnSal(pt.spouse) : 'Spouse';
     return [['Client', 'Owned By ' + C], ['Spouse', 'Owned By ' + S], ['Both', 'Owned By ' + C + ' & ' + S], ['ClientWithOthr', 'Owned By ' + C + ' With Other(s)'], ['SpouseWithOthr', 'Owned By ' + S + ' With Other(s)'], ['BothWithOthr', 'Owned By ' + C + ' & ' + S + ' With Others'], ['Entity', 'Owned By Entity (100%)'], ['Trust', 'Owned By Trust (100%)'], ['Othr', 'Owned By Other (Not Client or Spouse)'], ['Unknown', 'Unknown']]; }
   function estOwnerDerived(a, sh) { if (a.entity_id) return 'Entity'; if (!sh) return 'Unknown'; var c = sh.c > 0.00005, s = sh.s > 0.00005, o = sh.o > 0.00005;
     return c && s && o ? 'BothWithOthr' : c && s ? 'Both' : c && o ? 'ClientWithOthr' : s && o ? 'SpouseWithOthr' : c ? 'Client' : s ? 'Spouse' : o ? 'Othr' : 'Unknown'; }
@@ -3539,6 +3541,7 @@ def convert(text, opts_json='{}'):
   async function loadEstate() {
     var a = current; if (!a || !$('estBox')) return;
     est = { acct: a.id, row: null, ok: true, editing: false, valuing: false, hist: [] };
+    if (!(con.list || []).length) { try { await loadContacts(); } catch (e) { /* the owner's short name is shown instead */ } if (current !== a) return; }
     var r = await sb.from('account_estate').select('*').eq('account_id', a.id);
     if (!current || current.id !== a.id || !$('estBox')) return;
     if (r.error) est.ok = false; else est.row = (r.data || [])[0] || null;

@@ -3206,7 +3206,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '395';
+  var APP_VERSION = '396';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3742,7 +3742,7 @@ def convert(text, opts_json='{}'):
   }
   // ---------- Property Details: the address, legal description and other facts of a real property record ----------
   var rp = { acct: null, row: null, ok: true, editing: false }, rpTable = null;   // rpTable: whether this database has the Property Details table (null until first asked)
-  var RP_TYPES = ['Agricultural', 'Residential', 'Recreational', 'Commercial', 'Industrial', 'Timber', 'Vacant Land', 'Mineral Interest', 'Mixed Use', 'Other'];
+  var RP_TYPES = ['Agricultural', 'Residential', 'Vacation Home', 'Recreational', 'Commercial', 'Industrial', 'Timber', 'Vacant Land', 'Mineral Interest', 'Mixed Use', 'Other'];
   // column, label, width in twelfths of the form, kind, group (which natures ask for it), true when it is no longer asked for
   var RP_F = [['nature', 'Nature of Property', 4, 'pick', 'first'],
     ['street', 'Street Address', 6, '', 'addr'], ['city', 'City', 3, '', 'addr'], ['zip', 'ZIP', 3, '', 'addr'],
@@ -3755,7 +3755,7 @@ def convert(text, opts_json='{}'):
     ['year_built', 'Year Built', 2, 'int', 'built'], ['deed_date', 'Deed Date', 3, 'date', 'all'], ['tax_id', 'Tax ID or Assessor Number', 3, '', 'all'], ['annual_taxes', 'Annual Property Taxes', 3, 'money', 'all'],
     ['title_held_as', 'Title Held As', 12, '', 'all'],
     ['zillow_url', 'Zillow Link', 12, 'url', 'zil'], ['notes', 'Notes', 12, 'area', 'all']];
-  var RP_GROUPS = { addr: ['Residential', 'Recreational', 'Commercial', 'Industrial', 'Mixed Use', 'Other'], ag: ['Agricultural'], landid: ['Agricultural'], acres: ['Agricultural', 'Recreational', 'Timber', 'Vacant Land', 'Mineral Interest', 'Other'], built: ['Residential', 'Recreational', 'Commercial', 'Industrial', 'Mixed Use'], zil: ['Residential'] };
+  var RP_GROUPS = { addr: ['Residential', 'Vacation Home', 'Recreational', 'Commercial', 'Industrial', 'Mixed Use', 'Other'], ag: ['Agricultural'], landid: ['Agricultural'], acres: ['Agricultural', 'Recreational', 'Timber', 'Vacant Land', 'Mineral Interest', 'Other'], built: ['Residential', 'Vacation Home', 'Recreational', 'Commercial', 'Industrial', 'Mixed Use'], zil: ['Residential', 'Vacation Home'] };
   // whether a box is asked for: the nature comes first and decides the rest; a box that already holds something always shows
   function rpWants(f, nature, has, zilSrc) { if (f[4] === 'first' || has) return true; if (!nature || f[5]) return false; if (f[4] === 'all') return true; if (f[4] === 'zil' && zilSrc) return true; return (RP_GROUPS[f[4]] || []).indexOf(nature) >= 0; }
   var RP_HELP = { acres: 'All the acres in this property. For agricultural land, the breakdown should add up to this.', acres_homestead: 'Acres in the home site and farmstead.', acres_waste: 'Acres not in any other use, such as roads, coulees and waste.', landid_url: 'The share link to this property\u2019s map on Land id.', nature: 'What the property is mainly used for. The rest of the form follows from it.', title_held_as: 'The owners exactly as they read on the deed, with how they hold title, such as "John Doe and Jane Doe, as joint tenants with right of survivorship".', deed_reference: 'Where the deed is recorded, such as a document number or a book and page.', parcel_number: 'The number the county or the state uses for this parcel. In Montana, the geocode.', tax_id: 'The number on the property tax bill, when it differs from the parcel number.', zillow_url: 'The address of this property\u2019s page on Zillow. Asked for on residential property, and whenever Zillow is the source of the value.', annual_taxes: 'The latest full year of property taxes.' };
@@ -3784,7 +3784,7 @@ def convert(text, opts_json='{}'):
   function drawRealProp() {
     var a = current, box = $('rpBox'); if (!a || !box || rp.acct !== a.id || a.kind !== 'asset' || a.subtype !== 'real_property') return;
     if (!rp.ok) { box.innerHTML = '<div class="notice">Property details need the Property Details database step, which has not been run in this database yet. Until then the address and legal description stay under Estate Details.</div>'; stickLayout(); return; }
-    var row = rp.row || {}, zil = rpZillow() || !!row.zillow_url || row.nature === 'Residential';
+    var row = rp.row || {}, zil = rpZillow() || !!row.zillow_url || RP_GROUPS.zil.indexOf(row.nature) >= 0;
     if (!rp.editing) {
       var cells = RP_F.map(function (f) { var v = rpShow(f, row[f[0]]); if (!v || f[3] === 'url' || f[4] === 'ag') return ''; var wide = f[3] === 'area'; return '<div style="min-width:150px' + (wide ? ';flex-basis:100%' : '') + '"><div class="muted" style="font-size:11px;letter-spacing:.05em;text-transform:uppercase">' + esc(f[1]) + '</div><div>' + esc(v).replace(/\n/g, '<br>') + '</div></div>'; }).join('');
       var addr = rpAddr(row), links = [];

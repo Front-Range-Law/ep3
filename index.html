@@ -3206,7 +3206,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '391';
+  var APP_VERSION = '392';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3437,6 +3437,7 @@ def convert(text, opts_json='{}'):
   // ---------- estate details (every account): the fields of the HotDocs EPProp dialog, with the same codes ----------
   var EST_SCHED = [['SchedA', 'Schedule A - Real Estate'], ['SchedB', 'Schedule B - Stocks & Bonds'], ['SchedC', 'Schedule C - Mortgages, Notes, & Cash'], ['SchedD', 'Schedule D - Insurance on the Client(s)’ Life'], ['SchedE', 'Schedule E - Jointly Owned Property'], ['SchedF', 'Schedule F - Other Miscellaneous Property'], ['SchedG', 'Schedule G - Transfers During Decedent’s Life'], ['SchedH', 'Schedule H - Powers of Appointment'], ['SchedI', 'Schedule I - Annuities'], ['SchedK', 'Schedule K - Debts & Liabilities'], ['ExpctdInh', 'Expected Inheritance'], ['SoldXsfr', 'Sold or Transferred to 3rd Party(s)'], ['NoSched', 'Not Included In Testator’s Estate']];
   var EST_SRC = [['Appr', 'Appraisal'], ['ClientEst', 'Client Estimate'], ['AttyEst', 'Attorney Estimate'], ['OthrEst', 'Other Estimate'], ['PrchsPrc', 'Purchase Price, Cost'], ['PubMrkt', 'Public Market'], ['AcctStmt', 'Account Statement'], ['InvAmt', 'Amount Invested'], ['Tax', 'Tax Valuation'], ['Zilllow', 'Zillow']];   // codes as spelled in EPMain
+  var BAL_SRC = EST_SRC.concat([['Online', 'Online Balance']]);   // Update Balance also offers the figure read from the bank's or lender's website; it is not a HotDocs choice
   var EST_TRANS = [['Intestate', 'Intestate Succession'], ['WillRes', 'Will - Residue'], ['WillSpcfc', 'Will - Specific Devise'], ['TrstRes', 'Trust - Residue'], ['TrstSpcfc', 'Trust - Specific Devise'], ['TrustSpcfcRes', 'Trust - Specific Devise & Residue'], ['JTWROS', 'Joint Tenancy With Right of Survivorship'], ['BnfcryDsgntn', 'Beneficiary Designation'], ['Entity', 'Held By Entity (Transfer Via Entity Method to Transfer)']];
   var EST_JOINT = [['TIC', 'Tenants In Common'], ['JTWROS', 'Joint Tenancy With Right of Survivorship']];
   var EST_CHANGE = [['TransOwnSpouse', 'Transfer Ownership To Spouse'], ['AddOwnSpouse', 'Add Spouse to Ownership'], ['TransOwnOthr', 'Transfer Ownership To Other'], ['AddOwnOthr', 'Add Other to Ownership'], ['TransOwnEnt', 'Transfer Ownership To Entity'], ['AddPrimBenf', 'Add Primary Beneficiary'], ['AddContBenf', 'Add Contingent Beneficiary'], ['RemPrimBenf', 'Remove Primary Beneficiary'], ['RemContBenf', 'Remove Contingent Beneficiary']];
@@ -7060,7 +7061,7 @@ def convert(text, opts_json='{}'):
     box.innerHTML = '<form class="entry" id="balForm" style="display:block"><h4>Update ' + word + '</h4><div style="display:flex;flex-wrap:wrap;gap:12px 14px;align-items:flex-end">' +
       '<div><label for="balDate">As of Date</label><input type="date" id="balDate" required value="' + today() + '" style="width:auto"></div>' +
       '<div><label for="balAmt"' + (debt ? ' data-help="What is owed, as a positive number."' : '') + '>' + word + '</label><input type="text" id="balAmt" inputmode="decimal" required style="width:150px" placeholder="0.00"></div>' +
-      '<div><label for="balSrc" data-help="Where the figure came from. The same list as Value Source under Estate Details, which is the HotDocs list.">Value Source</label><select id="balSrc" style="width:200px"><option value=""></option>' + EST_SRC.map(function (o) { return '<option value="' + o[0] + '">' + esc(o[1]) + '</option>'; }).join('') + '</select></div>' +
+      '<div><label for="balSrc" data-help="Where the figure came from. The Value Source list under Estate Details, which is the HotDocs list, with Online Balance added for a figure read from the bank\u2019s or lender\u2019s website.">Value Source</label><select id="balSrc" style="width:200px"><option value=""></option>' + BAL_SRC.map(function (o) { return '<option value="' + o[0] + '">' + esc(o[1]) + '</option>'; }).join('') + '</select></div>' +
       '<div style="flex:1;min-width:200px"><label for="balNote">Note</label><input type="text" id="balNote"></div>' +
       '<div><button type="submit" class="primary" id="balSave">Update</button></div></div><div id="balMsg" role="status" style="margin-top:6px"></div></form>' +
       '<h3 style="margin:16px 0 6px;font-size:15px">' + word + ' History</h3><div id="balHist" class="muted">Loading\u2026</div>';
@@ -7074,7 +7075,7 @@ def convert(text, opts_json='{}'):
     try { var r = await sb.from('asset_value').select('as_of,value,source,note').eq('account_id', a.id).order('as_of', { ascending: false }); if (r.error) throw r.error; if (!current || current.id !== a.id || !$('balHist')) return;
       var rows = r.data || [], extra = (Number(a.line_count) || 0) - rows.length;
       $('balHist').className = ''; $('balHist').innerHTML = (rows.length ? '<table id="balTable" style="width:auto"><thead><tr><th>As of Date</th><th class="num">' + word + '</th><th>Value Source</th><th>Note</th></tr></thead><tbody>' + rows.map(function (x) { var val = debt ? -Number(x.value) : Number(x.value);
-          return '<tr><td>' + fmtDate(x.as_of) + '</td><td class="num' + (val < -0.004 ? ' neg' : '') + '">' + money(val) + '</td><td>' + esc(estLabel(EST_SRC, x.source) || x.source || '') + '</td><td>' + esc(x.note || '') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="muted">No ' + word.toLowerCase() + ' has been entered yet.</div>') +
+          return '<tr><td>' + fmtDate(x.as_of) + '</td><td class="num' + (val < -0.004 ? ' neg' : '') + '">' + money(val) + '</td><td>' + esc(estLabel(BAL_SRC, x.source) || x.source || '') + '</td><td>' + esc(x.note || '') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="muted">No ' + word.toLowerCase() + ' has been entered yet.</div>') +
         (extra > 0 ? '<div class="muted" style="margin-top:8px;max-width:760px">This account also has ' + extra + (extra === 1 ? ' entry' : ' entries') + ' in its register. They still count toward the balance and are shown again if individual transactions are turned back on.</div>' : '');
     } catch (e) { if ($('balHist')) $('balHist').innerHTML = '<span style="color:var(--neg)">' + esc(fail(e)) + '</span>'; }
   }

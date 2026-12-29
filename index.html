@@ -1586,7 +1586,7 @@ def convert(text, opts_json='{}'):
     Array.prototype.forEach.call(md.documentElement.children, function (m) { if (m.tagName !== 'Matter' || txt(m, 'DeleteCode') === '1') return;
       var ac = [], cl = [], cs = null; for (var c = m.firstElementChild; c; c = c.nextElementSibling) if (c.tagName === 'Cards') cs = c;
       if (cs) Array.prototype.forEach.call(cs.children, function (k) { var t = txt(k, 'TableId'), r = txt(k, 'RecordId').toLowerCase(); if (!cards[r]) return; if (t === LEAP_AC) ac.push(r); else if (t === LEAP_CLIENT) cl.push(r); });
-      var st = txt(m, 'Status'), row = { guid: (m.getAttribute('guid') || '').toLowerCase(), number: txt(m, 'FileNumber'), description: txt(m, 'CustomDescription') || txt(m, 'Description'), client: cl.map(function (r) { return cards[r]; }).filter(function (n, i, a) { return a.indexOf(n) === i; }).join(' & '),
+      var st = txt(m, 'Status'), row = { guid: (m.getAttribute('guid') || '').toLowerCase(), number: txt(m, 'FileNumber'), description: txt(m, 'CustomDescription') || txt(m, 'Description'), client: cl.map(function (r) { return cards[r]; }).filter(function (n, i, a) { return a.indexOf(n) === i; }).join(' & '), clients: cl.map(function (r) { return cards[r]; }).filter(function (n, i, a) { return a.indexOf(n) === i; }),
         status: /complete|closed/i.test(st) ? 'Closed' : 'Open', leapStatus: st, opened: (txt(m, 'InstructionDate') || '').slice(0, 10) };
       matters.push(row);
       (ac.length ? ac : cl).forEach(function (r) { var g = groups[r] || (groups[r] = { card: r, name: cards[r], via: {}, matters: [] }); g.via[ac.length ? 'Additional Contact' : 'Client'] = 1; if (g.matters.indexOf(row) < 0) g.matters.push(row); }); });
@@ -1680,6 +1680,21 @@ def convert(text, opts_json='{}'):
     if (!me.leap_card_guid) return '<button type="button" id="ucLeapCon" data-help="Ties this Ultimate Client to its client in LEAP, so its matters can be added and kept up to date from LEAP. Use it for a client that was added by hand or from HotDocs.">Connect to LEAP</button>';
     var g = leap.ok ? leap.groups.filter(function (x) { return x.card === me.leap_card_guid; })[0] : null;
     return '<button type="button" id="ucLeapUpd" data-help="Adds this client\u2019s matters from LEAP that are not here yet, and brings the ones already here up to date. Uses the LEAP lists loaded on this computer.">Update From LEAP</button><span class="muted" id="ucLeapNote" style="font-size:12px">Connected to LEAP' + (g ? ': ' + esc(g.name) : '') + '</span>'; }
+  // Whether a LEAP client's name is an entity rather than a person, and the kind of entity it most likely is (null for a person).
+  function leapEntityKind(name) { var n = ' ' + String(name || '').toLowerCase().replace(/[.,]/g, '') + ' ';
+    if (/ (pllc|llc|limited liability company) /.test(n)) return 'llc'; if (/ (llp|limited liability partnership) /.test(n)) return 'llp'; if (/ (lp|lllp|limited partnership) /.test(n)) return 'lpshp';
+    if (/ (inc|incorporated|corp|corporation|company|co|ltd|pc|colony|foundation|cooperative|coop) /.test(n)) return 'corporation';
+    if (/ trust /.test(n) || / trust$/.test(n.trim())) return 'trust'; if (/^ estate of | estate /.test(n)) return 'estate'; if (/ partnership | partners /.test(n)) return 'partnership';
+    if (/^ (city|town|county|state) of | (county|school district|irrigation district|conservation district|department) /.test(n)) return 'govt';
+    if (/ (association|assn|church|club|society|lodge) /.test(n)) return 'unincorp';
+    if (/ (bank|ranch|ranches|farm|farms|holdings|enterprises|properties|investments|ventures|group|services|sons|brothers|bros) /.test(n)) return 'business';
+    return null; }
+  // adds a LEAP client to this Ultimate Client's entity list, tied to its contact (an existing contact of the same name, else a new one)
+  async function leapEntityAdd(name) { var kind = leapEntityKind(name) || 'business', id = newId(), r = await sb.from('entity').insert({ id: id, name: name, kind: kind }); if (r.error) throw r.error;
+    var c = (con.list || []).filter(function (x) { return !x.entity_id && !x.is_archived && String(x.full_name || '').toLowerCase() === name.toLowerCase(); })[0];
+    var cr = c ? await sb.from('contact').update({ entity_id: id, modified_date: new Date().toISOString() }).eq('id', c.id) : await sb.from('contact').insert({ id: newId(), full_name: name, contact_nature: kind === 'trust' ? 'Trust' : 'Corp', entity_id: id, is_archived: false });
+    if (!cr.error) { try { await loadContacts(); } catch (e) { } }
+    return { id: id, name: name, kind: kind }; }
   // a new Ultimate Client's matters are saved after the app has switched to it, because each set of books only accepts its own records
   async function leapPending() { var p; try { p = JSON.parse(store.get('fa_ucpending') || 'null'); } catch (e) { p = null; } if (!p || p.uc !== uc.cur) return; store.del('fa_ucpending'); uc.land = true;
     try { var note = await leapSave(p.rows || []); var r = await sb.from('matter').select('*').order('number'); if (!r.error) uc.matters = r.data || []; uc.msg = 'From LEAP: ' + note; } catch (e) { uc.msg = 'The matters from LEAP could not be saved: ' + fail(e); } uc.msgAt = Date.now() + 5000; }
@@ -2318,11 +2333,18 @@ def convert(text, opts_json='{}'):
         box.innerHTML = hits.length ? '<div id="matLookList" style="margin-top:6px;padding:6px 10px;background:#f3f6f9;border-radius:6px;display:flex;flex-direction:column;gap:2px;align-items:flex-start">' + hits.slice(0, 12).map(function (x) { var here = have[x.guid] || (x.number && haveNum[String(x.number).toLowerCase()]);
             return '<button type="button" class="link" data-mat-look="' + esc(x.guid) + '"' + (here ? ' disabled title="This matter is already on this client"' : '') + ' style="text-align:left">' + esc(leapRef(x)) + (x.status === 'Closed' ? ' <span class="muted">(Closed)</span>' : '') + (here ? ' <span class="muted">Already Here</span>' : '') + '</button>'; }).join('') + (hits.length > 12 ? '<span class="muted">More match. Type more to narrow the list.</span>' : '') + '</div>'
           : '<div class="muted" style="margin-top:6px">No current matter in LEAP matches that. To add a matter that is not in LEAP, enter its number alone and fill in the other boxes.</div>';
-        Array.prototype.forEach.call(box.querySelectorAll('[data-mat-look]'), function (b2) { b2.onclick = function () { var x = leap.matters.filter(function (y) { return y.guid === b2.dataset.matLook; })[0]; if (!x) return;
-          $('matNum').value = x.number || ''; $('matDesc').value = x.description || ''; $('matStatus').value = x.status === 'Closed' ? 'Closed' : 'Open'; $('matOpened').value = x.opened || '';
-          var en = entities.filter(function (e) { return e.name.toLowerCase() === String(x.client || '').toLowerCase(); })[0]; $('matClient').value = en ? en.id : '';
-          uc.mForm.leap_guid = x.guid; uc.mForm.client_name = en ? null : (x.client || null);
-          box.innerHTML = '<div class="muted" style="margin-top:6px">Filled in from ' + esc(leapRef(x)) + '. ' + (en ? '' : 'Client is set to the household, since no entity here is named ' + esc(x.client || '') + '. ') + 'Check the boxes and click Save.</div>'; $('matDesc').focus(); }; }); };
+        Array.prototype.forEach.call(box.querySelectorAll('[data-mat-look]'), function (b2) { b2.onclick = async function () { var x = leap.matters.filter(function (y) { return y.guid === b2.dataset.matLook; })[0]; if (!x) return;
+          // the client comes from LEAP: an entity already listed is chosen; one that is not listed is offered to be added
+          var names = (x.clients && x.clients.length ? x.clients : [x.client || '']).filter(Boolean), byName = function (nm) { var k = nm.toLowerCase(); return entities.filter(function (e) { return e.name.toLowerCase() === k || String(e.short_name || '').toLowerCase() === k; })[0]; };
+          var en = names.map(byName).filter(Boolean)[0] || byName(String(x.client || '')), added = '';
+          uc.mForm.number = x.number || ''; uc.mForm.description = x.description || ''; uc.mForm.status = x.status === 'Closed' ? 'Closed' : 'Open'; uc.mForm.opened = x.opened || ''; uc.mForm.leap_guid = x.guid;
+          if (!en) { var cand = names.filter(function (nm) { return leapEntityKind(nm) && nm.toLowerCase() !== ucName().toLowerCase(); })[0];
+            if (cand && window.confirm('LEAP\u2019s client for this matter is ' + cand + '.\n\n' + cand + ' is not on the list of entities for ' + ucName() + '. Add it to the entity list as a ' + KIND_NAMES[leapEntityKind(cand)] + '?\n\nOK adds it and makes it the client of this matter. Cancel leaves the matter under ' + ucName() + ' and keeps the LEAP client\u2019s name on the matter.')) {
+              try { en = await leapEntityAdd(cand); added = cand; } catch (e) { $('matMsg').textContent = 'The entity could not be added: ' + fail(e); } } }
+          uc.mForm.entity_id = en ? en.id : null; uc.mForm.client_name = en ? null : (x.client || null);
+          if (added) { await reloadEntities(); if (!$('matForm')) return; }
+          if ($('matClient')) $('matClient').value = en ? en.id : ''; $('matNum').value = x.number || ''; $('matDesc').value = x.description || ''; $('matStatus').value = uc.mForm.status; $('matOpened').value = x.opened || '';
+          var box2 = $('matLookHits'); if (box2) box2.innerHTML = '<div class="muted" style="margin-top:6px" id="matLeapNote">Filled in from ' + esc(leapRef(x)) + '. LEAP Client: <strong>' + esc(x.client || 'None') + '</strong>. ' + (added ? esc(added) + ' was added to the entity list and is this matter\u2019s client. ' : en ? 'Client is set to ' + esc(en.name) + '. ' : 'Client is left as ' + esc(ucName()) + ', and the LEAP client\u2019s name is kept on the matter. ') + 'Check the boxes and click Save.</div>'; $('matDesc').focus(); }; }); };
       var lt = null; $('matNum').addEventListener('input', function () { if (uc.mForm) { uc.mForm.leap_guid = null; uc.mForm.client_name = null; } clearTimeout(lt); lt = setTimeout(lookPaint, 150); });
       $('matNum').addEventListener('keydown', function (ev) { if (ev.key !== 'Enter') return; var b1 = document.querySelector('#matLookHits [data-mat-look]:not([disabled])'); if (b1) { ev.preventDefault(); ev.stopPropagation(); b1.click(); } }); }
     if ($('matForm')) { $('matCancel').onclick = function () { uc.mForm = null; drawEntities(); };
@@ -3240,7 +3262,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '402';
+  var APP_VERSION = '403';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

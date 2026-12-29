@@ -1275,7 +1275,7 @@ def convert(text, opts_json='{}'):
       var r = await sb.from('account_list').select('*').order('name');
       if (r.error) throw r.error;
       accounts = r.data || [];
-      if (!accounts.length) { $('main').innerHTML = uc.list.length > 1 ? '<div class="notice">' + esc(ucName()) + ' has no accounts yet. Use Add Account in the list at the left to start.</div>' : '<div class="notice">This database has no accounts yet. To add the first one, choose Setup, Lists, Accounts, then Add Account.</div>'; }
+      if (!accounts.length) { $('main').innerHTML = uc.list.length > 1 ? '<div class="notice">' + esc(ucName()) + ' has no accounts yet. Use Add Account, Item or Policy in the list at the left to start.</div>' : '<div class="notice">This database has no accounts yet. To add the first one, choose Setup, Lists, Accounts, then Add Account.</div>'; }
       await featLoad();
       if (feat.ready && !feat.role) { noAccess(session); return; }
       await loadEntities(); drawSidebar(); setView('client'); (function () { var b = document.querySelector('#subNav button[data-view="client"]'); if (!b || !navOpen(b)) setView('accounts'); })(); uc.land = false;   /* the app opens on Planning; Accounts when Planning is switched off */ dlCounts(); recMarksLoad(); askStore.resume(); loadFirms(); loadLists(); loadMemorized(); loadScheduled(); loadBills().then(billFromLink, billFromLink); titleLoad(); linkStart(); devLoad();
@@ -2635,7 +2635,7 @@ def convert(text, opts_json='{}'):
     });
     if (entFilter === 'assigned' && !mine.length) html = '<div class="acct muted" style="cursor:default;white-space:normal"><span class="name" style="white-space:normal">No accounts are assigned to an entity yet. Open an account and use Assign to an Entity, or use Planning, Entities.</span></div>' + html;
     // one Add Account at the top of the list: any kind of account can be added from here, including the first of its kind
-    if (!q) html = '<details class="addtop" id="acctAddTop"><summary title="Add a bank account, an investment account, property, a loan, an insurance policy or any other kind of account">+ Add Account</summary>' +
+    if (!q) html = '<details class="addtop" id="acctAddTop"><summary title="Add a bank account, an investment account, property, a loan, an insurance policy or any other kind of account">+ Add Account, Item or Policy</summary>' +
       [['bank', 'Bank Account'], ['cash', 'Cash Account'], ['credit_card', 'Credit Card'], ['investment', 'Investment Account'], ['asset', 'Property or Other Asset'], ['liability', 'Loan or Other Obligation']].map(function (k) { return '<div class="acct addrow" data-add-acct="' + k[0] + '" role="button" tabindex="0" title="' + esc(ADD_ACCT[k[0]][2]) + '"><span class="name">' + k[1] + '</span></div>'; }).join('') +
       '<div class="acct addrow" data-add-policy="1" role="button" tabindex="0" title="Add an insurance policy of any type"><span class="name">Insurance Policy</span></div></details>' + html;
     $('acctList').innerHTML = html;
@@ -3281,7 +3281,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '408';
+  var APP_VERSION = '409';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

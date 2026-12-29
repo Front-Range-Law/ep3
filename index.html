@@ -3112,6 +3112,44 @@ def convert(text, opts_json='{}'):
     else if (days != null) { var i = Math.round(day * days * 100) / 100; h += st('Days', days.toLocaleString('en-US')) + st('Interest for These Days', money(i)) + st('Balance Plus Interest', money(Math.round(b * 100) / 100 + i)); }
     out.innerHTML = h; }
   function loanCalcWire() { var d = $('lnCalc'); if (!d) return; d.ontoggle = function () { bank.calc = d.open; }; ['dcBal', 'dcRate', 'dcBasis', 'dcFrom', 'dcTo'].forEach(function (id) { $(id).oninput = $(id).onchange = loanCalc; }); loanCalc(); }
+  // ---------- Credit Card Details: kept with the card's other account details. The security code is never asked for or kept. ----------
+  var CC_NET = ['Visa', 'Mastercard', 'American Express', 'Discover', 'Store Card', 'Other'], CC_PAYS = ['Full Statement Balance', 'Minimum Payment', 'Fixed Amount'], CC_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function ccOrd(n) { n = Number(n); var t = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'; return n + t; }
+  function ccFormHtml(a, L) { var sel = function (id, list, cur, w) { return '<select id="' + id + '" style="width:' + w + 'px"><option value=""></option>' + list.map(function (x) { return '<option' + (x === cur ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>'; },
+      txt = function (id, label, val, w, more, help) { return '<div><label for="' + id + '"' + (help ? ' data-help="' + help + '"' : '') + '>' + label + '</label><input type="text" id="' + id + '" style="width:' + w + 'px" value="' + esc(val == null ? '' : val) + '"' + (more || '') + '></div>'; },
+      payers = accounts.filter(function (x) { return !x.is_closed && (x.kind === 'bank' || x.kind === 'cash'); }).map(function (x) { return x.name; }).sort(function (x, y) { return x.localeCompare(y); }); if (L.paid_from && payers.indexOf(L.paid_from) < 0) payers.unshift(L.paid_from);
+    return '</div><div style="margin:12px 0 2px;font-weight:600">Credit Card Details</div><div class="ins-grid">' +
+      '<div><label for="ccNet">Card Network</label>' + sel('ccNet', CC_NET, L.network, 170) + '</div>' +
+      txt('ccLast4', 'Last Four Digits', L.last4, 90, ' inputmode="numeric" maxlength="4" placeholder="1234"', 'The last four digits printed on the card, which is how statements and receipts name it. The full card number, if you keep it, goes in the Account Number box above.') +
+      txt('ccExp', 'Expires', L.expires, 90, ' maxlength="5" placeholder="MM/YY"', 'The month and year on the front of the card.') +
+      txt('ccLimit', 'Credit Limit', L.limit != null ? money(L.limit) : '', 140, ' inputmode="decimal"') +
+      txt('ccStmt', 'Statement Closing Day', L.stmt_day, 90, ' inputmode="numeric" maxlength="2" placeholder="1-31"', 'The day of the month the statement closes.') +
+      txt('ccDue', 'Payment Due Day', L.due_day, 90, ' inputmode="numeric" maxlength="2" placeholder="1-31"', 'The day of the month the payment is due.') +
+      '<div><label for="lnFrom">Paid From</label>' + sel('lnFrom', payers, L.paid_from, 220) + '</div>' +
+      '<div style="align-self:end"><label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="lnAuto"' + (L.autopay ? ' checked' : '') + '> Automatic Payment</label></div>' +
+      '<div><label for="ccPays">Automatic Payment Pays</label>' + sel('ccPays', CC_PAYS, L.autopay_what, 200) + '</div>' +
+      txt('ccFee', 'Annual Fee', L.annual_fee != null ? money(L.annual_fee) : '', 120, ' inputmode="decimal"') +
+      '<div><label for="ccFeeMo">Annual Fee Month</label>' + sel('ccFeeMo', CC_MONTHS, L.fee_month, 140) + '</div>' +
+      txt('ccRewards', 'Rewards Program', L.rewards, 240, ' maxlength="80" placeholder="Cash Back, Miles, Points"') +
+      txt('ccHolders', 'Cardholders', L.cardholders, 300, ' maxlength="160"', 'Everyone who carries a card on this account, including authorized users.'); }
+  function ccRead() { if (!$('ccNet')) return null; var g = function (id) { return $(id).value.trim(); }, o = {}, bad = function (id, t) { var e = new Error(t); e.el = id; throw e; },
+      day = function (id, what) { var t = g(id); if (!t) return null; if (!/^\d{1,2}$/.test(t) || +t < 1 || +t > 31) bad(id, what + ' is a day of the month, 1 through 31.'); return +t; },
+      amt = function (id, what) { var t = g(id).replace(/[$,\s]/g, ''); if (!t) return null; var v = Number(t); if (isNaN(v) || v < 0) bad(id, what + ' has to be a number.'); return v; };
+    var l4 = g('ccLast4'); if (l4 && !/^\d{4}$/.test(l4)) bad('ccLast4', 'Last Four Digits is exactly four digits.');
+    var ex = g('ccExp'); if (ex) { var m = /^(\d{1,2})\s*[\/\-]\s*(\d{2}|\d{4})$/.exec(ex); if (!m || +m[1] < 1 || +m[1] > 12) bad('ccExp', 'Enter the expiration as month and year, such as 08/29.'); ex = ('0' + (+m[1])).slice(-2) + '/' + m[2].slice(-2); }
+    o.network = g('ccNet') || null; o.last4 = l4 || null; o.expires = ex || null; o.limit = amt('ccLimit', 'The credit limit'); o.stmt_day = day('ccStmt', 'Statement Closing Day'); o.due_day = day('ccDue', 'Payment Due Day');
+    o.autopay_what = g('ccPays') || null; o.annual_fee = amt('ccFee', 'The annual fee'); o.fee_month = g('ccFeeMo') || null; o.rewards = g('ccRewards') || null; o.cardholders = g('ccHolders') || null; return o; }
+  function ccStats(L, st) { if (!L) return ''; var h = '', num = function (v) { return v != null && v !== '' && !isNaN(Number(v)); };
+    if (L.network || L.last4) h += st('Card', esc([L.network, L.last4 ? 'ending in ' + L.last4 : ''].filter(Boolean).join(' ')));
+    if (L.expires) { var p = String(L.expires).split('/'), end = new Date(2000 + Number(p[1]), Number(p[0]), 1), soon = (end - new Date()) / 864e5; h += st('Expires', '<span' + (soon < 0 ? ' style="color:var(--neg)" title="This card has expired."' : soon < 62 ? ' style="color:var(--neg)" title="This card expires within two months."' : '') + '>' + esc(L.expires) + '</span>'); }
+    if (num(L.limit)) h += st('Credit Limit', money(L.limit));
+    if (num(L.stmt_day)) h += st('Statement Closes', 'The ' + ccOrd(L.stmt_day));
+    if (num(L.due_day)) h += st('Payment Due', 'The ' + ccOrd(L.due_day));
+    if (L.autopay_what) h += st('Automatic Payment Pays', esc(L.autopay_what));
+    if (num(L.annual_fee)) h += st('Annual Fee', money(L.annual_fee) + (L.fee_month ? ' <span class="muted" style="font-size:13px;font-weight:normal">' + esc(L.fee_month) + '</span>' : ''));
+    if (L.rewards) h += st('Rewards Program', esc(L.rewards));
+    if (L.cardholders) h += st('Cardholders', esc(L.cardholders));
+    return h; }
   function loanStats(L, st) { if (!L) return ''; var h = '', num = function (v) { return v != null && v !== '' && !isNaN(Number(v)); };
     if (num(L.rate)) h += st('Interest Rate', esc(String(Number(L.rate))) + '%' + (L.rate_type ? ' <span class="muted" style="font-size:13px;font-weight:normal">' + esc(L.rate_type) + '</span>' : ''));
     if (num(L.payment)) h += st('Payment', money(L.payment) + (L.frequency || L.pay_type ? ' <span class="muted" style="font-size:13px;font-weight:normal">' + esc([L.frequency, L.pay_type].filter(Boolean).join(' &middot; ')).replace(/&amp;middot;/g, '&middot;') + '</span>' : ''));
@@ -3159,7 +3197,7 @@ def convert(text, opts_json='{}'):
       if (!bOpen) { box.innerHTML = '<div class="ins-panel" id="bankFolded"><div class="ins-head" style="margin:0">' + bTog + '<span class="muted">' + esc(bSum) + '</span><button id="bankEdit" style="padding:3px 10px;font-size:13px">Edit</button></div>' + (a.kind === 'liability' ? loanCalcHtml(a, row.loan) : '') + '</div>';
         bWire(); loanCalcWire(); $('bankEdit').onclick = function () { bank.editing = true; drawBankDetail(); }; return; }
       box.innerHTML = '<div class="ins-panel"><div class="ins-head">' + bTog + (a.kind === 'insurance' ? '' : '<button id="bankShow" style="padding:3px 10px;font-size:13px">' + (bank.show ? 'Hide Numbers' : 'Show Numbers') + '</button>') + '<button id="bankEdit" style="padding:3px 10px;font-size:13px">Edit</button></div>' +
-        (a.kind === 'insurance' ? '' : '<div class="stats" style="margin:6px 0 0">' + st(a.kind === 'liability' ? 'Lender' : a.kind === 'credit_card' ? 'Card Issuer' : 'Institution', esc(row.institution || '') || '&mdash;') + (a.kind === 'bank' || a.kind === 'investment' ? st('Routing Number', row.routing_number ? esc(row.routing_number) : '&mdash;') : '') + st(a.kind === 'liability' ? 'Loan Number' : 'Account Number', mask(row.account_number)) + '<div id="bankOnline" style="display:none"></div></div>' + (a.kind === 'liability' ? st('Loan Balance', money(Math.abs(acctValue(a)))) : '') + loanStats(row.loan, st) + (a.kind === 'liability' ? loanCalcHtml(a, row.loan) : '')) +
+        (a.kind === 'insurance' ? '' : '<div class="stats" style="margin:6px 0 0">' + st(a.kind === 'liability' ? 'Lender' : a.kind === 'credit_card' ? 'Card Issuer' : 'Institution', esc(row.institution || '') || '&mdash;') + (a.kind === 'bank' || a.kind === 'investment' ? st('Routing Number', row.routing_number ? esc(row.routing_number) : '&mdash;') : '') + st(a.kind === 'liability' ? 'Loan Number' : 'Account Number', mask(row.account_number)) + '<div id="bankOnline" style="display:none"></div></div>' + (a.kind === 'liability' ? st('Loan Balance', money(Math.abs(acctValue(a)))) : '') + loanStats(row.loan, st) + (a.kind === 'credit_card' ? ccStats(row.loan, st) : '') + (a.kind === 'liability' ? loanCalcHtml(a, row.loan) : '')) +
         (site ? '<div style="margin-top:8px"><span class="muted">Website</span> <a href="' + esc(site) + '" target="_blank" rel="noopener noreferrer" id="bankSite">' + esc(row.website) + '</a></div>' : '') +
         (cons.length ? '<table style="margin-top:8px"><thead><tr><th>Contact</th><th>Title</th><th>Phone</th><th>Mobile</th><th>Email</th><th>Note</th></tr></thead><tbody>' + cons.map(function (c) { var tel = function (n) { return n ? '<a href="tel:' + esc(String(n).replace(/[^0-9+]/g, '')) + '">' + esc(n) + '</a>' : ''; }; return '<tr><td>' + esc(c.name || '') + '</td><td class="muted">' + esc(c.title || '') + '</td><td>' + tel(c.phone) + '</td><td>' + tel(c.mobile) + '</td><td>' + (c.email && /^[^\s@<>"']+@[^\s@<>"']+$/.test(c.email) ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : esc(c.email || '')) + '</td><td class="muted">' + esc(c.note || '') + '</td></tr>'; }).join('') + '</tbody></table>' : '') +
         (row.note ? '<div class="muted" style="margin-top:6px">' + esc(row.note) + '</div>' : '') + '</div>';
@@ -3190,7 +3228,7 @@ def convert(text, opts_json='{}'):
           '<div><label for="lnStart">Origination Date</label><input type="date" id="lnStart" style="width:auto" value="' + esc(L.originated || '') + '"></div>' +
           '<div><label for="lnEnd">Maturity Date</label><input type="date" id="lnEnd" style="width:auto" value="' + esc(L.matures || '') + '"></div></div>'; })()
         : a.kind === 'bank' || a.kind === 'credit_card' ? (function () { var L = row.loan || {}; return '<div class="ins-grid"><div><label for="lnRate" data-help="' + (a.kind === 'credit_card' ? 'The annual percentage rate the card charges on a balance.' : 'The rate this account pays, if it pays interest.') + '">Interest Rate (%)</label><input type="text" id="lnRate" inputmode="decimal" style="width:110px" value="' + esc(L.rate != null ? L.rate : '') + '" placeholder="' + (a.kind === 'credit_card' ? '24.99' : '4.25') + '"></div>' +
-          '<div><label for="lnRateType">Rate Type</label><select id="lnRateType" style="width:120px"><option value=""></option>' + LOAN_RATE.map(function (x) { return '<option' + (x === L.rate_type ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div></div>'; })() : '') +
+          '<div><label for="lnRateType">Rate Type</label><select id="lnRateType" style="width:120px"><option value=""></option>' + LOAN_RATE.map(function (x) { return '<option' + (x === L.rate_type ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div>' + (a.kind === 'credit_card' ? ccFormHtml(a, L) : '') + '</div>'; })() : '') +
       '<div class="ins-grid"><div style="flex:1;min-width:300px"><label for="bankWeb">Website</label><input type="text" id="bankWeb" style="width:100%;max-width:460px" value="' + esc(row.website || '') + '" placeholder="www.examplebank.com"></div></div>' +
       '<div style="margin-top:10px"><label style="display:block;font-size:13px;color:var(--muted)">Contacts</label><div id="bankCons">' + (Array.isArray(row.contacts) ? row.contacts : []).map(bankConRow).join('') + '</div><button type="button" id="bankConAdd" style="margin-top:8px;padding:3px 10px;font-size:13px">Add Contact</button><div class="muted" id="bankLookMsg" style="font-size:13px;margin-top:6px"></div></div>' +
       '<div class="ins-head" style="margin-top:10px"><button type="submit" class="primary">Save</button><button type="button" id="bankCancel">Cancel</button>' + (bank.row ? '<button type="button" class="link" id="bankRemove">Remove These Details</button>' : '') + '<span id="bankErr" style="color:var(--neg)"></span></div></form>';
@@ -3263,8 +3301,8 @@ def convert(text, opts_json='{}'):
       }
       var loan = null;
       if ($('lnRate')) { var gv = function (id) { return $(id) ? $(id).value : ''; }, nv = function (id, what) { var t = gv(id).replace(/[$,%\s]/g, ''); if (!t) return null; var v = Number(t); if (isNaN(v) || v < 0) throw new Error(what + ' has to be a number.'); return v; };
-        try { loan = { rate: nv('lnRate', 'The interest rate'), rate_type: gv('lnRateType') || null, payment: nv('lnPay', 'The payment amount'), frequency: gv('lnFreq') || null, pay_type: gv('lnType') || null, next_due: gv('lnNext') || null, paid_from: gv('lnFrom') || null, autopay: ($('lnAuto') && $('lnAuto').checked) || null, original: nv('lnOrig', 'The original amount'), originated: gv('lnStart') || null, matures: gv('lnEnd') || null }; }
-        catch (e2) { $('bankErr').textContent = e2.message; return; }
+        try { loan = { rate: nv('lnRate', 'The interest rate'), rate_type: gv('lnRateType') || null, payment: nv('lnPay', 'The payment amount'), frequency: gv('lnFreq') || null, pay_type: gv('lnType') || null, next_due: gv('lnNext') || null, paid_from: gv('lnFrom') || null, autopay: ($('lnAuto') && $('lnAuto').checked) || null, original: nv('lnOrig', 'The original amount'), originated: gv('lnStart') || null, matures: gv('lnEnd') || null }; var cc = ccRead(); if (cc) Object.assign(loan, cc); }
+        catch (e2) { $('bankErr').textContent = e2.message; if (e2.el && $(e2.el)) $(e2.el).focus(); return; }
         if (loan.originated && loan.matures && loan.matures < loan.originated) { $('bankErr').textContent = 'The maturity date is before the origination date.'; return; }
         Object.keys(loan).forEach(function (k) { if (loan[k] == null) delete loan[k]; }); if (!Object.keys(loan).length) loan = null;
         if (loan || (bank.row && bank.row.loan)) vals.loan = loan; }
@@ -3317,7 +3355,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '416';
+  var APP_VERSION = '417';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

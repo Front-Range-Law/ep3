@@ -3133,7 +3133,7 @@ def convert(text, opts_json='{}'):
       $('bankEdit').onclick = function () { bank.editing = true; drawBankDetail(); }; return;
     }
     row = row || {};
-    box.innerHTML = '<form class="ins-panel" id="bankForm" autocomplete="off"><div class="ins-head"><strong>Account Details</strong></div><div class="ins-grid"><div style="min-width:300px"><label for="bankName" data-help="The name this account goes by everywhere in the app. Changing it here renames the account; its transactions, and any memorized or scheduled transfers to it, follow the new name.">Account Name</label><input type="text" id="bankName" style="width:300px" maxlength="80" required value="' + esc(a.name) + '"></div></div><div class="ins-grid">' +
+    box.innerHTML = '<form class="ins-panel" id="bankForm" autocomplete="off"><div class="ins-head"><strong>Account Details</strong></div><div class="ins-grid"><div style="min-width:300px"><label for="bankName" data-help="The name this account goes by everywhere in the app. Changing it here renames the account; its transactions, and any memorized or scheduled transfers to it, follow the new name.">Account Label</label><input type="text" id="bankName" style="width:300px" maxlength="80" required value="' + esc(a.name) + '"></div></div><div class="ins-grid">' +
       '<div style="min-width:240px"' + (a.kind === 'insurance' ? ' class="hidden"' : '') + '><label for="bankInst">' + (a.kind === 'liability' ? 'Lender' : a.kind === 'credit_card' ? 'Card Issuer' : 'Institution') + '</label><input type="text" id="bankInst" style="width:240px" value="' + esc(row.institution || '') + '"></div>' +
       '<div' + (a.kind === 'bank' || a.kind === 'investment' ? '' : ' class="hidden"') + '><label for="bankRout"' + (a.kind === 'investment' ? ' data-help="The 9-digit routing number the firm gives for wires or transfers into this account, if it has one. Leave it blank otherwise."' : '') + '>Routing Number</label><input type="text" id="bankRout" inputmode="numeric" maxlength="9" value="' + esc(row.routing_number || '') + '"></div>' +
       '<div' + (a.kind === 'insurance' ? ' class="hidden"' : '') + '><label for="bankNum">' + (a.kind === 'liability' ? 'Loan Number' : 'Account Number') + '</label><input type="text" id="bankNum" inputmode="numeric" maxlength="34" value="' + esc(row.account_number || '') + '"></div>' +
@@ -3218,7 +3218,7 @@ def convert(text, opts_json='{}'):
       var vals = { institution: $('bankInst').value.trim() || null, routing_number: rout || null, account_number: num || null, note: $('bankNote').value.trim() || null, updated_at: new Date().toISOString() };
       if (web || cons.length || (bank.row && (bank.row.website || bank.row.contacts))) { vals.website = web || null; vals.contacts = cons.length ? cons : null; }
       var newName = $('bankName').value.replace(/\s+/g, ' ').trim(), renamed = false;
-      if (!newName) { $('bankErr').textContent = 'An account needs a name.'; $('bankName').focus(); return; }
+      if (!newName) { $('bankErr').textContent = 'An account needs a label.'; $('bankName').focus(); return; }
       if (newName !== a.name) {
         try { await rpc('account_save', { p: { id: a.id, name: newName } }); renamed = true; }
         catch (e1) { $('bankErr').textContent = /account_save/.test(fail(e1)) && /find|exist|schema/i.test(fail(e1)) ? 'Renaming an account needs the Lists Menu database step, which has not been run yet.' : fail(e1); $('bankName').focus(); return; }
@@ -3275,7 +3275,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '404';
+  var APP_VERSION = '405';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3586,7 +3586,7 @@ def convert(text, opts_json='{}'):
     var lab = function (id, text, help) { return '<label for="' + id + '"' + (help ? ' data-help="' + esc(help) + '"' : '') + '>' + text + '</label>'; };
     var pin = function (id, text, stored, calc, help) { return '<div>' + lab(id, text, help) + '<input id="' + id + '" inputmode="decimal" style="width:170px" value="' + (stored != null ? Number(stored) : '') + '" placeholder="' + (calc == null ? '' : (Math.round(calc * 10000) / 100) + ' from Owned By') + '"></div>'; };
     var fields = estDetailFields(a);
-    box.innerHTML = '<div class="ins-panel"><form id="estForm" autocomplete="off"><div class="ins-head">' + tw + '<span class="muted">Editing</span><button class="primary" type="submit" style="padding:3px 12px;font-size:13px">Save</button><button type="button" id="esCancelTop" style="padding:3px 12px;font-size:13px" data-help="Closes the form without saving your changes. Esc does the same.">Cancel</button></div>' +
+    box.innerHTML = '<div class="ins-panel"><form id="estForm" autocomplete="off"><div class="ins-head">' + tw + '<span class="muted">Editing</span><button class="primary" type="submit" style="padding:3px 12px;font-size:13px">Save</button><button type="button" id="esCancelTop" style="padding:3px 12px;font-size:13px" data-help="Closes the form without saving your changes. Esc does the same.">Cancel</button></div>' + acctLabelBox(a, 'esLabel') +
       '<div class="ins-grid">' +
       '<div>' + lab('esSched', '706 Schedule (Ignoring Ownership)', 'The federal estate tax return schedule this kind of asset belongs on, without regard to how it is owned. The suggestion comes from the kind of account.') + '<select id="esSched" style="width:300px">' + opt(EST_SCHED, sched, '') + '</select></div>' +
       '<div>' + lab('esSrc', 'Value Source', 'Where the current value came from.') + '<select id="esSrc" style="width:200px">' + opt(EST_SRC, src, '') + '</select></div>' +
@@ -3611,7 +3611,7 @@ def convert(text, opts_json='{}'):
     $('estForm').onkeydown = function (ev) { if (ev.key === 'Escape' && !$('addrMenu')) { ev.preventDefault(); est.editing = false; drawEstate(); } };
     if ($('esD_address')) addrComplete($('esD_address'), $('esAddrMsg'), function (a) { $('esD_address').value = addrOneLine(a); if ($('esD_county') && a.county) $('esD_county').value = a.county; if ($('esD_state') && a.state) $('esD_state').value = a.state; });
     $('estForm').onsubmit = async function (ev) {
-      ev.preventDefault(); var err = $('esErr'); err.textContent = '';
+      ev.preventDefault(); var err = $('esErr'); err.textContent = ''; if (!(await acctLabelSave(a, 'esLabel', err))) return;
       var t = function (id) { return $(id).value.replace(/\s+$/, '').trim() || null; };
       var num = function (id, label) { var v = $(id).value.trim(); if (v === '') return null; var n = Number(v.replace(/[%,\s]/g, '')); if (!isFinite(n) || n < 0 || n > 100) throw new Error(label + ' must be a percent from 0 to 100.'); return n; };
       var vals;
@@ -3788,7 +3788,7 @@ def convert(text, opts_json='{}'):
         (cells ? '<div style="display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:6px">' + cells + '</div>' : '<div class="muted">No vehicle details recorded yet.</div>') + '</div>';
       $('vehEdit').onclick = function () { veh.editing = true; drawVehicle(); }; stickLayout(); return;
     }
-    box.innerHTML = '<form class="entry" id="vehForm" autocomplete="off"><h4>Vehicle Details</h4><div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px 14px">' + VEH_F.map(function (f) {
+    box.innerHTML = '<form class="entry" id="vehForm" autocomplete="off"><h4>Vehicle Details</h4>' + acctLabelBox(a, 'vehLabel') + '<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px 14px">' + VEH_F.map(function (f) {
         var id = 'veh_' + f[0], v = row[f[0]] == null ? '' : String(row[f[0]]), span = 'grid-column:span ' + f[2];
         var input = f[3] === 'area' ? '<textarea id="' + id + '" rows="2" style="width:100%">' + esc(v) + '</textarea>'
           : '<input id="' + id + '" type="' + (f[3] === 'date' ? 'date' : 'text') + '"' + (f[3] === 'int' || f[3] === 'num' ? ' inputmode="numeric"' : '') + ' value="' + esc(f[3] === 'date' ? v.slice(0, 10) : v) + '" style="width:100%"' + (f[0] === 'vin' ? ' maxlength="17" spellcheck="false"' : '') + '>';
@@ -3798,7 +3798,7 @@ def convert(text, opts_json='{}'):
     addrComplete($('veh_title_address'), $('vehAddrMsg'), function (a) { $('veh_title_address').value = [[a.street1, a.street2].filter(Boolean).join(', '), [a.city, [a.state, [a.zip, a.zip4].filter(Boolean).join('-')].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join('\n'); });
     $('vehNo').onclick = function () { veh.editing = false; drawVehicle(); };
     if ($('vehDel')) $('vehDel').onclick = async function () { if (!confirm('Remove the vehicle details from ' + a.name + '? The account itself is not changed.')) return; var r = await sb.from('account_vehicle').delete().eq('account_id', a.id); if (r.error) { $('vehErr').textContent = fail(r.error); return; } veh.row = null; veh.editing = false; drawVehicle(); };
-    $('vehForm').onsubmit = async function (ev) { ev.preventDefault(); var o = {}, bad = '';
+    $('vehForm').onsubmit = async function (ev) { ev.preventDefault(); if (!(await acctLabelSave(a, 'vehLabel', $('vehErr')))) return; var o = {}, bad = '';
       VEH_F.forEach(function (f) { var t = $('veh_' + f[0]).value.trim(); if (!t) { o[f[0]] = null; return; }
         if (f[3] === 'int') { if (!/^\d{4}$/.test(t)) bad = 'Year has to be four digits.'; o[f[0]] = Number(t); }
         else if (f[3] === 'num') { var nv = Number(t.replace(/[,\s]/g, '')); if (isNaN(nv) || nv < 0) bad = 'Odometer has to be a number.'; o[f[0]] = nv; }
@@ -3809,6 +3809,16 @@ def convert(text, opts_json='{}'):
       if (r.error) { $('vehErr').textContent = fail(r.error); return; }
       veh.row = Object.assign({ account_id: a.id }, veh.row || {}, o); veh.editing = false; if (current && current.id === a.id) drawVehicle(); };
   }
+  // ---------- Account Label on every details form: the account's name can be changed wherever its details are edited ----------
+  function acctLabelBox(a, id, style) { return '<div style="' + (style || 'margin:0 0 10px;max-width:420px') + '"><label for="' + id + '" data-help="The name this account goes by everywhere in the app. Changing it here renames the account; its transactions, and any memorized or scheduled transfers to it, follow the new name.">Account Label</label><input type="text" id="' + id + '" style="width:100%" maxlength="80" required value="' + esc(a.name) + '"></div>'; }
+  // true when the label is unchanged or the rename went through; false, with the reason shown, when it did not
+  async function acctLabelSave(a, id, errEl) { var el = $(id); if (!el) return true; var nn = el.value.replace(/\s+/g, ' ').trim(), say = function (t) { if (errEl) errEl.textContent = t; el.focus(); return false; };
+    if (!nn) return say('An account needs a label.'); if (nn === a.name) return true; if (/[\[\]]/.test(nn)) return say('An account label cannot contain square brackets.');
+    if (accounts.some(function (x) { return x.id !== a.id && x.name.toLowerCase() === nn.toLowerCase(); })) return say('There is already an account named ' + nn + '.');
+    try { await rpc('account_save', { p: { id: a.id, name: nn } }); } catch (e) { return say(/account_save/.test(fail(e)) && /find|exist|schema/i.test(fail(e)) ? 'Renaming an account needs the Lists Menu database step, which has not been run yet.' : fail(e)); }
+    a.name = nn; var h2 = $('acctName') || document.querySelector('#acctHead h2') || document.querySelector('#main h2'); if (h2 && h2.firstChild && h2.childNodes.length > 1) { [].some.call(h2.childNodes, function (nd) { if (nd.nodeType === 3 && nd.nodeValue.trim()) { nd.nodeValue = nn; return true; } return false; }); } else if (h2) h2.textContent = nn;
+    drawSidebar(); return true; }
+
   // ---------- Copy Account: a new account made from an existing one, without its transactions, balances or identifying numbers ----------
   // Returns { id, name, msg } when the copy was made, or null when it was cancelled or refused (acctCopy.err then says why).
   async function acctCopy(a) { acctCopy.err = '';
@@ -3951,7 +3961,7 @@ def convert(text, opts_json='{}'):
         (cells ? '<div style="display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:6px">' + cells + '</div>' : '<div class="muted">No property details recorded yet.</div>') + (rp.parcels && rp.parcels.length ? '' : rpAgHtml(row)) + rpParcelsHtml(a, row) + '</div>';
       $('rpEdit').onclick = function () { rp.editing = true; drawRealProp(); }; rpParcelsWire(a, row); stickLayout(); return;
     }
-    box.innerHTML = '<form class="entry" id="rpForm" autocomplete="off"><h4>Property Details</h4><div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px 14px">' + RP_F.map(function (f) {
+    box.innerHTML = '<form class="entry" id="rpForm" autocomplete="off"><h4>Property Details</h4>' + acctLabelBox(a, 'rpLabel') + '<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px 14px">' + RP_F.map(function (f) {
         var id = 'rp_' + f[0], v = row[f[0]] == null ? '' : String(row[f[0]]), span = 'grid-column:span ' + f[2], agHead = f[0] === 'nature' ? '' : f[0] === 'street' ? '<div id="rpFirst" class="muted" style="grid-column:1/-1">Choose the nature of the property. The rest of the form follows from it.</div><div id="rpPcHint" class="notice ok" style="grid-column:1/-1;margin:0">Agricultural property is kept parcel by parcel. Fill in what applies to the whole property here and save. The Add Parcel form then opens for the first parcel, such as the Boehler Place. Each parcel has its own geocode, recording reference, legal description, deed date, tax ID, annual property taxes, acres and value, so those are not asked for here.</div>' : f[0] === 'acres_cultivated' ? '<div data-rp-ag style="grid-column:1/-1;font-weight:600;margin-top:4px">Acreage Breakdown <span class="muted" id="rpAgMsg" style="font-weight:400;font-size:12px;margin-left:8px"></span></div>' : '';
         var input = f[3] === 'area' ? '<textarea id="' + id + '" rows="' + (f[0] === 'legal_description' ? 4 : 2) + '" style="width:100%">' + esc(v) + '</textarea>'
           : f[3] === 'pick' ? '<select id="' + id + '" style="width:100%"><option value=""></option>' + RP_TYPES.concat(v && RP_TYPES.indexOf(v) < 0 ? [v] : []).map(function (t) { return '<option' + (t === v ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select>'
@@ -3968,7 +3978,7 @@ def convert(text, opts_json='{}'):
     addrComplete($('rp_street'), $('rpAddrMsg'), function (ad) { $('rp_street').value = [ad.street1, ad.street2].filter(Boolean).join(', '); if (ad.city) $('rp_city').value = ad.city; if (ad.state) $('rp_state').value = ad.state; if (ad.zip) $('rp_zip').value = [ad.zip, ad.zip4].filter(Boolean).join('-'); if (ad.county) $('rp_county').value = ad.county; });
     $('rpNo').onclick = function () { rp.editing = false; drawRealProp(); };
     if ($('rpDel')) $('rpDel').onclick = async function () { if (!confirm('Remove the property details from ' + a.name + '? The account itself is not changed.')) return; var r = await sb.from('account_real_property').delete().eq('account_id', a.id); if (r.error) { $('rpErr').textContent = fail(r.error); return; } rp.row = null; rp.editing = false; drawRealProp(); };
-    $('rpForm').onsubmit = async function (ev) { ev.preventDefault(); var o = {}, bad = '';
+    $('rpForm').onsubmit = async function (ev) { ev.preventDefault(); if (!(await acctLabelSave(a, 'rpLabel', $('rpErr')))) return; var o = {}, bad = '';
       RP_F.forEach(function (f) { var el = $('rp_' + f[0]); if (!el) return; var t = el.value.trim(); if (!t) { o[f[0]] = null; return; }
         if (f[3] === 'int') { if (!/^\d{4}$/.test(t)) bad = f[1] + ' has to be four digits.'; o[f[0]] = Number(t); }
         else if (f[3] === 'num' || f[3] === 'money') { var nv = Number(t.replace(/[$,\s]/g, '')); if (isNaN(nv) || nv < 0) bad = f[1] + ' has to be a number.'; o[f[0]] = nv; }
@@ -4039,7 +4049,7 @@ def convert(text, opts_json='{}'):
     var opts = function (list, sel) { return '<option value=""></option>' + list.map(function (t) { return '<option value="' + t[0] + '"' + (sel === t[0] ? ' selected' : '') + '>' + esc(t[1]) + '</option>'; }).join(''); };
     var txt = function (id, label, val, ph, w) { return '<div><label for="' + id + '">' + label + '</label><input type="text" id="' + id + '" value="' + esc(val || '') + '"' + (ph ? ' placeholder="' + ph + '"' : '') + (w ? ' style="width:' + w + 'px"' : '') + '></div>'; };
     var num = function (id, label, val) { return '<div><label for="' + id + '">' + label + '</label><input type="text" id="' + id + '" inputmode="decimal" value="' + esc(v(val)) + '"></div>'; };
-    box.innerHTML = '<form class="ins-panel" id="insForm" autocomplete="off"><div class="ins-head"><strong>Insurance Policy</strong><span class="muted">Fill in what applies and leave the rest blank.</span></div><div class="ins-grid">' +
+    box.innerHTML = '<form class="ins-panel" id="insForm" autocomplete="off"><div class="ins-head"><strong>Insurance Policy</strong><span class="muted">Fill in what applies and leave the rest blank.</span></div>' + acctLabelBox(a, 'insLabel') + '<div class="ins-grid">' +
       '<div><label for="insType">Type</label><select id="insType" style="width:230px">' + opts(POLICY_TYPES, row.policy_type) + '</select></div>' +
       txt('insInsurer', 'Insurer', row.insurer, '', 220) + txt('insPolNo', 'Policy Number', row.policy_number) + txt('insInsured', 'Insured', row.insured, 'Person or property', 220) + txt('insBenef', 'Beneficiary', row.beneficiary, 'Start typing a name', 300) + '</div><div class="ins-grid">' +
       num('insDeath', 'Coverage or Death Benefit', row.death_benefit) +
@@ -4070,7 +4080,7 @@ def convert(text, opts_json='{}'):
       ins.row = null; ins.editing = false; drawInsurance(); applyValue();
     };
     $('insForm').onsubmit = async function (ev) {
-      ev.preventDefault();
+      ev.preventDefault(); if (!(await acctLabelSave(a, 'insLabel', $('insErr')))) return;
       var n = function (id, name) { var x = parseAmt($(id).value); if (x !== null && isNaN(x)) throw new Error(name + ' is not a number.'); return x; };
       var t = function (id) { return $(id).value.trim() || null; };
       try {

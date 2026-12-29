@@ -3159,7 +3159,7 @@ def convert(text, opts_json='{}'):
       if (!bOpen) { box.innerHTML = '<div class="ins-panel" id="bankFolded"><div class="ins-head" style="margin:0">' + bTog + '<span class="muted">' + esc(bSum) + '</span><button id="bankEdit" style="padding:3px 10px;font-size:13px">Edit</button></div>' + (a.kind === 'liability' ? loanCalcHtml(a, row.loan) : '') + '</div>';
         bWire(); loanCalcWire(); $('bankEdit').onclick = function () { bank.editing = true; drawBankDetail(); }; return; }
       box.innerHTML = '<div class="ins-panel"><div class="ins-head">' + bTog + (a.kind === 'insurance' ? '' : '<button id="bankShow" style="padding:3px 10px;font-size:13px">' + (bank.show ? 'Hide Numbers' : 'Show Numbers') + '</button>') + '<button id="bankEdit" style="padding:3px 10px;font-size:13px">Edit</button></div>' +
-        (a.kind === 'insurance' ? '' : '<div class="stats" style="margin:6px 0 0">' + st(a.kind === 'liability' ? 'Lender' : a.kind === 'credit_card' ? 'Card Issuer' : 'Institution', esc(row.institution || '') || '&mdash;') + (a.kind === 'bank' || a.kind === 'investment' ? st('Routing Number', row.routing_number ? esc(row.routing_number) : '&mdash;') : '') + st(a.kind === 'liability' ? 'Loan Number' : 'Account Number', mask(row.account_number)) + '<div id="bankOnline" style="display:none"></div></div>' + loanStats(row.loan, st) + (a.kind === 'liability' ? loanCalcHtml(a, row.loan) : '')) +
+        (a.kind === 'insurance' ? '' : '<div class="stats" style="margin:6px 0 0">' + st(a.kind === 'liability' ? 'Lender' : a.kind === 'credit_card' ? 'Card Issuer' : 'Institution', esc(row.institution || '') || '&mdash;') + (a.kind === 'bank' || a.kind === 'investment' ? st('Routing Number', row.routing_number ? esc(row.routing_number) : '&mdash;') : '') + st(a.kind === 'liability' ? 'Loan Number' : 'Account Number', mask(row.account_number)) + '<div id="bankOnline" style="display:none"></div></div>' + (a.kind === 'liability' ? st('Loan Balance', money(Math.abs(acctValue(a)))) : '') + loanStats(row.loan, st) + (a.kind === 'liability' ? loanCalcHtml(a, row.loan) : '')) +
         (site ? '<div style="margin-top:8px"><span class="muted">Website</span> <a href="' + esc(site) + '" target="_blank" rel="noopener noreferrer" id="bankSite">' + esc(row.website) + '</a></div>' : '') +
         (cons.length ? '<table style="margin-top:8px"><thead><tr><th>Contact</th><th>Title</th><th>Phone</th><th>Mobile</th><th>Email</th><th>Note</th></tr></thead><tbody>' + cons.map(function (c) { var tel = function (n) { return n ? '<a href="tel:' + esc(String(n).replace(/[^0-9+]/g, '')) + '">' + esc(n) + '</a>' : ''; }; return '<tr><td>' + esc(c.name || '') + '</td><td class="muted">' + esc(c.title || '') + '</td><td>' + tel(c.phone) + '</td><td>' + tel(c.mobile) + '</td><td>' + (c.email && /^[^\s@<>"']+@[^\s@<>"']+$/.test(c.email) ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : esc(c.email || '')) + '</td><td class="muted">' + esc(c.note || '') + '</td></tr>'; }).join('') + '</tbody></table>' : '') +
         (row.note ? '<div class="muted" style="margin-top:6px">' + esc(row.note) + '</div>' : '') + '</div>';
@@ -3176,6 +3176,8 @@ def convert(text, opts_json='{}'):
       (a.kind === 'liability' ? (function () { var L = row.loan || {}, opt = function (list, v, blank) { return '<option value="">' + blank + '</option>' + list.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + x + '</option>'; }).join(''); },
           payers = accounts.filter(function (x) { return !x.is_closed && (x.kind === 'bank' || x.kind === 'cash' || x.kind === 'credit_card'); }).map(function (x) { return x.name; }).sort(function (x, y) { return x.localeCompare(y); }); if (L.paid_from && payers.indexOf(L.paid_from) < 0) payers.unshift(L.paid_from);
         return '<div style="margin:12px 0 2px;font-weight:600">Loan Terms and Payment</div><div class="ins-grid">' +
+          '<div><label for="lnBal" data-help="What is owed on this loan now. Changing it here is the same as Update Balance: the new figure is recorded as of the date beside it and the earlier one stays in the balance history. Leave it as it is to change nothing.">Loan Balance</label><input type="text" id="lnBal" inputmode="decimal" style="width:150px" data-was="' + Math.abs(acctValue(a)).toFixed(2) + '" value="' + esc(money(Math.abs(acctValue(a)))) + '"></div>' +
+          '<div><label for="lnBalDate">Balance As Of</label><input type="date" id="lnBalDate" style="width:160px" value="' + today() + '"></div>' +
           '<div><label for="lnRate">Interest Rate (%)</label><input type="text" id="lnRate" inputmode="decimal" style="width:110px" value="' + esc(L.rate != null ? L.rate : '') + '" placeholder="6.75"></div>' +
           '<div><label for="lnRateType">Rate Type</label><select id="lnRateType" style="width:120px">' + opt(LOAN_RATE, L.rate_type, '') + '</select></div>' +
           '<div><label for="lnPay">Payment Amount</label><input type="text" id="lnPay" inputmode="decimal" style="width:130px" value="' + esc(L.payment != null ? Number(L.payment).toFixed(2) : '') + '"></div>' +
@@ -3266,14 +3268,17 @@ def convert(text, opts_json='{}'):
         if (loan.originated && loan.matures && loan.matures < loan.originated) { $('bankErr').textContent = 'The maturity date is before the origination date.'; return; }
         Object.keys(loan).forEach(function (k) { if (loan[k] == null) delete loan[k]; }); if (!Object.keys(loan).length) loan = null;
         if (loan || (bank.row && bank.row.loan)) vals.loan = loan; }
+      var balTo = null; if ($('lnBal')) { var bt = $('lnBal').value.replace(/[$,\s]/g, ''); if (bt !== '') { var bv = Number(bt); if (isNaN(bv)) { $('bankErr').textContent = 'The loan balance has to be a number.'; $('lnBal').focus(); return; } bv = Math.abs(bv); if (Math.abs(bv - Number($('lnBal').dataset.was)) >= 0.005) balTo = bv; } }
+      if (balTo != null) { try { await rpc('inventory_set_value', { p_account: a.id, p_balance: -balTo, p_as_of: $('lnBalDate').value || today(), p_source: '', p_note: '' }); } catch (eb) { $('bankErr').textContent = fail(eb); $('lnBal').focus(); return; } }
       var nothing = !bank.row && !vals.institution && !vals.routing_number && !vals.account_number && !vals.note && !web && !cons.length && !loan;
-      if (nothing) { bank.editing = false; drawBankDetail(); if (renamed) await refreshAccountsOnly(); return; }
+      if (nothing) { bank.editing = false; drawBankDetail(); if (renamed || balTo != null) await refreshAccountsOnly(); if (balTo != null) await openAccount(a.id); return; }
       var r = bank.row ? await sb.from('account_bank_detail').update(vals).eq('account_id', a.id) : await sb.from('account_bank_detail').insert(Object.assign({ account_id: a.id }, vals));
       if (renamed) refreshAccountsOnly();
       if (r.error && /\bloan\b/.test(fail(r.error))) { $('bankErr').textContent = 'The interest rate and loan terms need the Loan Details database step, which has not been run yet. Clear the interest rate and loan boxes to save the rest, or run the step and try again.'; return; }
       if (r.error && /website|contacts/.test(fail(r.error))) { $('bankErr').textContent = 'The website and contacts need the Bank Contacts database step, which has not been run yet. Clear those boxes to save the rest, or run the step and try again.'; return; }
       if (r.error) { $('bankErr').textContent = /account_bank_detail/.test(fail(r.error)) ? 'Account details need the Account Details database step, which has not been run yet.' : fail(r.error); return; }
       vals.account_id = a.id; bank.row = vals; bank.editing = false; bank.show = false; drawBankDetail(); loadFirms();
+      if (balTo != null) { try { await refreshAccountsOnly(); await openAccount(a.id); } catch (eo) { } }
       try { var firmName = a.kind === 'insurance' ? ((typeof ins !== 'undefined' && ins.row && ins.row.insurer) || '') : (vals.institution || '');
         if (firmName || cons.some(function (c) { return c.name; })) { var sy = await syncAcctContacts(a, firmName, web, cons); if (sy.added && sy.added.length) uiAlert('Added to your Contacts list:\n\n' + sy.added.join('\n') + (sy.error ? '\n\nThe rest could not be added: ' + sy.error : '')); } } catch (e3) { /* the account details are saved; adding to Contacts is a convenience */ }
     };
@@ -3312,7 +3317,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '415';
+  var APP_VERSION = '416';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

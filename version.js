@@ -1,1 +1,1 @@
-window.__faLatest && window.__faLatest('401');
+window.__faLatest && window.__faLatest('402');

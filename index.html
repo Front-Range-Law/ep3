@@ -3206,7 +3206,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '396';
+  var APP_VERSION = '397';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3761,6 +3761,71 @@ def convert(text, opts_json='{}'):
   var RP_HELP = { acres: 'All the acres in this property. For agricultural land, the breakdown should add up to this.', acres_homestead: 'Acres in the home site and farmstead.', acres_waste: 'Acres not in any other use, such as roads, coulees and waste.', landid_url: 'The share link to this property\u2019s map on Land id.', nature: 'What the property is mainly used for. The rest of the form follows from it.', title_held_as: 'The owners exactly as they read on the deed, with how they hold title, such as "John Doe and Jane Doe, as joint tenants with right of survivorship".', deed_reference: 'Where the deed is recorded, such as a document number or a book and page.', parcel_number: 'The number the county or the state uses for this parcel. In Montana, the geocode.', tax_id: 'The number on the property tax bill, when it differs from the parcel number.', zillow_url: 'The address of this property\u2019s page on Zillow. Asked for on residential property, and whenever Zillow is the source of the value.', annual_taxes: 'The latest full year of property taxes.' };
   function rpZillow() { var a = current; if (!a || est.acct !== a.id) return false; return !!(est.row && est.row.value_source === 'Zilllow') || !!(est.hist && est.hist[0] && est.hist[0].source === 'Zilllow'); }
   function rpAddr(row) { return [row.street, [row.city, [row.state, row.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(', '); }
+  // ---------- Parcels: an agricultural property kept parcel by parcel, each valued from its acres in each category ----------
+  var RP_CLS = [['cultivated', 'Cultivated'], ['irrigated', 'Irrigated'], ['grass', 'Grass'], ['homestead', 'Homestead'], ['waste', 'Waste']];
+  function rpNum(v) { return v == null || v === '' || isNaN(Number(v)) ? null : Number(v); }
+  function rpAc(x) { return Number(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }); }
+  // a parcel's figures: acres by category, the value per acre used for each (its own, else the property's), and what they come to
+  function rpParcelCalc(pc, prop) { var out = { cls: {}, split: 0, value: 0, priced: false, unpriced: [] };
+    RP_CLS.forEach(function (c) { var ac = rpNum(pc['acres_' + c[0]]), own = rpNum(pc['per_acre_' + c[0]]), rate = own != null ? own : rpNum((prop || {})['per_acre_' + c[0]]);
+      out.cls[c[0]] = { acres: ac, rate: rate, own: own != null, value: ac != null && rate != null ? Math.round(ac * rate * 100) / 100 : null };
+      if (ac != null) { out.split += ac; if (rate != null) { out.value += out.cls[c[0]].value; out.priced = true; } else if (ac > 0) out.unpriced.push(c[1]); } });
+    out.split = Math.round(out.split * 10000) / 10000; out.value = Math.round(out.value * 100) / 100; out.acres = rpNum(pc.acres) != null ? rpNum(pc.acres) : (out.split || null); return out; }
+  function rpParcelsHtml(a, row) { if (!rp.pOk || !(row.nature === 'Agricultural' || (rp.parcels && rp.parcels.length))) return '';
+    var list = rp.parcels || [], tot = { acres: 0, value: 0, cls: {} }, anyVal = false, missing = {}; RP_CLS.forEach(function (c) { tot.cls[c[0]] = 0; });
+    var rows = list.map(function (pc) { var k = rpParcelCalc(pc, row); tot.acres += k.acres || 0; if (k.priced) { tot.value += k.value; anyVal = true; } k.unpriced.forEach(function (u) { missing[u] = 1; });
+      return '<tr data-pc="' + esc(pc.id) + '" style="cursor:pointer" title="Click to change this parcel"><td><strong>' + esc(pc.name) + '</strong></td><td>' + esc(pc.county || '') + '</td><td>' + esc(pc.geocode || '') + '</td><td class="num">' + (k.acres != null ? rpAc(k.acres) : '') + '</td>' +
+        RP_CLS.map(function (c) { var x = k.cls[c[0]]; if (x.acres != null) tot.cls[c[0]] += x.acres; return '<td class="num"' + (x.rate != null && x.acres != null ? ' title="' + rpAc(x.acres) + ' acres at ' + money(x.rate) + (x.own ? ' (this parcel\u2019s own figure)' : '') + ' = ' + money(x.value) + '"' : '') + '>' + (x.acres != null ? rpAc(x.acres) : '') + '</td>'; }).join('') +
+        '<td class="num">' + (k.priced ? money(k.value) : '') + '</td><td class="num muted">' + (k.priced && k.acres ? money(k.value / k.acres) : '') + '</td></tr>'; }).join('');
+    var rates = RP_CLS.map(function (c) { var v = rpNum(row['per_acre_' + c[0]]); return '<span style="white-space:nowrap">' + c[1] + ' <strong>' + (v != null ? money(v) : '\u2014') + '</strong></span>'; }).join('<span class="muted"> \u00b7 </span>');
+    var h = '<div id="rpParcels" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Parcels</strong><button type="button" id="pcAdd" style="padding:3px 10px;font-size:13px" data-help="Adds one parcel of this property, such as the Boehler Place, with its own geocode, legal description and acres.">Add Parcel</button></div>' +
+      '<div style="margin-top:6px;font-size:13px"><span class="muted">Value per Acre:</span> ' + rates + ' <button type="button" class="link" id="pcRates" data-help="The value of one acre in each category, used for every parcel that has no figure of its own.">Change</button></div>';
+    if (rp.rates) h += '<form class="entry" id="pcRateForm" autocomplete="off" style="display:block;margin-top:8px"><h4>Value per Acre</h4><div style="display:flex;flex-wrap:wrap;gap:10px 14px">' + RP_CLS.map(function (c) { var v = rpNum(row['per_acre_' + c[0]]); return '<div><label for="pr_' + c[0] + '">' + c[1] + '</label><input id="pr_' + c[0] + '" inputmode="decimal" style="width:130px" value="' + (v != null ? v : '') + '"></div>'; }).join('') + '</div><div class="actions"><button type="submit" class="primary">Save</button><button type="button" id="pcRateNo">Cancel</button><span class="error" id="pcRateErr" style="margin:0"></span></div></form>';
+    if (list.length) { var miss = Object.keys(missing);
+      h += '<table id="pcTable" style="margin-top:8px"><thead><tr><th>Parcel</th><th>County</th><th>Geocode</th><th class="num">Total Acres</th>' + RP_CLS.map(function (c) { return '<th class="num">' + c[1] + '</th>'; }).join('') + '<th class="num">Value</th><th class="num">Per Acre</th></tr></thead><tbody>' + rows +
+        '<tr class="total"><td colspan="3">Total of ' + list.length + (list.length === 1 ? ' Parcel' : ' Parcels') + '</td><td class="num">' + rpAc(tot.acres) + '</td>' + RP_CLS.map(function (c) { return '<td class="num">' + (tot.cls[c[0]] ? rpAc(tot.cls[c[0]]) : '') + '</td>'; }).join('') + '<td class="num" id="pcTotVal">' + (anyVal ? money(tot.value) : '') + '</td><td class="num muted">' + (anyVal && tot.acres ? money(tot.value / tot.acres) : '') + '</td></tr></tbody></table>' +
+        (miss.length ? '<div class="muted" style="font-size:12px;margin-top:4px">No value per acre is set for ' + esc(miss.join(', ')) + ', so those acres are not in the values above.</div>' : '') +
+        (rpNum(row.acres) != null && Math.abs(rpNum(row.acres) - tot.acres) >= 0.00005 ? '<div style="font-size:12px;margin-top:4px;color:var(--neg)">The parcels add up to ' + rpAc(tot.acres) + ' acres; Total Acres for the property is ' + rpAc(row.acres) + '.</div>' : '') +
+        (anyVal ? '<div class="muted" style="font-size:12px;margin-top:4px">The value shown for this account, ' + money(acctValue(a)) + ', is not changed by these figures. Use Update Value to record it.</div>' : ''); }
+    else h += '<div class="muted" style="margin-top:6px">No parcels yet. Add one for each piece of this property the client knows by name.</div>';
+    if (rp.pform) { var pc = rp.pform.row || {}, g = function (k) { return pc[k] == null ? '' : String(pc[k]); }, box = function (id, label, span, val, extra) { return '<div style="grid-column:span ' + span + ';min-width:0"><label for="' + id + '">' + label + '</label><input id="' + id + '" style="width:100%" value="' + esc(val) + '"' + (extra || '') + '></div>'; };
+      h += '<form class="entry" id="pcForm" autocomplete="off" style="display:block;margin-top:10px"><h4>' + (rp.pform.row ? 'Parcel: ' + esc(pc.name) : 'Add Parcel') + '</h4><div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px 14px">' +
+        box('pc_name', 'Parcel Name', 5, g('name'), ' required maxlength="120" placeholder="Such as Boehler Place"') + box('pc_county', 'County', 3, rp.pform.row ? g('county') : (row.county || '')) + box('pc_state', 'State', 1, rp.pform.row ? g('state') : (row.state || ''), ' maxlength="2"') + box('pc_geocode', 'Geocode', 3, g('geocode')) +
+        box('pc_recording_reference', 'Recording Reference', 4, g('recording_reference')) + box('pc_acres', 'Total Acres', 2, g('acres'), ' inputmode="decimal"') + '<div style="grid-column:span 6;align-self:end" class="muted" id="pcMsg"></div>' +
+        '<div style="grid-column:1/-1"><table style="width:auto"><thead><tr><th>Category</th><th class="num">Acres</th><th class="num" data-help="Leave empty to use the property\u2019s value per acre, shown in grey.">Value per Acre</th><th class="num">Value</th></tr></thead><tbody>' + RP_CLS.map(function (c) { var d = rpNum(row['per_acre_' + c[0]]);
+          return '<tr><td>' + c[1] + '</td><td><input id="pc_acres_' + c[0] + '" inputmode="decimal" style="width:110px" value="' + esc(g('acres_' + c[0])) + '" aria-label="' + c[1] + ' Acres"></td><td><input id="pc_per_acre_' + c[0] + '" inputmode="decimal" style="width:120px" value="' + esc(g('per_acre_' + c[0])) + '" placeholder="' + (d != null ? money(d) : '') + '" aria-label="' + c[1] + ' Value per Acre"></td><td class="num" id="pc_val_' + c[0] + '"></td></tr>'; }).join('') +
+          '<tr class="total"><td>Parcel</td><td class="num" id="pc_split"></td><td></td><td class="num" id="pc_value"></td></tr></tbody></table></div>' +
+        '<div style="grid-column:1/-1"><label for="pc_legal_description">Legal Description</label><textarea id="pc_legal_description" rows="3" style="width:100%">' + esc(g('legal_description')) + '</textarea></div>' +
+        box('pc_landid_url', 'Land id Map Link', 12, g('landid_url'), ' type="url" placeholder="https://id.land/..."') +
+        '<div style="grid-column:1/-1"><label for="pc_notes">Notes</label><textarea id="pc_notes" rows="2" style="width:100%">' + esc(g('notes')) + '</textarea></div></div>' +
+        '<div class="actions"><button type="submit" class="primary">Save</button><button type="button" id="pcNo">Cancel</button>' + (rp.pform.row ? '<button type="button" class="danger" id="pcDel">Delete Parcel</button>' + (pc.landid_url && /^https?:\/\//i.test(pc.landid_url) ? '<a href="' + esc(pc.landid_url) + '" target="_blank" rel="noopener">Open Land id Map</a>' : '') : '') + '<span class="error" id="pcErr" style="margin:0"></span></div></form>'; }
+    return h + '</div>'; }
+  function rpParcelsWire(a, row) { if (!$('rpParcels')) return; var redraw = function () { if (current && current.id === a.id) drawRealProp(); };
+    var num = function (id) { var t = $(id).value.replace(/[$,\s]/g, ''); return t === '' ? null : Number(t); };
+    $('pcAdd').onclick = function () { rp.pform = { row: null }; rp.rates = false; redraw(); if ($('pc_name')) $('pc_name').focus(); };
+    $('pcRates').onclick = function () { rp.rates = !rp.rates; rp.pform = null; redraw(); if ($('pr_cultivated')) $('pr_cultivated').focus(); };
+    [].forEach.call(document.querySelectorAll('#pcTable tr[data-pc]'), function (tr) { tr.onclick = function () { var pc = rp.parcels.filter(function (x) { return x.id === tr.dataset.pc; })[0]; if (!pc) return; rp.pform = { row: pc }; rp.rates = false; redraw(); if ($('pcForm')) $('pcForm').scrollIntoView({ block: 'nearest' }); }; });
+    if ($('pcRateForm')) { $('pcRateNo').onclick = function () { rp.rates = false; redraw(); };
+      $('pcRateForm').onsubmit = async function (ev) { ev.preventDefault(); var o = {}, bad = false; RP_CLS.forEach(function (c) { var v = num('pr_' + c[0]); if (v != null && (isNaN(v) || v < 0)) bad = true; o['per_acre_' + c[0]] = v; }); if (bad) { $('pcRateErr').textContent = 'Each value per acre has to be a number.'; return; }
+        o.updated_at = new Date().toISOString(); var r = rp.row ? await sb.from('account_real_property').update(o).eq('account_id', a.id) : await sb.from('account_real_property').insert(Object.assign({ account_id: a.id, nature: 'Agricultural' }, o));
+        if (r.error) { $('pcRateErr').textContent = fail(r.error); return; } rp.row = Object.assign({ account_id: a.id }, rp.row || {}, o); rp.rates = false; redraw(); }; }
+    if (!$('pcForm')) return;
+    var read = function () { var o = {}; RP_CLS.forEach(function (c) { o['acres_' + c[0]] = num('pc_acres_' + c[0]); o['per_acre_' + c[0]] = num('pc_per_acre_' + c[0]); }); o.acres = num('pc_acres'); return o; };
+    var live = function () { var o = read(), k = rpParcelCalc(o, rp.row || {}); RP_CLS.forEach(function (c) { $('pc_val_' + c[0]).textContent = k.cls[c[0]].value != null ? money(k.cls[c[0]].value) : ''; }); $('pc_split').textContent = k.split ? rpAc(k.split) : ''; $('pc_value').textContent = k.priced ? money(k.value) : '';
+      $('pcMsg').textContent = o.acres != null && k.split && Math.abs(o.acres - k.split) >= 0.00005 ? 'The categories add up to ' + rpAc(k.split) + ' acres, ' + rpAc(Math.abs(o.acres - k.split)) + (o.acres > k.split ? ' fewer' : ' more') + ' than Total Acres.' : o.acres == null && k.split ? 'Total Acres is left empty, so the parcel counts as ' + rpAc(k.split) + ' acres.' : ''; };
+    $('pcForm').addEventListener('input', live); live();
+    $('pcNo').onclick = function () { rp.pform = null; redraw(); };
+    if ($('pcDel')) $('pcDel').onclick = async function () { var pc = rp.pform.row; if (!confirm('Delete the parcel ' + pc.name + ' from ' + a.name + '?')) return; var r = await sb.from('account_parcel').delete().eq('id', pc.id); if (r.error) { $('pcErr').textContent = fail(r.error); return; } rp.parcels = rp.parcels.filter(function (x) { return x.id !== pc.id; }); rp.pform = null; redraw(); };
+    $('pcForm').onsubmit = async function (ev) { ev.preventDefault(); var o = read(), bad = '';
+      Object.keys(o).forEach(function (k) { if (o[k] != null && (isNaN(o[k]) || o[k] < 0)) bad = 'Acres and values per acre have to be numbers.'; });
+      ['name', 'county', 'state', 'geocode', 'recording_reference', 'legal_description', 'landid_url', 'notes'].forEach(function (k) { var t = $('pc_' + k).value.trim(); o[k] = t ? (k === 'state' ? t.toUpperCase() : t) : null; });
+      if (!o.name) bad = 'Give the parcel a name.'; if (o.landid_url && !/^https?:\/\/\S+$/i.test(o.landid_url)) bad = 'Land id Map Link has to be a web address beginning with https://';
+      if (!bad && rp.parcels.some(function (x) { return x.name.toLowerCase() === o.name.toLowerCase() && (!rp.pform.row || x.id !== rp.pform.row.id); })) bad = 'This property already has a parcel named ' + o.name + '.';
+      if (bad) { $('pcErr').textContent = bad; return; }
+      o.updated_at = new Date().toISOString(); var old = rp.pform.row, r;
+      if (old) r = await sb.from('account_parcel').update(o).eq('id', old.id); else { o.id = newId(); o.account_id = a.id; o.sort_order = rp.parcels.length; r = await sb.from('account_parcel').insert(o); }
+      if (r.error) { $('pcErr').textContent = fail(r.error); return; }
+      if (old) Object.assign(old, o); else rp.parcels.push(o); rp.pform = null; redraw(); }; }
   // the acres of agricultural land by use, with what they add up to beside the total acres
   function rpAgSum(get) { var t = 0, any = false; RP_F.forEach(function (f) { if (f[4] !== 'ag') return; var v = get(f[0]); if (v == null || v === '' || isNaN(Number(v))) return; any = true; t += Number(v); }); return any ? Math.round(t * 10000) / 10000 : null; }
   function rpAgNote(sum, total) { if (sum == null) return ''; var n = function (x) { return Number(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }); };
@@ -3777,6 +3842,8 @@ def convert(text, opts_json='{}'):
     var r = await sb.from('account_real_property').select('*').eq('account_id', a.id), was = rpTable;
     if (!current || current.id !== a.id || !$('rpBox')) return;
     if (r.error) rp.ok = false; else rp.row = (r.data || [])[0] || null;
+    rp.parcels = []; rp.pOk = false; rp.pform = null; rp.rates = false;
+    if (rp.ok) { var pr = await sb.from('account_parcel').select('*').eq('account_id', a.id).order('sort_order'); if (!current || current.id !== a.id || !$('rpBox')) return; if (!pr.error) { rp.pOk = true; rp.parcels = pr.data || []; } }
     rpTable = rp.ok; if (was !== rpTable && est.acct === a.id && !est.editing) drawEstate();
     drawRealProp();
   }
@@ -3793,8 +3860,8 @@ def convert(text, opts_json='{}'):
       if (row.landid_url && /^https?:\/\//i.test(row.landid_url)) links.push('<a href="' + esc(row.landid_url) + '" target="_blank" rel="noopener" id="rpLandId">Open Land id Map</a>');
       if (addr) links.push('<a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr) + '" target="_blank" rel="noopener">Map</a>');
       box.innerHTML = '<div class="ins-panel"><div class="ins-head"><strong>Property Details</strong><button type="button" id="rpEdit" style="padding:3px 10px;font-size:13px">' + (rp.row ? 'Edit' : 'Add Property Details') + '</button>' + (rp.row ? histBtn('account', a.id, a.name, 'padding:3px 10px;font-size:13px') : '') + (links.length ? '<span style="display:inline-flex;gap:14px;margin-left:6px">' + links.join('') + '</span>' : '') + '</div>' +
-        (cells ? '<div style="display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:6px">' + cells + '</div>' : '<div class="muted">No property details recorded yet.</div>') + rpAgHtml(row) + '</div>';
-      $('rpEdit').onclick = function () { rp.editing = true; drawRealProp(); }; stickLayout(); return;
+        (cells ? '<div style="display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:6px">' + cells + '</div>' : '<div class="muted">No property details recorded yet.</div>') + (rp.parcels && rp.parcels.length ? '' : rpAgHtml(row)) + rpParcelsHtml(a, row) + '</div>';
+      $('rpEdit').onclick = function () { rp.editing = true; drawRealProp(); }; rpParcelsWire(a, row); stickLayout(); return;
     }
     box.innerHTML = '<form class="entry" id="rpForm" autocomplete="off"><h4>Property Details</h4><div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px 14px">' + RP_F.map(function (f) {
         var id = 'rp_' + f[0], v = row[f[0]] == null ? '' : String(row[f[0]]), span = 'grid-column:span ' + f[2], agHead = f[0] === 'nature' ? '' : f[0] === 'street' ? '<div id="rpFirst" class="muted" style="grid-column:1/-1">Choose the nature of the property. The rest of the form follows from it.</div>' : f[0] === 'acres_cultivated' ? '<div data-rp-ag style="grid-column:1/-1;font-weight:600;margin-top:4px">Acreage Breakdown <span class="muted" id="rpAgMsg" style="font-weight:400;font-size:12px;margin-left:8px"></span></div>' : '';
@@ -3805,7 +3872,7 @@ def convert(text, opts_json='{}'):
       '<div class="actions"><button type="submit" class="primary">Save</button><button type="button" id="rpNo">Cancel</button>' + (rp.row ? '<button type="button" class="danger" id="rpDel">Remove Property Details</button>' : '') + '<span class="error" id="rpErr" style="margin:0"></span></div></form>';
     stickLayout(); $('rp_nature').focus();
     var zilSrc = rpZillow(), agSync = function () { var nat = $('rp_nature').value, agOn = false;
-      RP_F.forEach(function (f) { var on = rpWants(f, nat, $('rp_' + f[0]).value.trim() !== '', zilSrc); if (on && f[4] === 'ag') agOn = true; var w = document.querySelector('#rpForm [data-rp-f="' + f[0] + '"]'); if (w) w.style.display = on ? '' : 'none'; });
+      RP_F.forEach(function (f) { var has = $('rp_' + f[0]).value.trim() !== '', on = rpWants(f, nat, has, zilSrc) && !(f[4] === 'ag' && !has && rp.parcels && rp.parcels.length); if (on && f[4] === 'ag') agOn = true; var w = document.querySelector('#rpForm [data-rp-f="' + f[0] + '"]'); if (w) w.style.display = on ? '' : 'none'; });
       [].forEach.call(document.querySelectorAll('#rpForm [data-rp-ag]'), function (el) { el.style.display = agOn ? '' : 'none'; }); $('rpFirst').style.display = nat ? 'none' : '';
       var val = function (k) { return $('rp_' + k).value.replace(/[,\s]/g, ''); }; $('rpAgMsg').textContent = rpAgNote(rpAgSum(val), val('acres')); };
     $('rp_nature').onchange = agSync; $('rpForm').addEventListener('change', agSync); $('rpForm').addEventListener('input', function (ev) { if (ev.target.id !== 'rp_nature') { var val = function (k) { return $('rp_' + k).value.replace(/[,\s]/g, ''); }; $('rpAgMsg').textContent = rpAgNote(rpAgSum(val), val('acres')); } }); agSync();
@@ -6246,7 +6313,7 @@ def convert(text, opts_json='{}'):
   var lstDate = function (d) { return d ? fmtDate(String(d).slice(0, 10)) : ''; };
   var lstBtn = function (act, id, label, extra) { return '<button type="button" data-ls="' + act + '" data-id="' + esc(id) + '" style="padding:2px 9px;font-size:13px"' + (extra || '') + '>' + label + '</button>'; };
   // ---------- Activity log: who added, changed or deleted a record, when, and what it said before and after ----------
-  var HIST_T = { account: 'Account', account_estate: 'Estate Details', account_vehicle: 'Vehicle Details', account_real_property: 'Property Details', account_owner: 'Owned By', account_bank_detail: 'Bank Details', insurance_policy: 'Insurance Details', asset_value: 'Value', txn: 'Transaction', line: 'Transaction Line',
+  var HIST_T = { account: 'Account', account_estate: 'Estate Details', account_vehicle: 'Vehicle Details', account_real_property: 'Property Details', account_parcel: 'Parcel', account_owner: 'Owned By', account_bank_detail: 'Bank Details', insurance_policy: 'Insurance Details', asset_value: 'Value', txn: 'Transaction', line: 'Transaction Line',
     investment_txn: 'Securities Transaction', reconciliation: 'Reconciliation', scheduled_txn: 'Scheduled Transaction', memorized: 'Memorized Transaction', category: 'Category', tag: 'Tag', contact: 'Contact', contact_address: 'Address',
     contact_relationship: 'Relationship', contact_alias: 'Other Name', entity: 'Entity', entity_owner: 'Principal', entity_owner_discount: 'Owner Discount', entity_owner_txn: 'Ownership Ledger Entry', household_member: 'Household Member', matter: 'Matter', gift: 'Gift', ultimate_client: 'Ultimate Client',
     app_member: 'Member', app_setting: 'Setting' };

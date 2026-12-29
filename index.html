@@ -3206,7 +3206,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '393';
+  var APP_VERSION = '394';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3748,11 +3748,22 @@ def convert(text, opts_json='{}'):
     ['county', 'County', 3], ['nature', 'Nature of Property', 3, 'pick'], ['parcel_number', 'Parcel or Geocode Number', 3], ['tax_id', 'Tax ID or Assessor Number', 3],
     ['legal_description', 'Legal Description', 12, 'area'],
     ['title_held_as', 'Title Held As', 6], ['deed_reference', 'Deed Recording Reference', 3], ['deed_date', 'Deed Date', 3, 'date'],
-    ['acres', 'Acres', 2, 'num'], ['year_built', 'Year Built', 2, 'int'], ['annual_taxes', 'Annual Property Taxes', 3, 'money'],
+    ['acres', 'Total Acres', 2, 'num'], ['year_built', 'Year Built', 2, 'int'], ['annual_taxes', 'Annual Property Taxes', 3, 'money'],
+    ['acres_irrigated', 'Irrigated Cropland', 3, 'num', 'ag'], ['acres_dryland', 'Dryland Cropland', 3, 'num', 'ag'], ['acres_hay', 'Hay Land', 3, 'num', 'ag'], ['acres_grazing', 'Grazing or Pasture', 3, 'num', 'ag'],
+    ['acres_crp', 'CRP', 3, 'num', 'ag'], ['acres_timber', 'Timber', 3, 'num', 'ag'], ['acres_farmstead', 'Farmstead or Homesite', 3, 'num', 'ag'], ['acres_other', 'Other or Waste', 3, 'num', 'ag'],
     ['zillow_url', 'Zillow Link', 12, 'url'], ['notes', 'Notes', 12, 'area']];
-  var RP_HELP = { nature: 'What the property is mainly used for, such as agricultural, residential, recreational or commercial.', title_held_as: 'The owners exactly as they read on the deed, with how they hold title, such as "John Doe and Jane Doe, as joint tenants with right of survivorship".', deed_reference: 'Where the deed is recorded, such as a document number or a book and page.', parcel_number: 'The number the county or the state uses for this parcel. In Montana, the geocode.', tax_id: 'The number on the property tax bill, when it differs from the parcel number.', zillow_url: 'The address of this property\u2019s page on Zillow. Shown when Zillow is the source of the value.', annual_taxes: 'The latest full year of property taxes.' };
+  var RP_HELP = { acres: 'All the acres in this property. For agricultural land, the breakdown below should add up to this.', acres_crp: 'Acres enrolled in the Conservation Reserve Program.', acres_other: 'Acres not in any of the other uses, such as roads, coulees and waste.', nature: 'What the property is mainly used for, such as agricultural, residential, recreational or commercial.', title_held_as: 'The owners exactly as they read on the deed, with how they hold title, such as "John Doe and Jane Doe, as joint tenants with right of survivorship".', deed_reference: 'Where the deed is recorded, such as a document number or a book and page.', parcel_number: 'The number the county or the state uses for this parcel. In Montana, the geocode.', tax_id: 'The number on the property tax bill, when it differs from the parcel number.', zillow_url: 'The address of this property\u2019s page on Zillow. Shown when Zillow is the source of the value.', annual_taxes: 'The latest full year of property taxes.' };
   function rpZillow() { var a = current; if (!a || est.acct !== a.id) return false; return !!(est.row && est.row.value_source === 'Zilllow') || !!(est.hist && est.hist[0] && est.hist[0].source === 'Zilllow'); }
   function rpAddr(row) { return [row.street, [row.city, [row.state, row.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(', '); }
+  // the acres of agricultural land by use, with what they add up to beside the total acres
+  function rpAgSum(get) { var t = 0, any = false; RP_F.forEach(function (f) { if (f[4] !== 'ag') return; var v = get(f[0]); if (v == null || v === '' || isNaN(Number(v))) return; any = true; t += Number(v); }); return any ? Math.round(t * 10000) / 10000 : null; }
+  function rpAgNote(sum, total) { if (sum == null) return ''; var n = function (x) { return Number(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }); };
+    if (total == null || total === '' || isNaN(Number(total))) return 'The breakdown adds up to ' + n(sum) + ' acres.';
+    var d = Math.round((Number(total) - sum) * 10000) / 10000; return Math.abs(d) < 0.00005 ? 'The breakdown adds up to the total, ' + n(sum) + ' acres.' : 'The breakdown adds up to ' + n(sum) + ' acres, ' + n(Math.abs(d)) + (d > 0 ? ' fewer' : ' more') + ' than the Total Acres of ' + n(total) + '.'; }
+  function rpAgHtml(row) { var rows = RP_F.filter(function (f) { return f[4] === 'ag' && row[f[0]] != null && row[f[0]] !== ''; }); if (!rows.length) return '';
+    var sum = rpAgSum(function (k) { return row[k]; }), off = row.acres != null && Math.abs(Number(row.acres) - sum) >= 0.00005, n = function (x) { return Number(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }); };
+    return '<div style="margin-top:12px" id="rpAg"><div class="muted" style="font-size:11px;letter-spacing:.05em;text-transform:uppercase">Acreage Breakdown</div><table style="width:auto;margin-top:4px"><tbody>' + rows.map(function (f) { return '<tr><td>' + esc(f[1]) + '</td><td class="num">' + n(row[f[0]]) + '</td><td class="num muted">' + (sum > 0 ? (Number(row[f[0]]) / sum * 100).toFixed(1) + '%' : '') + '</td></tr>'; }).join('') +
+      '<tr class="total"><td>Total of Breakdown</td><td class="num">' + n(sum) + '</td><td></td></tr></tbody></table>' + (off ? '<div class="muted" style="font-size:12px;margin-top:4px;color:var(--neg)">' + esc(rpAgNote(sum, row.acres)) + '</div>' : '') + '</div>'; }
   async function loadRealProp() {
     var a = current; if (!a || !$('rpBox')) return;
     rp = { acct: a.id, row: null, ok: true, editing: false };
@@ -3769,24 +3780,28 @@ def convert(text, opts_json='{}'):
     if (!rp.ok) { box.innerHTML = '<div class="notice">Property details need the Property Details database step, which has not been run in this database yet. Until then the address and legal description stay under Estate Details.</div>'; stickLayout(); return; }
     var row = rp.row || {}, zil = rpZillow() || !!row.zillow_url;
     if (!rp.editing) {
-      var cells = RP_F.map(function (f) { var v = rpShow(f, row[f[0]]); if (!v || f[0] === 'zillow_url') return ''; var wide = f[3] === 'area'; return '<div style="min-width:150px' + (wide ? ';flex-basis:100%' : '') + '"><div class="muted" style="font-size:11px;letter-spacing:.05em;text-transform:uppercase">' + esc(f[1]) + '</div><div>' + esc(v).replace(/\n/g, '<br>') + '</div></div>'; }).join('');
+      var cells = RP_F.map(function (f) { var v = rpShow(f, row[f[0]]); if (!v || f[0] === 'zillow_url' || f[4] === 'ag') return ''; var wide = f[3] === 'area'; return '<div style="min-width:150px' + (wide ? ';flex-basis:100%' : '') + '"><div class="muted" style="font-size:11px;letter-spacing:.05em;text-transform:uppercase">' + esc(f[1]) + '</div><div>' + esc(v).replace(/\n/g, '<br>') + '</div></div>'; }).join('');
       var addr = rpAddr(row), links = [];
       if (row.zillow_url && /^https?:\/\//i.test(row.zillow_url)) links.push('<a href="' + esc(row.zillow_url) + '" target="_blank" rel="noopener" id="rpZil">Open on Zillow</a>');
       else if (zil && addr) links.push('<a href="https://www.zillow.com/homes/' + encodeURIComponent(addr) + '_rb/" target="_blank" rel="noopener" id="rpZilFind" title="Zillow is the source of this property\u2019s value. This searches Zillow for the address; paste the page\u2019s address into Zillow Link to keep it.">Find on Zillow</a>');
       if (addr) links.push('<a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr) + '" target="_blank" rel="noopener">Map</a>');
       box.innerHTML = '<div class="ins-panel"><div class="ins-head"><strong>Property Details</strong><button type="button" id="rpEdit" style="padding:3px 10px;font-size:13px">' + (rp.row ? 'Edit' : 'Add Property Details') + '</button>' + (rp.row ? histBtn('account', a.id, a.name, 'padding:3px 10px;font-size:13px') : '') + (links.length ? '<span style="display:inline-flex;gap:14px;margin-left:6px">' + links.join('') + '</span>' : '') + '</div>' +
-        (cells ? '<div style="display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:6px">' + cells + '</div>' : '<div class="muted">No property details recorded yet.</div>') + '</div>';
+        (cells ? '<div style="display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:6px">' + cells + '</div>' : '<div class="muted">No property details recorded yet.</div>') + rpAgHtml(row) + '</div>';
       $('rpEdit').onclick = function () { rp.editing = true; drawRealProp(); }; stickLayout(); return;
     }
     box.innerHTML = '<form class="entry" id="rpForm" autocomplete="off"><h4>Property Details</h4><div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px 14px">' + RP_F.map(function (f) {
         if (f[0] === 'zillow_url' && !zil) return '';
-        var id = 'rp_' + f[0], v = row[f[0]] == null ? '' : String(row[f[0]]), span = 'grid-column:span ' + f[2];
+        var id = 'rp_' + f[0], v = row[f[0]] == null ? '' : String(row[f[0]]), span = 'grid-column:span ' + f[2], agHead = f[0] === 'acres_irrigated' ? '<div data-rp-ag style="grid-column:1/-1;font-weight:600;margin-top:4px">Acreage Breakdown <span class="muted" id="rpAgMsg" style="font-weight:400;font-size:12px;margin-left:8px"></span></div>' : '';
         var input = f[3] === 'area' ? '<textarea id="' + id + '" rows="' + (f[0] === 'legal_description' ? 4 : 2) + '" style="width:100%">' + esc(v) + '</textarea>'
           : f[3] === 'pick' ? '<select id="' + id + '" style="width:100%"><option value=""></option>' + RP_TYPES.concat(v && RP_TYPES.indexOf(v) < 0 ? [v] : []).map(function (t) { return '<option' + (t === v ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select>'
           : '<input id="' + id + '" type="' + (f[3] === 'date' ? 'date' : f[3] === 'url' ? 'url' : 'text') + '"' + (f[3] === 'money' || f[3] === 'num' ? ' inputmode="decimal"' : f[3] === 'int' ? ' inputmode="numeric" maxlength="4"' : '') + (f[0] === 'state' ? ' maxlength="2" style="width:100%;text-transform:uppercase"' : ' style="width:100%"') + (f[3] === 'url' ? ' placeholder="https://www.zillow.com/homedetails/..."' : '') + ' value="' + esc(f[3] === 'date' ? v.slice(0, 10) : v) + '">';
-        return '<div style="' + span + ';min-width:0"><label for="' + id + '"' + (RP_HELP[f[0]] ? ' data-help="' + esc(RP_HELP[f[0]]) + '"' : '') + '>' + esc(f[1]) + '</label>' + input + (f[0] === 'street' ? '<div class="muted" id="rpAddrMsg" style="font-size:12px;margin-top:2px"></div>' : '') + '</div>'; }).join('') + '</div>' +
+        return agHead + '<div' + (f[4] === 'ag' ? ' data-rp-ag' : '') + ' style="' + span + ';min-width:0"><label for="' + id + '"' + (RP_HELP[f[0]] ? ' data-help="' + esc(RP_HELP[f[0]]) + '"' : '') + '>' + esc(f[1]) + (f[4] === 'ag' ? ' <span class="muted" style="font-weight:400">(Acres)</span>' : '') + '</label>' + input + (f[0] === 'street' ? '<div class="muted" id="rpAddrMsg" style="font-size:12px;margin-top:2px"></div>' : '') + '</div>'; }).join('') + '</div>' +
       '<div class="actions"><button type="submit" class="primary">Save</button><button type="button" id="rpNo">Cancel</button>' + (rp.row ? '<button type="button" class="danger" id="rpDel">Remove Property Details</button>' : '') + '<span class="error" id="rpErr" style="margin:0"></span></div></form>';
     stickLayout(); $('rp_street').focus();
+    var agSync = function () { var on = $('rp_nature').value === 'Agricultural' || RP_F.some(function (f) { return f[4] === 'ag' && $('rp_' + f[0]).value.trim() !== ''; });
+      [].forEach.call(document.querySelectorAll('#rpForm [data-rp-ag]'), function (el) { el.style.display = on ? '' : 'none'; });
+      var val = function (k) { return $('rp_' + k).value.replace(/[,\s]/g, ''); }; $('rpAgMsg').textContent = rpAgNote(rpAgSum(val), val('acres')); };
+    $('rp_nature').onchange = agSync; $('rpForm').addEventListener('input', agSync); agSync();
     addrComplete($('rp_street'), $('rpAddrMsg'), function (ad) { $('rp_street').value = [ad.street1, ad.street2].filter(Boolean).join(', '); if (ad.city) $('rp_city').value = ad.city; if (ad.state) $('rp_state').value = ad.state; if (ad.zip) $('rp_zip').value = [ad.zip, ad.zip4].filter(Boolean).join('-'); if (ad.county) $('rp_county').value = ad.county; });
     $('rpNo').onclick = function () { rp.editing = false; drawRealProp(); };
     if ($('rpDel')) $('rpDel').onclick = async function () { if (!confirm('Remove the property details from ' + a.name + '? The account itself is not changed.')) return; var r = await sb.from('account_real_property').delete().eq('account_id', a.id); if (r.error) { $('rpErr').textContent = fail(r.error); return; } rp.row = null; rp.editing = false; drawRealProp(); };

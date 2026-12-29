@@ -2752,6 +2752,8 @@ def convert(text, opts_json='{}'):
     if (v === 'seclist' && view !== 'seclist') { lst.was = lst.tab; lst.tab = 'securities'; lst.q = ''; lstMsg(''); }
     else if (view === 'seclist' && v !== 'seclist') { lst.tab = lst.was || 'categories'; lst.q = ''; lstMsg(''); }
     view = v;
+    // A balance sheet left open on the Entities or Client screen is read again on the way back in, so values changed elsewhere in the meantime show.
+    if ((v === 'entities' || v === 'client') && bs.open) setTimeout(function () { if (view === v && bs.open && $('bsPanel')) openBalanceSheet(bs.open); }, 0);
     if (v === 'client') drawEntities();
     if (v === 'features' || v === 'activity') { lst.tab = v; drawLists(); }
     if (v === 'lists' && (lst.tab === 'features' || lst.tab === 'activity')) lst.tab = 'categories';
@@ -3310,7 +3312,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '414';
+  var APP_VERSION = '415';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

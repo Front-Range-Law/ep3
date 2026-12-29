@@ -3206,7 +3206,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '397';
+  var APP_VERSION = '398';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3745,8 +3745,8 @@ def convert(text, opts_json='{}'):
   var RP_TYPES = ['Agricultural', 'Residential', 'Vacation Home', 'Recreational', 'Commercial', 'Industrial', 'Timber', 'Vacant Land', 'Mineral Interest', 'Mixed Use', 'Other'];
   // column, label, width in twelfths of the form, kind, group (which natures ask for it), true when it is no longer asked for
   var RP_F = [['nature', 'Nature of Property', 4, 'pick', 'first'],
-    ['street', 'Street Address', 6, '', 'addr'], ['city', 'City', 3, '', 'addr'], ['zip', 'ZIP', 3, '', 'addr'],
-    ['county', 'County', 3, '', 'all'], ['state', 'State', 2, '', 'all'], ['parcel_number', 'Geocode', 4, '', 'all'], ['deed_reference', 'Recording Reference', 3, '', 'all'],
+    ['street', 'Street Address', 5, '', 'addr'], ['city', 'City', 3, '', 'addr'], ['state', 'State', 1, '', 'all'], ['zip', 'ZIP', 3, '', 'addr'],
+    ['county', 'County', 3, '', 'all'], ['parcel_number', 'Geocode', 4, '', 'all'], ['deed_reference', 'Recording Reference', 5, '', 'all'],
     ['legal_description', 'Legal Description', 12, 'area', 'all'],
     ['acres', 'Total Acres', 2, 'num', 'acres'],
     ['acres_cultivated', 'Cultivated', 2, 'num', 'ag'], ['acres_irrigated', 'Irrigated', 2, 'num', 'ag'], ['acres_grass', 'Grass', 2, 'num', 'ag'], ['acres_homestead', 'Homestead', 2, 'num', 'ag'], ['acres_waste', 'Waste', 2, 'num', 'ag'],
@@ -3790,7 +3790,7 @@ def convert(text, opts_json='{}'):
     else h += '<div class="muted" style="margin-top:6px">No parcels yet. Add one for each piece of this property the client knows by name.</div>';
     if (rp.pform) { var pc = rp.pform.row || {}, g = function (k) { return pc[k] == null ? '' : String(pc[k]); }, box = function (id, label, span, val, extra) { return '<div style="grid-column:span ' + span + ';min-width:0"><label for="' + id + '">' + label + '</label><input id="' + id + '" style="width:100%" value="' + esc(val) + '"' + (extra || '') + '></div>'; };
       h += '<form class="entry" id="pcForm" autocomplete="off" style="display:block;margin-top:10px"><h4>' + (rp.pform.row ? 'Parcel: ' + esc(pc.name) : 'Add Parcel') + '</h4><div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px 14px">' +
-        box('pc_name', 'Parcel Name', 5, g('name'), ' required maxlength="120" placeholder="Such as Boehler Place"') + box('pc_county', 'County', 3, rp.pform.row ? g('county') : (row.county || '')) + box('pc_state', 'State', 1, rp.pform.row ? g('state') : (row.state || ''), ' maxlength="2"') + box('pc_geocode', 'Geocode', 3, g('geocode')) +
+        box('pc_name', 'Parcel Name', 5, g('name'), ' required maxlength="120" placeholder="Such as Boehler Place"') + box('pc_state', 'State', 1, rp.pform.row ? g('state') : (row.state || ''), ' maxlength="2"') + box('pc_county', 'County', 3, rp.pform.row ? g('county') : (row.county || '')) + box('pc_geocode', 'Geocode', 3, g('geocode')) +
         box('pc_recording_reference', 'Recording Reference', 4, g('recording_reference')) + box('pc_acres', 'Total Acres', 2, g('acres'), ' inputmode="decimal"') + '<div style="grid-column:span 6;align-self:end" class="muted" id="pcMsg"></div>' +
         '<div style="grid-column:1/-1"><table style="width:auto"><thead><tr><th>Category</th><th class="num">Acres</th><th class="num" data-help="Leave empty to use the property\u2019s value per acre, shown in grey.">Value per Acre</th><th class="num">Value</th></tr></thead><tbody>' + RP_CLS.map(function (c) { var d = rpNum(row['per_acre_' + c[0]]);
           return '<tr><td>' + c[1] + '</td><td><input id="pc_acres_' + c[0] + '" inputmode="decimal" style="width:110px" value="' + esc(g('acres_' + c[0])) + '" aria-label="' + c[1] + ' Acres"></td><td><input id="pc_per_acre_' + c[0] + '" inputmode="decimal" style="width:120px" value="' + esc(g('per_acre_' + c[0])) + '" placeholder="' + (d != null ? money(d) : '') + '" aria-label="' + c[1] + ' Value per Acre"></td><td class="num" id="pc_val_' + c[0] + '"></td></tr>'; }).join('') +
@@ -3813,6 +3813,7 @@ def convert(text, opts_json='{}'):
     var read = function () { var o = {}; RP_CLS.forEach(function (c) { o['acres_' + c[0]] = num('pc_acres_' + c[0]); o['per_acre_' + c[0]] = num('pc_per_acre_' + c[0]); }); o.acres = num('pc_acres'); return o; };
     var live = function () { var o = read(), k = rpParcelCalc(o, rp.row || {}); RP_CLS.forEach(function (c) { $('pc_val_' + c[0]).textContent = k.cls[c[0]].value != null ? money(k.cls[c[0]].value) : ''; }); $('pc_split').textContent = k.split ? rpAc(k.split) : ''; $('pc_value').textContent = k.priced ? money(k.value) : '';
       $('pcMsg').textContent = o.acres != null && k.split && Math.abs(o.acres - k.split) >= 0.00005 ? 'The categories add up to ' + rpAc(k.split) + ' acres, ' + rpAc(Math.abs(o.acres - k.split)) + (o.acres > k.split ? ' fewer' : ' more') + ' than Total Acres.' : o.acres == null && k.split ? 'Total Acres is left empty, so the parcel counts as ' + rpAc(k.split) + ' acres.' : ''; };
+    countyWire($('pc_state'), null, $('pc_county'));
     $('pcForm').addEventListener('input', live); live();
     $('pcNo').onclick = function () { rp.pform = null; redraw(); };
     if ($('pcDel')) $('pcDel').onclick = async function () { var pc = rp.pform.row; if (!confirm('Delete the parcel ' + pc.name + ' from ' + a.name + '?')) return; var r = await sb.from('account_parcel').delete().eq('id', pc.id); if (r.error) { $('pcErr').textContent = fail(r.error); return; } rp.parcels = rp.parcels.filter(function (x) { return x.id !== pc.id; }); rp.pform = null; redraw(); };
@@ -3875,6 +3876,7 @@ def convert(text, opts_json='{}'):
       RP_F.forEach(function (f) { var has = $('rp_' + f[0]).value.trim() !== '', on = rpWants(f, nat, has, zilSrc) && !(f[4] === 'ag' && !has && rp.parcels && rp.parcels.length); if (on && f[4] === 'ag') agOn = true; var w = document.querySelector('#rpForm [data-rp-f="' + f[0] + '"]'); if (w) w.style.display = on ? '' : 'none'; });
       [].forEach.call(document.querySelectorAll('#rpForm [data-rp-ag]'), function (el) { el.style.display = agOn ? '' : 'none'; }); $('rpFirst').style.display = nat ? 'none' : '';
       var val = function (k) { return $('rp_' + k).value.replace(/[,\s]/g, ''); }; $('rpAgMsg').textContent = rpAgNote(rpAgSum(val), val('acres')); };
+    countyWire($('rp_state'), $('rp_city'), $('rp_county'));
     $('rp_nature').onchange = agSync; $('rpForm').addEventListener('change', agSync); $('rpForm').addEventListener('input', function (ev) { if (ev.target.id !== 'rp_nature') { var val = function (k) { return $('rp_' + k).value.replace(/[,\s]/g, ''); }; $('rpAgMsg').textContent = rpAgNote(rpAgSum(val), val('acres')); } }); agSync();
     addrComplete($('rp_street'), $('rpAddrMsg'), function (ad) { $('rp_street').value = [ad.street1, ad.street2].filter(Boolean).join(', '); if (ad.city) $('rp_city').value = ad.city; if (ad.state) $('rp_state').value = ad.state; if (ad.zip) $('rp_zip').value = [ad.zip, ad.zip4].filter(Boolean).join('-'); if (ad.county) $('rp_county').value = ad.county; });
     $('rpNo').onclick = function () { rp.editing = false; drawRealProp(); };
@@ -6048,6 +6050,32 @@ def convert(text, opts_json='{}'):
       var a = parts(place); a.name = place.displayName ? String(place.displayName) : ''; a.phone = place.nationalPhoneNumber || ''; a.web = place.websiteURI || ''; return a; }
     return { business: business, key: key, setKey: function (k) { if (k) store.set('fa_gmaps', k); else store.del('fa_gmaps'); lib = null; loading = null; token = null; lastErr = ''; }, suggest: suggest, details: details, err: function () { return lastErr; } };
   })();
+  // ---- counties: the state is asked first, the county box then lists that state's counties, and the county is found from the city
+  var MT_COUNTIES = ['Beaverhead', 'Big Horn', 'Blaine', 'Broadwater', 'Carbon', 'Carter', 'Cascade', 'Chouteau', 'Custer', 'Daniels', 'Dawson', 'Deer Lodge', 'Fallon', 'Fergus', 'Flathead', 'Gallatin', 'Garfield', 'Glacier', 'Golden Valley', 'Granite', 'Hill', 'Jefferson', 'Judith Basin', 'Lake', 'Lewis and Clark', 'Liberty', 'Lincoln', 'Madison', 'McCone', 'Meagher', 'Mineral', 'Missoula', 'Musselshell', 'Park', 'Petroleum', 'Phillips', 'Pondera', 'Powder River', 'Powell', 'Prairie', 'Ravalli', 'Richland', 'Roosevelt', 'Rosebud', 'Sanders', 'Sheridan', 'Silver Bow', 'Stillwater', 'Sweet Grass', 'Teton', 'Toole', 'Treasure', 'Valley', 'Wheatland', 'Wibaux', 'Yellowstone'];
+  // Montana cities and towns whose county is known without asking Google
+  var MT_CITY = { 'great falls': 'Cascade', 'belt': 'Cascade', 'cascade': 'Cascade', 'neihart': 'Cascade', 'vaughn': 'Cascade', 'ulm': 'Cascade', 'sun river': 'Cascade', 'fort shaw': 'Cascade', 'simms': 'Cascade', 'black eagle': 'Cascade', 'stockett': 'Cascade', 'sand coulee': 'Cascade', 'monarch': 'Cascade',
+    'billings': 'Yellowstone', 'laurel': 'Yellowstone', 'missoula': 'Missoula', 'bozeman': 'Gallatin', 'belgrade': 'Gallatin', 'manhattan': 'Gallatin', 'three forks': 'Gallatin', 'west yellowstone': 'Gallatin', 'butte': 'Silver Bow',
+    'helena': 'Lewis and Clark', 'east helena': 'Lewis and Clark', 'augusta': 'Lewis and Clark', 'lincoln': 'Lewis and Clark', 'wolf creek': 'Lewis and Clark', 'craig': 'Lewis and Clark',
+    'kalispell': 'Flathead', 'whitefish': 'Flathead', 'columbia falls': 'Flathead', 'bigfork': 'Flathead', 'havre': 'Hill', 'anaconda': 'Deer Lodge', 'miles city': 'Custer', 'livingston': 'Park', 'lewistown': 'Fergus', 'glendive': 'Dawson', 'sidney': 'Richland', 'dillon': 'Beaverhead',
+    'hamilton': 'Ravalli', 'stevensville': 'Ravalli', 'polson': 'Lake', 'ronan': 'Lake', 'cut bank': 'Glacier', 'browning': 'Glacier', 'shelby': 'Toole', 'sunburst': 'Toole', 'kevin': 'Toole', 'conrad': 'Pondera', 'valier': 'Pondera', 'brady': 'Pondera', 'dupuyer': 'Pondera',
+    'choteau': 'Teton', 'fairfield': 'Teton', 'dutton': 'Teton', 'power': 'Teton', 'bynum': 'Teton', 'pendroy': 'Teton', 'fort benton': 'Chouteau', 'big sandy': 'Chouteau', 'geraldine': 'Chouteau', 'highwood': 'Chouteau', 'carter': 'Chouteau', 'loma': 'Chouteau',
+    'chester': 'Liberty', 'chinook': 'Blaine', 'harlem': 'Blaine', 'malta': 'Phillips', 'glasgow': 'Valley', 'wolf point': 'Roosevelt', 'poplar': 'Roosevelt', 'plentywood': 'Sheridan', 'scobey': 'Daniels', 'circle': 'McCone', 'jordan': 'Garfield', 'winnett': 'Petroleum', 'roundup': 'Musselshell',
+    'harlowton': 'Wheatland', 'white sulphur springs': 'Meagher', 'townsend': 'Broadwater', 'boulder': 'Jefferson', 'whitehall': 'Jefferson', 'deer lodge': 'Powell', 'philipsburg': 'Granite', 'superior': 'Mineral', 'thompson falls': 'Sanders', 'plains': 'Sanders',
+    'libby': 'Lincoln', 'eureka': 'Lincoln', 'troy': 'Lincoln', 'virginia city': 'Madison', 'ennis': 'Madison', 'sheridan': 'Madison', 'red lodge': 'Carbon', 'columbus': 'Stillwater', 'big timber': 'Sweet Grass', 'hardin': 'Big Horn', 'forsyth': 'Rosebud', 'colstrip': 'Rosebud',
+    'hysham': 'Treasure', 'terry': 'Prairie', 'baker': 'Fallon', 'wibaux': 'Wibaux', 'ekalaka': 'Carter', 'broadus': 'Powder River', 'ryegate': 'Golden Valley', 'stanford': 'Judith Basin', 'hobson': 'Judith Basin', 'geyser': 'Judith Basin', 'raynesford': 'Judith Basin' };
+  // the county for a city and state: Montana towns from the list above, anything else from Google when address lookup is on
+  async function countyFind(city, state) { city = String(city || '').replace(/\s+/g, ' ').trim(); state = String(state || '').trim().toUpperCase(); if (!city || !state) return '';
+    if ((state === 'MT' || state === 'MONTANA') && MT_CITY[city.toLowerCase()]) return MT_CITY[city.toLowerCase()];
+    if (!addrLookup.key()) return '';
+    try { var got = await addrLookup.suggest(city + ', ' + state), hit = got.filter(function (x) { return (x.types || []).indexOf('locality') >= 0; })[0] || got[0]; if (!hit) return ''; var a = await addrLookup.details(hit.pred); return a && a.state && a.state.toUpperCase() === state ? (a.county || '') : ''; } catch (e) { return ''; } }
+  // On a form: the county box offers the state's counties, and fills itself from the city when it is empty or was filled this way before.
+  function countyWire(stateEl, cityEl, countyEl) { if (!stateEl || !countyEl) return; var listId = countyEl.id + '_list', dl = document.getElementById(listId);
+    if (!dl) { dl = document.createElement('datalist'); dl.id = listId; countyEl.parentNode.appendChild(dl); countyEl.setAttribute('list', listId); }
+    var msg = document.createElement('div'); msg.className = 'muted'; msg.style.cssText = 'font-size:12px;margin-top:2px'; countyEl.parentNode.appendChild(msg);
+    var fill = function () { var st = stateEl.value.trim().toUpperCase(); dl.innerHTML = (st === 'MT' || st === 'MONTANA' ? MT_COUNTIES : []).map(function (c) { return '<option value="' + c + '">'; }).join(''); };
+    var seq = 0, look = async function () { fill(); if (!cityEl) return; var auto = countyEl.dataset.auto; if (countyEl.value.trim() && countyEl.value !== auto) return; var mine = ++seq, c = await countyFind(cityEl.value, stateEl.value);
+      if (mine !== seq || !countyEl.isConnected) return; if (c) { countyEl.value = c; countyEl.dataset.auto = c; msg.textContent = 'County found from the city and state.'; } else msg.textContent = ''; };
+    stateEl.addEventListener('change', look); if (cityEl) cityEl.addEventListener('change', look); countyEl.addEventListener('input', function () { msg.textContent = ''; }); fill(); }
   // ---- calculator on every amount field (any input marked inputmode="decimal")
   function calcEval(text) {
     var src = String(text == null ? '' : text).replace(/[$,\s]/g, '').replace(/\u00d7|x|X/g, '*').replace(/\u00f7/g, '/').replace(/\u2212/g, '-'), i = 0;

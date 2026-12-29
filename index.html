@@ -1149,6 +1149,31 @@ def convert(text, opts_json='{}'):
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
+
+  // ---------- The app's own message, question and type-in boxes, in place of the browser's ----------
+  var uiBox = (function () {
+    var chain = Promise.resolve(), open = null;
+    function make(kind, text, def) { return new Promise(function (done) {
+      var d = document.createElement('dialog'); d.id = 'uiDlg'; d.setAttribute('aria-label', kind === 'alert' ? 'Message' : kind === 'confirm' ? 'Question' : 'Entry');
+      d.style.cssText = 'border:1px solid #c5ced8;border-radius:10px;padding:18px 20px 14px;max-width:min(520px,92vw);min-width:min(320px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.28);font:inherit;color:inherit;background:#fff';
+      var msg = document.createElement('div'); msg.style.cssText = 'white-space:pre-wrap;line-height:1.45;font-size:15px;max-height:60vh;overflow:auto'; msg.textContent = String(text == null ? '' : text); d.appendChild(msg);
+      var inp = null; if (kind === 'prompt') { inp = document.createElement('input'); inp.type = 'text'; inp.value = def == null ? '' : String(def); inp.style.cssText = 'width:100%;margin-top:12px;font-size:15px'; inp.setAttribute('aria-label', String(text || 'Entry')); d.appendChild(inp); }
+      var row = document.createElement('div'); row.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;margin-top:16px';
+      var ok = document.createElement('button'); ok.type = 'button'; ok.className = 'primary'; ok.textContent = kind === 'confirm' ? 'Yes' : 'OK'; ok.style.minWidth = '84px';
+      var no = null; if (kind !== 'alert') { no = document.createElement('button'); no.type = 'button'; no.textContent = kind === 'confirm' ? 'No' : 'Cancel'; no.style.minWidth = '84px'; row.appendChild(no); }
+      row.appendChild(ok); d.appendChild(row); document.body.appendChild(d);
+      var last = document.activeElement, finish = function (yes) { if (!open) return; open = null; try { d.close(); } catch (e) { } d.remove(); try { if (last && last.focus && document.body.contains(last)) last.focus(); } catch (e2) { } done(kind === 'alert' ? undefined : kind === 'confirm' ? !!yes : (yes ? inp.value : null)); };
+      open = { yes: function () { finish(true); }, no: function () { finish(false); }, kind: kind };
+      ok.onclick = open.yes; if (no) no.onclick = open.no; d.addEventListener('cancel', function (ev) { ev.preventDefault(); finish(false); });
+      try { d.showModal(); } catch (e3) { d.setAttribute('open', ''); d.style.position = 'fixed'; d.style.top = '20vh'; d.style.left = '50%'; d.style.transform = 'translateX(-50%)'; d.style.zIndex = '99999'; }
+      if (inp) { inp.focus(); inp.select(); } else ok.focus();
+    }); }
+    // Enter and Esc answer the box and go no further, so the form behind it is not closed or saved by the same key.
+    window.addEventListener('keydown', function (ev) { if (!open) return; if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); open.no(); } else if (ev.key === 'Enter' && !(ev.target && ev.target.tagName === 'BUTTON')) { ev.preventDefault(); ev.stopImmediatePropagation(); open.yes(); } else ev.stopPropagation(); }, true);
+    function ask(kind, text, def) { var r = chain.then(function () { return make(kind, text, def); }); chain = r.catch(function () { }); return r; }
+    return { alert: function (t) { return ask('alert', t); }, confirm: function (t) { return ask('confirm', t); }, prompt: function (t, d) { return ask('prompt', t, d); } };
+  })();
+  var uiConfirm = uiBox.confirm, uiPrompt = uiBox.prompt, uiAlert = uiBox.alert;
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); };
   var money = function (n) {
     n = Number(n || 0);
@@ -2304,7 +2329,7 @@ def convert(text, opts_json='{}'):
     $('matAdd').onclick = function () { uc.mForm = uc.mForm && !uc.mForm.id ? null : { status: 'Open' }; drawEntities(); if ($('matNum')) $('matNum').focus(); };
     if ($('giftAdd')) { $('giftAdd').onclick = function () { uc.gForm = uc.gForm && !uc.gForm.id ? null : {}; drawEntities(); if ($('gfDate')) $('gfDate').focus(); };
       Array.prototype.forEach.call(document.querySelectorAll('[data-gift-edit]'), function (b) { b.onclick = function () { uc.gForm = Object.assign({}, uc.gifts.filter(function (g) { return g.id === b.dataset.giftEdit; })[0]); drawEntities(); if ($('gfDate')) $('gfDate').focus(); }; });
-      Array.prototype.forEach.call(document.querySelectorAll('[data-gift-del]'), function (b) { b.onclick = async function () { if (!window.confirm('Delete this gift? This cannot be undone.')) return; var r = await sb.from('gift').delete().eq('id', b.dataset.giftDel); if (r.error) { window.alert(fail(r.error)); return; } uc.gForm = null; await again('Gift deleted.'); }; });
+      Array.prototype.forEach.call(document.querySelectorAll('[data-gift-del]'), function (b) { b.onclick = async function () { if (!await uiConfirm('Delete this gift? This cannot be undone.')) return; var r = await sb.from('gift').delete().eq('id', b.dataset.giftDel); if (r.error) { uiAlert(fail(r.error)); return; } uc.gForm = null; await again('Gift deleted.'); }; });
       if ($('giftForm')) { $('giftCancel').onclick = function () { uc.gForm = null; drawEntities(); };
         $('giftForm').oninput = $('giftForm').onchange = function () { if (!uc.gForm) return; uc.gForm.gift_date = $('gfDate').value; uc.gForm.donor = $('gfDonor').value; uc.gForm.donee = $('gfDonee').value; uc.gForm.description = $('gfDesc').value; uc.gForm.value = $('gfVal').value; uc.gForm.value_source = $('gfSrc').value; uc.gForm.adjusted_basis = $('gfBasis').value; };   // typing survives a redraw
         $('giftForm').onsubmit = async function (ev) { ev.preventDefault(); var amt = function (id, label) { var t = $(id).value.replace(/[$,\s]/g, ''); if (!t) return null; var n = Number(t); if (!isFinite(n) || n < 0) throw new Error(label + ' needs to be a number.'); return Math.round(n * 100) / 100; }, vals;
@@ -2343,7 +2368,7 @@ def convert(text, opts_json='{}'):
           var en = names.map(byName).filter(Boolean)[0] || byName(String(x.client || '')), added = '';
           uc.mForm.number = x.number || ''; uc.mForm.description = x.description || ''; uc.mForm.status = x.status === 'Closed' ? 'Closed' : 'Open'; uc.mForm.opened = x.opened || ''; uc.mForm.leap_guid = x.guid;
           if (!en) { var cand = names.filter(function (nm) { return leapEntityKind(nm) && nm.toLowerCase() !== ucName().toLowerCase(); })[0];
-            if (cand && window.confirm('LEAP\u2019s client for this matter is ' + cand + '.\n\n' + cand + ' is not on the list of entities for ' + ucName() + '. Add it to the entity list as a ' + KIND_NAMES[leapEntityKind(cand)] + '?\n\nOK adds it and makes it the client of this matter. Cancel leaves the matter under ' + ucName() + ' and keeps the LEAP client\u2019s name on the matter.')) {
+            if (cand && await uiConfirm('LEAP\u2019s client for this matter is ' + cand + '.\n\n' + cand + ' is not on the list of entities for ' + ucName() + '. Add it to the entity list as a ' + KIND_NAMES[leapEntityKind(cand)] + '?\n\nOK adds it and makes it the client of this matter. Cancel leaves the matter under ' + ucName() + ' and keeps the LEAP client\u2019s name on the matter.')) {
               try { en = await leapEntityAdd(cand); added = cand; } catch (e) { $('matMsg').textContent = 'The entity could not be added: ' + fail(e); } } }
           uc.mForm.entity_id = en ? en.id : null; uc.mForm.client_name = en ? null : (x.client || null);
           if (added) { await reloadEntities(); if (!$('matForm')) return; }
@@ -2919,11 +2944,11 @@ def convert(text, opts_json='{}'):
       '<button type="button" class="calc-btn" data-calc data-help="Opens a small calculator that stays on screen while you work. Type a sum such as 1250 + 348.90 * 2, or use the buttons." aria-label="Calculator" title="Calculator"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="19" rx="2.2"/><rect x="7.5" y="5.5" width="9" height="4" rx=".8"/><path d="M8 13.2h.01M12 13.2h.01M16 13.2h.01M8 17.2h.01M12 17.2h.01M16 17.2h.01"/></svg>Calculator</button><span class="muted" id="regCount"></span><div id="regTotals" role="status" style="flex-basis:100%;display:none;font-size:13.5px;margin-top:2px"></div></div><div id="entry"></div><div id="batchBar"></div><div id="regTable"></div><div class="more" id="regMore"></div>';
     var onlyBal = balOnly(a); $('main').classList.toggle('bal-only', onlyBal); txnModeDraw(a); acctHistDraw(a);
     if ($('acctShut')) $('acctShut').onclick = async function () { var b = this, to = !a.is_closed;
-      if (to && Math.abs(acctValue(a)) > 0.004 && !window.confirm(a.name + ' still has a balance of ' + money(acctValue(a)) + '.\n\nClose it anyway? The balance keeps counting in net worth and reports.')) return;
+      if (to && Math.abs(acctValue(a)) > 0.004 && !await uiConfirm(a.name + ' still has a balance of ' + money(acctValue(a)) + '.\n\nClose it anyway? The balance keeps counting in net worth and reports.')) return;
       b.disabled = true;
       try { await rpc('account_save', { p: { id: a.id, name: a.name, is_closed: to } }); await refreshAccountsOnly(); drawSidebar(); await openAccount(a.id); }
-      catch (e) { b.disabled = false; window.alert(fail(e)); } };
-    if ($('acctCopyBtn')) $('acctCopyBtn').onclick = async function () { var made = await acctCopy(a); if (made) { drawSidebar(); await openAccount(made.id); } else if (acctCopy.err) window.alert(acctCopy.err); };
+      catch (e) { b.disabled = false; uiAlert(fail(e)); } };
+    if ($('acctCopyBtn')) $('acctCopyBtn').onclick = async function () { var made = await acctCopy(a); if (made) { drawSidebar(); await openAccount(made.id); } else if (acctCopy.err) uiAlert(acctCopy.err); };
     (function () { var box = $('acctSetup'), btn = $('acctSetBtn'); if (!box || !btn) return;
       var set = function (on, keep) { box.classList.toggle('hidden', !on); btn.setAttribute('aria-expanded', String(on)); $('acctSetTw').innerHTML = on ? '&#9652;' : '&#9662;'; if (keep) store.set('fa_acctset', on ? '1' : '0'); stickLayout(); };
       btn.onclick = function () { set(box.classList.contains('hidden'), true); };
@@ -3207,7 +3232,7 @@ def convert(text, opts_json='{}'):
       box.addEventListener('focusout', function () { setTimeout(function () { if (!document.activeElement || !document.activeElement.classList.contains('bc-name')) close(); }, 150); });
     })();
     if ($('bankRemove')) $('bankRemove').onclick = async function () {
-      if (!window.confirm('Remove the account details from this account? The account and its transactions are not affected.')) return;
+      if (!await uiConfirm('Remove the account details from this account? The account and its transactions are not affected.')) return;
       var r = await sb.from('account_bank_detail').delete().eq('account_id', a.id);
       if (r.error) { $('bankErr').textContent = fail(r.error); return; }
       bank.row = null; bank.editing = false; drawBankDetail(); loadFirms();
@@ -3216,7 +3241,7 @@ def convert(text, opts_json='{}'):
       ev.preventDefault();
       var rout = $('bankRout').value.replace(/[\s-]/g, ''), num = $('bankNum').value.replace(/\s/g, '');
       if (rout && !/^\d{9}$/.test(rout)) { $('bankErr').textContent = 'A routing number is 9 digits.'; return; }
-      if (rout && !abaOk(rout) && !window.confirm('That routing number does not pass the standard check-digit test, so it may be mistyped.\n\nSave it anyway?')) return;
+      if (rout && !abaOk(rout) && !await uiConfirm('That routing number does not pass the standard check-digit test, so it may be mistyped.\n\nSave it anyway?')) return;
       var web = $('bankWeb').value.trim(); if (web && !bankUrl(web)) { $('bankErr').textContent = 'That website address does not look right. Use something like www.examplebank.com.'; return; }
       var cons = [].slice.call(document.querySelectorAll('#bankCons .bank-con')).map(function (r) { var g = function (c) { return r.querySelector('.' + c).value.trim(); }; return { name: g('bc-name'), title: canonTitle(g('bc-title')) || '', phone: g('bc-phone'), mobile: g('bc-mobile'), email: g('bc-email'), note: g('bc-note') }; }).filter(function (c) { return c.name || c.title || c.phone || c.mobile || c.email || c.note; });
       var vals = { institution: $('bankInst').value.trim() || null, routing_number: rout || null, account_number: num || null, note: $('bankNote').value.trim() || null, updated_at: new Date().toISOString() };
@@ -3244,7 +3269,7 @@ def convert(text, opts_json='{}'):
       if (r.error) { $('bankErr').textContent = /account_bank_detail/.test(fail(r.error)) ? 'Account details need the Account Details database step, which has not been run yet.' : fail(r.error); return; }
       vals.account_id = a.id; bank.row = vals; bank.editing = false; bank.show = false; drawBankDetail(); loadFirms();
       try { var firmName = a.kind === 'insurance' ? ((typeof ins !== 'undefined' && ins.row && ins.row.insurer) || '') : (vals.institution || '');
-        if (firmName || cons.some(function (c) { return c.name; })) { var sy = await syncAcctContacts(a, firmName, web, cons); if (sy.added && sy.added.length) window.alert('Added to your Contacts list:\n\n' + sy.added.join('\n') + (sy.error ? '\n\nThe rest could not be added: ' + sy.error : '')); } } catch (e3) { /* the account details are saved; adding to Contacts is a convenience */ }
+        if (firmName || cons.some(function (c) { return c.name; })) { var sy = await syncAcctContacts(a, firmName, web, cons); if (sy.added && sy.added.length) uiAlert('Added to your Contacts list:\n\n' + sy.added.join('\n') + (sy.error ? '\n\nThe rest could not be added: ' + sy.error : '')); } } catch (e3) { /* the account details are saved; adding to Contacts is a convenience */ }
     };
   }
 
@@ -3281,7 +3306,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '409';
+  var APP_VERSION = '410';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3444,7 +3469,7 @@ def convert(text, opts_json='{}'):
     $('acctRetSel').onchange = async function () {
       var id = a.id, v = this.value || null;
       var r = await sb.from('account').update({ retirement_type: v }).in('id', [id]);
-      if (r.error) { window.alert(/retirement_type/i.test(fail(r.error)) ? 'Retirement types are not set up in the database yet. Run the Retirement Types step in the SQL Editor, then reload.' : fail(r.error)); return; }
+      if (r.error) { uiAlert(/retirement_type/i.test(fail(r.error)) ? 'Retirement types are not set up in the database yet. Run the Retirement Types step in the SQL Editor, then reload.' : fail(r.error)); return; }
       accounts.forEach(function (x) { if (x.id === id) x.retirement_type = v; });
       drawSidebar(); if (current && current.id === id) drawAcctRetire(false);
     };
@@ -3806,7 +3831,7 @@ def convert(text, opts_json='{}'):
     stickLayout(); $('veh_manufacturer').focus();
     addrComplete($('veh_title_address'), $('vehAddrMsg'), function (a) { $('veh_title_address').value = [[a.street1, a.street2].filter(Boolean).join(', '), [a.city, [a.state, [a.zip, a.zip4].filter(Boolean).join('-')].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join('\n'); });
     $('vehNo').onclick = function () { veh.editing = false; drawVehicle(); };
-    if ($('vehDel')) $('vehDel').onclick = async function () { if (!confirm('Remove the vehicle details from ' + a.name + '? The account itself is not changed.')) return; var r = await sb.from('account_vehicle').delete().eq('account_id', a.id); if (r.error) { $('vehErr').textContent = fail(r.error); return; } veh.row = null; veh.editing = false; drawVehicle(); };
+    if ($('vehDel')) $('vehDel').onclick = async function () { if (!await uiConfirm('Remove the vehicle details from ' + a.name + '? The account itself is not changed.')) return; var r = await sb.from('account_vehicle').delete().eq('account_id', a.id); if (r.error) { $('vehErr').textContent = fail(r.error); return; } veh.row = null; veh.editing = false; drawVehicle(); };
     if ($('vehLabelFrom')) $('vehLabelFrom').onclick = function () { var t = ['veh_model_year', 'veh_manufacturer', 'veh_model'].map(function (id) { return $(id) ? $(id).value.trim() : ''; }).filter(Boolean).join(' ').slice(0, 80); if (!t) { $('vehErr').textContent = 'Fill in the Year, Manufacturer or Model first.'; return; } $('vehErr').textContent = ''; $('vehLabel').value = t; $('vehLabel').focus(); };
     $('vehForm').onsubmit = async function (ev) { ev.preventDefault(); if (!(await acctLabelSave(a, 'vehLabel', $('vehErr')))) return; var o = {}, bad = '';
       VEH_F.forEach(function (f) { var t = $('veh_' + f[0]).value.trim(); if (!t) { o[f[0]] = null; return; }
@@ -3833,12 +3858,12 @@ def convert(text, opts_json='{}'):
   // Returns { id, name, msg } when the copy was made, or null when it was cancelled or refused (acctCopy.err then says why).
   async function acctCopy(a) { acctCopy.err = '';
     var base = 'Copy of ' + a.name, name = base, n = 2; while (accounts.some(function (x) { return x.name.toLowerCase() === name.toLowerCase(); })) name = base + ' ' + (n++);
-    name = window.prompt('Copy ' + a.name + '\n\nIts settings and details are copied. Its transactions, balances, values and identifying numbers (account, policy, VIN, title, geocode) are not.\n\nName for the new account:', name);
+    name = await uiPrompt('Copy ' + a.name + '\n\nIts settings and details are copied. Its transactions, balances, values and identifying numbers (account, policy, VIN, title, geocode) are not.\n\nName for the new account:', name);
     if (name == null) return null; name = name.trim(); if (!name) { acctCopy.err = 'The new account needs a name.'; return null; }
     if (accounts.some(function (x) { return x.name.toLowerCase() === name.toLowerCase(); })) { acctCopy.err = 'There is already an account named ' + name + '.'; return null; }
     var parcels = false;
     if (a.kind === 'asset' && a.subtype === 'real_property') { var pc = await sb.from('account_parcel').select('id').eq('account_id', a.id), np = pc.error ? 0 : (pc.data || []).length;
-      if (np) parcels = window.confirm(a.name + ' has ' + np + (np === 1 ? ' parcel' : ' parcels') + '.\n\nCopy ' + (np === 1 ? 'it' : 'them') + ' to ' + name + ' as well? Each keeps its name, acres and values per acre; its geocode, recording reference, tax ID and annual taxes are left empty.\n\nOK copies the parcels. Cancel starts the new account with none.'); }
+      if (np) parcels = await uiConfirm(a.name + ' has ' + np + (np === 1 ? ' parcel' : ' parcels') + '.\n\nCopy ' + (np === 1 ? 'it' : 'them') + ' to ' + name + ' as well? Each keeps its name, acres and values per acre; its geocode, recording reference, tax ID and annual taxes are left empty.\n\nOK copies the parcels. Cancel starts the new account with none.'); }
     try { var out = await rpc('account_copy', { p_id: a.id, p_name: name, p_parcels: parcels }); await refreshAccountsOnly(); drawSidebar();
       return { id: out.id, name: out.name, msg: out.name + ' was made from ' + a.name + (out.parcels ? ', with ' + out.parcels + (out.parcels === 1 ? ' parcel' : ' parcels') : '') + '. Open it to fill in what differs, such as its number and its value.' }; }
     catch (e) { acctCopy.err = /account_copy/.test(fail(e)) && /find|exist|schema/i.test(fail(e)) ? 'Copying an account needs the Account Copy database step, which has not been run yet.' : fail(e); return null; } }
@@ -3923,7 +3948,7 @@ def convert(text, opts_json='{}'):
     countyWire($('pc_state'), null, $('pc_county'));
     $('pcForm').addEventListener('input', live); live();
     $('pcNo').onclick = function () { rp.pform = null; redraw(); };
-    if ($('pcDel')) $('pcDel').onclick = async function () { var pc = rp.pform.row; if (!confirm('Delete the parcel ' + pc.name + ' from ' + a.name + '?')) return; var r = await sb.from('account_parcel').delete().eq('id', pc.id); if (r.error) { $('pcErr').textContent = fail(r.error); return; } rp.parcels = rp.parcels.filter(function (x) { return x.id !== pc.id; }); rp.pform = null; redraw(); };
+    if ($('pcDel')) $('pcDel').onclick = async function () { var pc = rp.pform.row; if (!await uiConfirm('Delete the parcel ' + pc.name + ' from ' + a.name + '?')) return; var r = await sb.from('account_parcel').delete().eq('id', pc.id); if (r.error) { $('pcErr').textContent = fail(r.error); return; } rp.parcels = rp.parcels.filter(function (x) { return x.id !== pc.id; }); rp.pform = null; redraw(); };
     $('pcForm').onsubmit = async function (ev) { ev.preventDefault(); var o = read(), bad = '';
       Object.keys(o).forEach(function (k) { if (o[k] != null && (isNaN(o[k]) || o[k] < 0)) bad = 'Acres, values per acre and taxes have to be numbers.'; });
       ['name', 'county', 'state', 'geocode', 'recording_reference', 'legal_description', 'landid_url', 'notes', 'tax_id', 'deed_date'].forEach(function (k) { var t = $('pc_' + k).value.trim(); o[k] = t ? (k === 'state' ? t.toUpperCase() : t) : null; });
@@ -3987,7 +4012,7 @@ def convert(text, opts_json='{}'):
     $('rp_nature').onchange = agSync; $('rpForm').addEventListener('change', agSync); $('rpForm').addEventListener('input', function (ev) { if (ev.target.id !== 'rp_nature') { var val = function (k) { return $('rp_' + k).value.replace(/[,\s]/g, ''); }; $('rpAgMsg').textContent = rpAgNote(rpAgSum(val), val('acres')); } }); agSync();
     addrComplete($('rp_street'), $('rpAddrMsg'), function (ad) { $('rp_street').value = [ad.street1, ad.street2].filter(Boolean).join(', '); if (ad.city) $('rp_city').value = ad.city; if (ad.state) $('rp_state').value = ad.state; if (ad.zip) $('rp_zip').value = [ad.zip, ad.zip4].filter(Boolean).join('-'); if (ad.county) $('rp_county').value = ad.county; });
     $('rpNo').onclick = function () { rp.editing = false; drawRealProp(); };
-    if ($('rpDel')) $('rpDel').onclick = async function () { if (!confirm('Remove the property details from ' + a.name + '? The account itself is not changed.')) return; var r = await sb.from('account_real_property').delete().eq('account_id', a.id); if (r.error) { $('rpErr').textContent = fail(r.error); return; } rp.row = null; rp.editing = false; drawRealProp(); };
+    if ($('rpDel')) $('rpDel').onclick = async function () { if (!await uiConfirm('Remove the property details from ' + a.name + '? The account itself is not changed.')) return; var r = await sb.from('account_real_property').delete().eq('account_id', a.id); if (r.error) { $('rpErr').textContent = fail(r.error); return; } rp.row = null; rp.editing = false; drawRealProp(); };
     $('rpForm').onsubmit = async function (ev) { ev.preventDefault(); if (!(await acctLabelSave(a, 'rpLabel', $('rpErr')))) return; var o = {}, bad = '';
       RP_F.forEach(function (f) { var el = $('rp_' + f[0]); if (!el) return; var t = el.value.trim(); if (!t) { o[f[0]] = null; return; }
         if (f[3] === 'int') { if (!/^\d{4}$/.test(t)) bad = f[1] + ' has to be four digits.'; o[f[0]] = Number(t); }
@@ -4019,12 +4044,12 @@ def convert(text, opts_json='{}'):
     var reload = async function () { var l = await sb.from('account_list').select('*').order('name'); if (!l.error && l.data) accounts = l.data; };
     if ($('insArch')) $('insArch').onclick = async function () { var b = this, to = !a.is_closed; b.disabled = true;
       try { await rpc('account_save', { p: { id: a.id, name: a.name, is_closed: to } }); await reload(); if (to) store.set('fa_insarch', '1'); await openAccount(a.id); }
-      catch (e) { b.disabled = false; window.alert(fail(e).replace(/^ERROR:\s*/, '').replace(/\s*CONTEXT:[\s\S]*$/, '')); } };
+      catch (e) { b.disabled = false; uiAlert(fail(e).replace(/^ERROR:\s*/, '').replace(/\s*CONTEXT:[\s\S]*$/, '')); } };
     if ($('insDel')) $('insDel').onclick = async function () { var b = this;
-      if (!window.confirm('Delete the policy ' + a.name + '?\n\nThis removes the policy and all of its details for good. It cannot be undone.\n\nTo keep a record of an old policy, choose Cancel and use Archive instead.')) return;
+      if (!await uiConfirm('Delete the policy ' + a.name + '?\n\nThis removes the policy and all of its details for good. It cannot be undone.\n\nTo keep a record of an old policy, choose Cancel and use Archive instead.')) return;
       b.disabled = true;
       try { await rpc('insurance_policy_delete', { p_account: a.id }); }
-      catch (e) { b.disabled = false; var t = fail(e); window.alert(/insurance_policy_delete/.test(t) && /find|exist|schema/i.test(t) ? 'Deleting a policy needs the Delete Insurance Policy database step, which has not been run yet.' : t.replace(/^ERROR:\s*/, '').replace(/\s*CONTEXT:[\s\S]*$/, '')); return; }
+      catch (e) { b.disabled = false; var t = fail(e); uiAlert(/insurance_policy_delete/.test(t) && /find|exist|schema/i.test(t) ? 'Deleting a policy needs the Delete Insurance Policy database step, which has not been run yet.' : t.replace(/^ERROR:\s*/, '').replace(/\s*CONTEXT:[\s\S]*$/, '')); return; }
       await reload(); current = null; ins.row = null; drawSidebar(); setView('accounts'); };
   }
   function drawInsurance() {
@@ -4084,7 +4109,7 @@ def convert(text, opts_json='{}'):
     wireNameLookup($('insBenef')); wireNameLookup($('insInsured'));
     var applyValue = async function () { if (a.kind === 'insurance') { await refreshAccountsOnly(); } };
     if ($('insRemove')) $('insRemove').onclick = async function () {
-      if (!window.confirm('Remove the policy details from this account? The account and its transactions are not affected.')) return;
+      if (!await uiConfirm('Remove the policy details from this account? The account and its transactions are not affected.')) return;
       var r = await sb.from('insurance_policy').delete().eq('account_id', a.id);
       if (r.error) { $('insErr').textContent = fail(r.error); return; }
       ins.row = null; ins.editing = false; drawInsurance(); applyValue();
@@ -4129,10 +4154,10 @@ def convert(text, opts_json='{}'):
     asset: ['Add Account', 'Name for the new property or asset, such as "2020 Ford Transit" or "Chapel Property"', 'Add real property, a vehicle, a receivable or another asset'],
     liability: ['Add Loan', 'Name for the new loan, such as "Stockman Bank Mortgage"', 'Add a mortgage, line of credit or other loan'] };
   async function addAccount(kind) { var spec = ADD_ACCT[kind]; if (!spec) return;
-    var name = window.prompt(spec[1]); if (!name || !name.trim()) return; name = name.replace(/\s+/g, ' ').trim();
-    if (/[\[\]]/.test(name)) { window.alert('An account name cannot contain square brackets.'); return; }
+    var name = await uiPrompt(spec[1]); if (!name || !name.trim()) return; name = name.replace(/\s+/g, ' ').trim();
+    if (/[\[\]]/.test(name)) { uiAlert('An account name cannot contain square brackets.'); return; }
     try { await rpc('account_save', { p: { name: name, kind: kind, description: '' } }); }
-    catch (e) { var t = fail(e); window.alert(/account_save/.test(t) && /find|exist|schema/i.test(t) ? 'Adding an account from here needs the Lists Menu database step, which has not been run yet.' : /duplicate|unique|already/i.test(t) ? 'An account named ' + name + ' already exists. Choose another name.' : t.replace(/^ERROR:\s*/, '').replace(/\s*CONTEXT:[\s\S]*$/, '')); return; }
+    catch (e) { var t = fail(e); uiAlert(/account_save/.test(t) && /find|exist|schema/i.test(t) ? 'Adding an account from here needs the Lists Menu database step, which has not been run yet.' : /duplicate|unique|already/i.test(t) ? 'An account named ' + name + ' already exists. Choose another name.' : t.replace(/^ERROR:\s*/, '').replace(/\s*CONTEXT:[\s\S]*$/, '')); return; }
     var l = await sb.from('account_list').select('*').order('name'); if (!l.error && l.data) accounts = l.data;
     var a = accounts.filter(function (x) { return x.name.toLowerCase() === name.toLowerCase(); })[0]; if (!a) { drawSidebar(); return; }
     a.fresh = true; if (collapsed[kind]) { delete collapsed[kind]; store.set('fa_collapsed', JSON.stringify(collapsed)); }
@@ -4141,9 +4166,9 @@ def convert(text, opts_json='{}'):
   }
   var newAcctShow = {};
   async function addPolicy() {
-    var name = window.prompt('Name for the new policy, such as "State Farm Auto" or "NWM Whole Life (Ron)"'); if (!name || !name.trim()) return; name = name.trim();
+    var name = await uiPrompt('Name for the new policy, such as "State Farm Auto" or "NWM Whole Life (Ron)"'); if (!name || !name.trim()) return; name = name.trim();
     var r = await sb.from('account').insert({ name: name, kind: 'insurance' });
-    if (r.error) { window.alert(/duplicate|unique/i.test(fail(r.error)) ? 'An account named ' + name + ' already exists. Choose another name.' : /kind/i.test(fail(r.error)) ? 'The Insurance category needs the Insurance Category database step, which has not been run yet.' : fail(r.error)); return; }
+    if (r.error) { uiAlert(/duplicate|unique/i.test(fail(r.error)) ? 'An account named ' + name + ' already exists. Choose another name.' : /kind/i.test(fail(r.error)) ? 'The Insurance category needs the Insurance Category database step, which has not been run yet.' : fail(r.error)); return; }
     var l = await sb.from('account_list').select('*').order('name'); if (!l.error && l.data) accounts = l.data;
     var a = accounts.filter(function (x) { return x.name === name; })[0]; if (!a) { drawSidebar(); return; }
     a.fresh = true; if (collapsed.insurance) { delete collapsed.insurance; store.set('fa_collapsed', JSON.stringify(collapsed)); }
@@ -4163,7 +4188,7 @@ def convert(text, opts_json='{}'):
       if (a.subtype && k !== 'asset') { vals.subtype = null; }
       if (a.retirement_type && !(k === 'investment' || k === 'bank' || k === 'cash' || k === 'asset')) { vals.retirement_type = null; notes.push('Its retirement type (' + retLabel(a.retirement_type) + ') will be cleared, because ' + labelFor(k) + ' accounts do not carry one.'); }
       if (owed(a.kind) !== owed(k)) notes.push(owed(k) ? 'It will count as a debt in net worth totals and reports instead of an asset.' : 'It will count as an asset in net worth totals and reports instead of a debt.');
-      if (!window.confirm('List ' + a.name + ' under ' + labelFor(k) + ' instead of ' + labelFor(a.kind) + '?\n\nIts transactions and balance are not changed.' + (notes.length ? '\n\n' + notes.join('\n') : ''))) return;
+      if (!await uiConfirm('List ' + a.name + ' under ' + labelFor(k) + ' instead of ' + labelFor(a.kind) + '?\n\nIts transactions and balance are not changed.' + (notes.length ? '\n\n' + notes.join('\n') : ''))) return;
       $('kindSave').disabled = true; var r = await sb.from('account').update(vals).in('id', [a.id]);
       if (r.error) { $('kindSave').disabled = false; $('kindErr').textContent = fail(r.error); return; }
       if (collapsed[k]) { delete collapsed[k]; store.set('fa_collapsed', JSON.stringify(collapsed)); }
@@ -4172,9 +4197,9 @@ def convert(text, opts_json='{}'):
   }
   async function moveToInsurance() {
     var a = current; if (!a) return;
-    if (!window.confirm('Move ' + a.name + ' to the Insurance category?\n\nIts transactions stay with it. It will be listed under Insurance instead of ' + labelFor(a.kind) + '.')) return;
+    if (!await uiConfirm('Move ' + a.name + ' to the Insurance category?\n\nIts transactions stay with it. It will be listed under Insurance instead of ' + labelFor(a.kind) + '.')) return;
     var r = await sb.from('account').update({ kind: 'insurance', subtype: null }).in('id', [a.id]);
-    if (r.error) { window.alert(/kind/i.test(fail(r.error)) ? 'The Insurance category needs the Insurance Category database step, which has not been run yet.' : fail(r.error)); return; }
+    if (r.error) { uiAlert(/kind/i.test(fail(r.error)) ? 'The Insurance category needs the Insurance Category database step, which has not been run yet.' : fail(r.error)); return; }
     await refreshAfterChange(null);
   }
 
@@ -4345,7 +4370,7 @@ def convert(text, opts_json='{}'):
       (Number(L.adjustment) ? ', adjustment ' + money(L.adjustment) : '') + '. <button id="recUndo">Undo That Reconciliation</button></div>';
     $('recLast').innerHTML = h;
     if ($('recUndo')) $('recUndo').onclick = async function () {
-      if (!window.confirm('Undo the reconciliation to the statement of ' + fmtDate(L.statement_date) + '?\n\nIts entries go back to cleared (ticked) so you can redo it.' + (Number(L.adjustment) ? ' The balance adjustment entry of ' + money(L.adjustment) + ' is removed.' : ''))) return;
+      if (!await uiConfirm('Undo the reconciliation to the statement of ' + fmtDate(L.statement_date) + '?\n\nIts entries go back to cleared (ticked) so you can redo it.' + (Number(L.adjustment) ? ' The balance adjustment entry of ' + money(L.adjustment) + ' is removed.' : ''))) return;
       this.disabled = true;
       try { await rpc('reconcile_undo', { p_reconciliation: L.id }); recMarksLoad(); recNote('That reconciliation was undone.'); await loadReconcile(); }
       catch (e) { recNote('Could not undo: ' + fail(e), true); this.disabled = false; }
@@ -4372,7 +4397,7 @@ def convert(text, opts_json='{}'):
     var back = function () { recWas.clear(acct); rec = null; recKeep = null; openAccount(acct); };
     if (!ids.length) { back(); return; }
     var on = ids.filter(function (id) { return rec.was[id]; }), off = ids.filter(function (id) { return !rec.was[id]; });
-    if (!window.confirm('Cancel this reconciliation?\n\n' + (off.length ? off.length.toLocaleString() + (off.length === 1 ? ' entry you ticked goes' : ' entries you ticked go') + ' back to Not Cleared.\n' : '') + (on.length ? on.length.toLocaleString() + (on.length === 1 ? ' entry you unticked goes' : ' entries you unticked go') + ' back to Cleared.\n' : '') + '\nNothing is marked reconciled. Transactions you added, edited or deleted stay as they are.\n\nTo keep your ticks and come back, choose Finish Later instead.')) return;
+    if (!await uiConfirm('Cancel this reconciliation?\n\n' + (off.length ? off.length.toLocaleString() + (off.length === 1 ? ' entry you ticked goes' : ' entries you ticked go') + ' back to Not Cleared.\n' : '') + (on.length ? on.length.toLocaleString() + (on.length === 1 ? ' entry you unticked goes' : ' entries you unticked go') + ' back to Cleared.\n' : '') + '\nNothing is marked reconciled. Transactions you added, edited or deleted stay as they are.\n\nTo keep your ticks and come back, choose Finish Later instead.')) return;
     rec.busy = true; $('recCancel').disabled = true;
     try {
       if (off.length) await rpc('set_cleared', { p_account: acct, p_lines: off, p_cleared: false });
@@ -4385,7 +4410,7 @@ def convert(text, opts_json='{}'):
     var t = recTotals(); if (t.stmt === null) return;
     if (!adjust && t.diff !== 0) return;
     var a = current, ids = rec.data.lines.filter(function (l) { return rec.on[l.line_id]; }).map(function (l) { return l.line_id; });
-    if (adjust && !window.confirm('The ticked entries are off from the statement by ' + money(t.diff / 100) + '.\n\nFinish anyway and add a Balance Adjustment entry of ' + money(t.diff / 100) + ' dated ' + fmtDate(rec.date) + '?\n\nIt is usually better to find the difference. You can undo this reconciliation afterward.')) return;
+    if (adjust && !await uiConfirm('The ticked entries are off from the statement by ' + money(t.diff / 100) + '.\n\nFinish anyway and add a Balance Adjustment entry of ' + money(t.diff / 100) + ' dated ' + fmtDate(rec.date) + '?\n\nIt is usually better to find the difference. You can undo this reconciliation afterward.')) return;
     rec.busy = true; $('recFinish').disabled = true; $('recAdjust').disabled = true;
     try {
       var r = await rpc('reconcile_finish', { p_account: rec.acct, p_statement_date: rec.date, p_statement_balance: t.stmt / 100, p_lines: ids, p_adjust: !!adjust });
@@ -4610,7 +4635,7 @@ def convert(text, opts_json='{}'):
     if ($('cnInv')) $('cnInv').onclick = function () { connStart('investment', ''); };
     [].slice.call(main.querySelectorAll('[data-cn-fix]')).forEach(function (b) { b.onclick = function () { connStart('', b.dataset.cnFix); }; });
     [].slice.call(main.querySelectorAll('[data-cn-del]')).forEach(function (b) { b.onclick = async function () {
-      if (!window.confirm('Disconnect ' + b.dataset.name + '?\n\nPlaid will stop reading it and it comes off this page. Transactions already downloaded stay where they are. You can connect it again later.')) return;
+      if (!await uiConfirm('Disconnect ' + b.dataset.name + '?\n\nPlaid will stop reading it and it comes off this page. Transactions already downloaded stay where they are. You can connect it again later.')) return;
       conn.busy = 'del'; connPaint();
       try { await plaidCall({ action: 'remove', item_id: b.dataset.cnDel }); conn.msg = '<div class="notice ok">' + esc(b.dataset.name) + ' was disconnected.</div>'; } catch (e) { conn.msg = '<div class="notice">' + esc(e.message || String(e)) + '</div>'; }
       conn.busy = ''; drawConnections(); }; });
@@ -4880,7 +4905,7 @@ def convert(text, opts_json='{}'):
     [].slice.call(box.querySelectorAll('.dlTo')).forEach(function (c) { c.onchange = function () { var f = dl.pend.files[Number(c.dataset.i)]; f.to = c.value; f.why = ''; dlPaint(); }; });
     if ($('dlAdd')) $('dlAdd').onclick = async function () { var todo = dl.pend.files.filter(function (f) { return !f.error && f.to; }), notes = [], bad = '';
       if (!todo.length) { dl.msg = '<div class="notice">Choose an account for at least one file.</div>'; dlPaint(); return; }
-      var dup = {}; if (todo.some(function (f) { var k = f.to; if (dup[k]) return true; dup[k] = 1; return false; }) && !window.confirm('More than one file is set to go to the same account. Add them all to that account?')) return;
+      var dup = {}; if (todo.some(function (f) { var k = f.to; if (dup[k]) return true; dup[k] = 1; return false; }) && !await uiConfirm('More than one file is set to go to the same account. Add them all to that account?')) return;
       this.disabled = true;
       for (var i = 0; i < todo.length; i++) { var p = todo[i], sgn = p.flip ? -1 : 1, acct = accounts.filter(function (x) { return x.id === p.to; })[0];
         try { var r = await rpc('download_import', { p_account: p.to, p_file: p.file, p_rows: p.rows.map(function (x) { return { fitid: x.fitid || ('nofit:' + x.date + '|' + x.amount + '|' + x.name), date: x.date, amount: (Number(x.amount) * sgn).toFixed(2), name: x.name, memo: x.memo, check: x.check, type: x.type }; }), p_balance: p.balance == null ? null : p.balance, p_balance_date: p.balanceDate || null });
@@ -4893,7 +4918,7 @@ def convert(text, opts_json='{}'):
     var after = async function (note) { dl.msg = note ? '<div class="notice ok" id="dlMsg">' + note + '</div>' : ''; await refreshAfterChange(); };
     var accept = async function (ids) { if (!ids.length) return;
       var blank = rows.filter(function (r) { return ids.indexOf(r.id) >= 0 && !r.match_line_id && !r.target && !r.use_split; }).length;
-      if (blank && ids.length > 1 && !window.confirm(blank + (blank === 1 ? ' of these has' : ' of these have') + ' no category and will be entered as Uncategorized. You can set the category later in the register.\n\nAccept ' + ids.length + ' transactions?')) return;
+      if (blank && ids.length > 1 && !await uiConfirm(blank + (blank === 1 ? ' of these has' : ' of these have') + ' no category and will be entered as Uncategorized. You can set the category later in the register.\n\nAccept ' + ids.length + ' transactions?')) return;
       try { var r = await rpc('download_accept', { p_ids: ids }); if (Array.isArray(r)) r = r[0]; ids.forEach(function (i) { delete dl.sel[i]; });
         await after((Number(r.entered) ? Number(r.entered) + (Number(r.entered) === 1 ? ' transaction was' : ' transactions were') + ' entered in the register. ' : '') + (Number(r.matched) ? Number(r.matched) + (Number(r.matched) === 1 ? ' matching entry was' : ' matching entries were') + ' marked cleared.' : '')); }
       catch (e) { dl.msg = '<div class="notice">' + esc(fail(e)) + '</div>'; dlPaint(); } };
@@ -4902,14 +4927,14 @@ def convert(text, opts_json='{}'):
     $('dlHideM').onchange = function () { dl.hideM = this.checked; store.set('fa_dlhide', dl.hideM ? '1' : ''); if (dl.hideM) rows.forEach(function (r) { if (r.match_line_id) delete dl.sel[r.id]; }); dlPaint(); };
     $('dlAcceptSel').onclick = function () { accept(rows.filter(function (r) { return dl.sel[r.id]; }).map(function (r) { return r.id; })); };
     $('dlAcceptMatch').onclick = function () { accept(rows.filter(function (r) { return r.match_line_id; }).map(function (r) { return r.id; })); };
-    $('dlDelSel').onclick = async function () { var ids = rows.filter(function (r) { return dl.sel[r.id]; }).map(function (r) { return r.id; }); if (!ids.length || !window.confirm('Delete ' + ids.length + (ids.length === 1 ? ' download' : ' downloads') + ' from the review list without entering ' + (ids.length === 1 ? 'it' : 'them') + '?')) return;
+    $('dlDelSel').onclick = async function () { var ids = rows.filter(function (r) { return dl.sel[r.id]; }).map(function (r) { return r.id; }); if (!ids.length || !await uiConfirm('Delete ' + ids.length + (ids.length === 1 ? ' download' : ' downloads') + ' from the review list without entering ' + (ids.length === 1 ? 'it' : 'them') + '?')) return;
       try { await rpc('download_delete', { p_ids: ids }); dl.sel = {}; dl.msg = ''; await dlLoad(); } catch (e) { dl.msg = '<div class="notice">' + esc(fail(e)) + '</div>'; dlPaint(); } };
     $('dlAll').onchange = function () { var on = this.checked; dl.sel = {}; if (on) shownNow.forEach(function (r) { dl.sel[r.id] = 1; }); dlPaint(); };
     [].slice.call(box.querySelectorAll('[data-dl-sel]')).forEach(function (c) { c.onchange = function () { if (c.checked) dl.sel[c.dataset.dlSel] = 1; else delete dl.sel[c.dataset.dlSel]; var n = Object.keys(dl.sel).length; $('dlAcceptSel').disabled = !n; $('dlDelSel').disabled = !n; $('dlAcceptSel').textContent = 'Accept Selected (' + n + ')'; $('dlAll').checked = n === shownNow.length; }; });
     [].slice.call(box.querySelectorAll('[data-dl-f]')).forEach(function (inp) { inp.onchange = async function () { var r = rows.filter(function (x) { return x.id === inp.dataset.id; })[0]; if (!r) return; var f = inp.dataset.dlF, v = inp.value.trim(), p = {}; p[f] = v;
       if (f === 'target' || f === 'tags') { var ct = f === 'tags' ? { cat: '', tags: v } : catTagSplit(v), tg = [], bad = [];
         ct.tags.split(',').forEach(function (t) { t = t.replace(/\s+/g, ' ').trim(); if (!t) return; var c = lists.tags.length ? tagCanon(t) : t; if (c) { if (tg.indexOf(c) < 0) tg.push(c); } else bad.push(t); });
-        for (var bi = 0; bi < bad.length; bi++) { if (window.confirm('\u201c' + bad[bi] + '\u201d is not on the Tag List.\n\nAdd it as a new tag? Choose Cancel to leave it off this transaction.')) { var nm = await tagAdd(bad[bi]); if (nm && tg.indexOf(nm) < 0) tg.push(nm); } }
+        for (var bi = 0; bi < bad.length; bi++) { if (await uiConfirm('\u201c' + bad[bi] + '\u201d is not on the Tag List.\n\nAdd it as a new tag? Choose Cancel to leave it off this transaction.')) { var nm = await tagAdd(bad[bi]); if (nm && tg.indexOf(nm) < 0) tg.push(nm); } }
         var mate = inp.parentNode.querySelector('[data-dl-f="' + (f === 'tags' ? 'target' : 'tags') + '"]');
         if (f === 'tags') { v = tg.join(', '); p = { tags: v }; inp.value = v; }
         else { v = ct.cat; p = { target: v }; inp.value = v; if (ct.tags.trim()) { p.tags = tg.join(', '); if (mate) mate.value = p.tags; } } }
@@ -5122,16 +5147,16 @@ def convert(text, opts_json='{}'):
         var tr = b.closest('tr'), what = tr.cells[1].textContent + ' ' + tr.cells[2].textContent + ' on ' + tr.cells[0].textContent, args = { p_id: b.dataset.secDel };
         var qSale = b.dataset.src !== 'manual' && /^(Sell|SellX|ShrsOut)$/.test(b.dataset.act);
         if (qSale) {   // Quicken did not carry over which purchase these shares came from, so the date they were bought has to be asked for
-          var d = window.prompt('Delete this entry?\n\n' + what + '\n\nThe shares come back into the account at the cost Quicken recorded for them. Quicken did not carry over the date they were bought. Enter that date (such as 3/15/2019) so a later sale is taxed as long-term or short-term correctly, or leave the date shown if you do not know it.', fmtDate(b.dataset.date));
+          var d = await uiPrompt('Delete this entry?\n\n' + what + '\n\nThe shares come back into the account at the cost Quicken recorded for them. Quicken did not carry over the date they were bought. Enter that date (such as 3/15/2019) so a later sale is taxed as long-term or short-term correctly, or leave the date shown if you do not know it.', fmtDate(b.dataset.date));
           if (d === null) return; d = d.trim(); var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(d), iso = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : m ? m[3] + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2) : '';
-          if (d && !iso) { window.alert('That date was not understood. Enter it as month/day/year, such as 3/15/2019. Nothing was deleted.'); return; }
-          if (iso && iso > b.dataset.date) { window.alert('The date bought cannot be after the date of this entry. Nothing was deleted.'); return; }
+          if (d && !iso) { uiAlert('That date was not understood. Enter it as month/day/year, such as 3/15/2019. Nothing was deleted.'); return; }
+          if (iso && iso > b.dataset.date) { uiAlert('The date bought cannot be after the date of this entry. Nothing was deleted.'); return; }
           if (iso) args.p_acquired = iso;
-        } else if (!window.confirm('Delete this entry?\n\n' + what + '\n\nThe shares, cost basis and cash go back to what they were before it was entered.')) return;
-        b.disabled = true; try { await rpc('security_txn_delete', args); await refreshAfterChange(); } catch (e) { b.disabled = false; window.alert(fail(e).replace(/^ERROR:\s*/, '').replace(/\s*CONTEXT:[\s\S]*$/, '')); } }; });
+        } else if (!await uiConfirm('Delete this entry?\n\n' + what + '\n\nThe shares, cost basis and cash go back to what they were before it was entered.')) return;
+        b.disabled = true; try { await rpc('security_txn_delete', args); await refreshAfterChange(); } catch (e) { b.disabled = false; uiAlert(fail(e).replace(/^ERROR:\s*/, '').replace(/\s*CONTEXT:[\s\S]*$/, '')); } }; });
       [].slice.call(box.querySelectorAll('[data-sec-edit]')).forEach(function (b) { b.onclick = async function () { b.disabled = true;
         try { var ed = await rpc('security_txn_get', { p_id: b.dataset.secEdit }); if (Array.isArray(ed)) ed = ed[0]; if (!ed || !ed.kind) throw new Error('That entry was not found.'); await secForm(ed); }
-        catch (e) { window.alert(secMissing(e) ? 'Editing needs the Edit Securities Transactions database step, which has not been run yet.' : fail(e)); }
+        catch (e) { uiAlert(secMissing(e) ? 'Editing needs the Edit Securities Transactions database step, which has not been run yet.' : fail(e)); }
         b.disabled = false; }; });
     } catch (e) { box.innerHTML = head + '<div class="notice">' + esc(secMissing(e) ? SEC_NEEDS : fail(e)) + '</div>'; wire(); }
   }
@@ -5340,8 +5365,8 @@ def convert(text, opts_json='{}'):
         (nXfer ? '\n' + nXfer.toLocaleString() + (nXfer === 1 ? ' is a transfer, which is' : ' are transfers, which are') + ' removed from the other account too.' : '') +
         (unseen ? '\n' + unseen.toLocaleString() + ' of the selected entries are not loaded on screen, so they could not be checked for these.' : '') +
         '\n\nThere is no undo.';
-      if (!window.confirm(msg)) return;
-      if ((nRec || ids.length >= 25) && window.prompt('To confirm, type the number of entries being deleted (' + ids.length + '):', '') !== String(ids.length)) { err.textContent = 'Nothing was deleted.'; return; }
+      if (!await uiConfirm(msg)) return;
+      if ((nRec || ids.length >= 25) && await uiPrompt('To confirm, type the number of entries being deleted (' + ids.length + '):', '') !== String(ids.length)) { err.textContent = 'Nothing was deleted.'; return; }
       btn.disabled = true; $('bApply').disabled = true; var done = 0, bad = [], i = 0;
       var work = async function () { while (i < ids.length) { var id = ids[i++]; try { await rpc('delete_txn', { p_txn: id }); done++; delete reg.sel[id]; } catch (e) { bad.push(fail(e).replace(/^ERROR:\s*/, '').replace(/\s*CONTEXT:[\s\S]*$/, '')); } btn.textContent = 'Deleting ' + (done + bad.length) + ' of ' + ids.length + '...'; } };
       await Promise.all([work(), work(), work(), work()]);
@@ -5377,7 +5402,7 @@ def convert(text, opts_json='{}'):
         }
       }
       var what = [target ? 'category or transfer to ' + target + (fresh ? ' (a new category)' : '') : '', payee ? 'payee to ' + payee : '', tags ? 'add tags ' + tags : '', clr ? 'status to ' + ({ n: 'not cleared', c: 'cleared', r: 'reconciled' })[clr] : ''].filter(Boolean);
-      if (!window.confirm('Change ' + ids.length.toLocaleString() + (ids.length === 1 ? ' entry' : ' entries') + '?\n\n' + what.join('\n') + (xfer ? '\n\nTransfers among them will be changed too. Each one stops being a transfer, and the other account loses its side of it, which changes that account\u2019s balance.' : '') + '\n\nThere is no undo.')) return;
+      if (!await uiConfirm('Change ' + ids.length.toLocaleString() + (ids.length === 1 ? ' entry' : ' entries') + '?\n\n' + what.join('\n') + (xfer ? '\n\nTransfers among them will be changed too. Each one stops being a transfer, and the other account loses its side of it, which changes that account\u2019s balance.' : '') + '\n\nThere is no undo.')) return;
       err.textContent = 'Working...';
       try {
         var r = await rpc('batch_edit', { p_account: current.id, p_txns: ids, p: { target: target, payee: payee, add_tags: tags, cleared: clr, transfers: xfer ? 'true' : '' } });
@@ -5439,10 +5464,10 @@ def convert(text, opts_json='{}'):
     return best < 0 ? { cat: v, tags: '', at: -1 } : { cat: v.slice(0, best).trim(), tags: v.slice(best + 1).trim(), at: best }; }
   async function tagAdd(name) {
     name = String(name || '').replace(/\s+/g, ' ').trim(); if (!name) return null;
-    if (name.indexOf(',') >= 0) { window.alert('A tag name cannot contain a comma.'); return null; }
+    if (name.indexOf(',') >= 0) { uiAlert('A tag name cannot contain a comma.'); return null; }
     var have = tagCanon(name); if (have) return have;
     try { await rpc('tag_save', { p: { name: name } }); lists.tags.push(name); lists.tags.sort(function (a, b) { return String(a).toLowerCase() < String(b).toLowerCase() ? -1 : 1; }); return name; }
-    catch (e) { window.alert(/tag_save/.test(fail(e)) && /find|exist|schema/i.test(fail(e)) ? 'Adding a tag from here needs the Lists Menu database step, which has not been run yet. You can add the tag under Lists, Tags.' : fail(e)); return null; }
+    catch (e) { uiAlert(/tag_save/.test(fail(e)) && /find|exist|schema/i.test(fail(e)) ? 'Adding a tag from here needs the Lists Menu database step, which has not been run yet. You can add the tag under Lists, Tags.' : fail(e)); return null; }
   }
   (function () {
     var menu = null, inp = null, items = [], on = -1;
@@ -5466,7 +5491,7 @@ def convert(text, opts_json='{}'):
     var put = function (name) { var tk = token(); if (!tk) return; inp.value = tk.head + name + (slash() ? '' : ', '); on = -1; inp.dispatchEvent(new Event('input', { bubbles: true })); if (slash()) close(); };
     var choose = async function (i) { var it = items[i], box = inp; if (!it || !box) return;
       if (it.tag != null) { put(it.tag); return; }
-      var nm = it.add || window.prompt('Name of the new tag:', ''); if (!nm) { box.focus(); return; }
+      var nm = it.add || await uiPrompt('Name of the new tag:', ''); if (!nm) { box.focus(); return; }
       nm = await tagAdd(nm); inp = box; box.focus(); if (nm) put(nm); };
     document.addEventListener('focusin', function (ev) { var t = ev.target; if (t && t.classList && t.classList.contains('tag-slash')) { inp = t; on = -1; paint(); return; }
       if (t && t.classList && t.classList.contains('tag-in')) { inp = t; on = -1; var w = t.parentNode.querySelector('.tag-warn'); if (w && !w.querySelector('button')) w.remove(); paint(); } });
@@ -5640,7 +5665,7 @@ def convert(text, opts_json='{}'):
       var sum = Math.round(out2.reduce(function (t, l) { return t + l.amount; }, 0) * 100) / 100;
       if (total == null) total = sum;
       if (Math.abs(sum - total) > 0.004) { err.textContent = 'The lines add up to ' + money(sum) + ', but the amount is ' + money(total) + '.'; return; }
-      if (fresh.length && !window.confirm('Create ' + (fresh.length > 1 ? 'these new categories' : 'this new category') + '?\n\n' + fresh.join('\n'))) return;
+      if (fresh.length && !await uiConfirm('Create ' + (fresh.length > 1 ? 'these new categories' : 'this new category') + '?\n\n' + fresh.join('\n'))) return;
       out2.forEach(function (l) { l.amount = Math.round(l.amount * sgn * 100) / 100; });
       var schedF = $('eSched').value, schedOnly = !!schedF && !d && !$('eSchedNow').checked, schedEnd = $('eSchedEnd').value || null;
       if (schedF && !$('eDate').value) { err.textContent = 'Enter a date.'; return; }
@@ -5651,7 +5676,7 @@ def convert(text, opts_json='{}'):
         var savedId = schedOnly ? null : await rpc('save_txn', { p: { txn_id: d ? d.txn_id : null, account_id: a.id, date: $('eDate').value, number: $('eNum').value.trim(), payee: $('ePayee').value.trim(),
                                     memo: $('eMemo').value.trim(), cleared: $('eClr').value, lines: out2 } });
         var fErr = schedOnly ? null : await saveFlight(Array.isArray(savedId) ? savedId[0] : savedId, flightVals);
-        if (fErr) window.alert('The transaction was saved, but the flight details were not: ' + (/txn_flight/.test(fErr) ? 'the Flight Details database step has not been run yet.' : fErr));
+        if (fErr) uiAlert('The transaction was saved, but the flight details were not: ' + (/txn_flight/.test(fErr) ? 'the Flight Details database step has not been run yet.' : fErr));
         if (!schedOnly && $('eMem').checked && $('ePayee').value.trim()) {
           var ver = versions[Number($('eVer').value)] || versions[0] || null;
           try {
@@ -5665,8 +5690,8 @@ def convert(text, opts_json='{}'):
           if (!schedOnly) { var nx = await sb.rpc('scheduled_next', { d: sDate, freq: schedF, anchor: sDay }); sNext = nx.error ? null : nx.data; }
           var sr = !sNext ? { error: { message: 'scheduled_txn' } } : await sb.from('scheduled_txn').insert({ account_id: a.id, payee: $('ePayee').value.trim() || null, memo: $('eMemo').value.trim() || null, amount: Math.round(out2.reduce(function (t, l) { return t + l.amount; }, 0) * 100) / 100,
             template: { number: '', payee: $('ePayee').value.trim(), memo: $('eMemo').value.trim(), lines: out2.map(function (l) { return { target: l.target, amount: l.amount, memo: l.memo, tags: l.tags, entity: l.entity }; }) }, frequency: schedF, anchor_day: sDay, next_date: sNext, end_date: schedEnd });
-          if (sr.error) window.alert((schedOnly ? 'This was not saved' : 'The transaction was saved, but it was not scheduled') + ': ' + (/scheduled_txn|scheduled_next|schema cache|does not exist/i.test(fail(sr.error)) ? 'the Scheduled Transactions database step has not been run yet.' : fail(sr.error)));
-          else if (schedOnly) window.alert('Added to the Scheduled list for ' + fmtDate(sNext) + '. Nothing was entered in the register.');
+          if (sr.error) uiAlert((schedOnly ? 'This was not saved' : 'The transaction was saved, but it was not scheduled') + ': ' + (/scheduled_txn|scheduled_next|schema cache|does not exist/i.test(fail(sr.error)) ? 'the Scheduled Transactions database step has not been run yet.' : fail(sr.error)));
+          else if (schedOnly) uiAlert('Added to the Scheduled list for ' + fmtDate(sNext) + '. Nothing was entered in the register.');
           loadScheduled();
         }
         box.innerHTML = ''; if (fresh.length) loadLists(); await refreshAfterChange(typeof savedId === 'string' ? savedId : null);
@@ -5714,7 +5739,7 @@ def convert(text, opts_json='{}'):
   }
   async function inlForm(off) {   // the full edit form, with what was typed in the list carried over
     if (!inl || inl.busy) return; var x = inl, v = inlVals(), n = inlAmt(v.amount); inl = null; drawRegister();
-    var why = await openEntry(x.txn); if (why) { window.alert(why); return; } if (!$('entryForm')) return;
+    var why = await openEntry(x.txn); if (why) { uiAlert(why); return; } if (!$('entryForm')) return;
     if (v.date) $('eDate').value = v.date; $('ePayee').value = v.payee; if (!x.lineMemo) $('eMemo').value = v.memo;
     if (n != null && !isNaN(n) && n !== x.was.amount) { $('eAmt').value = Math.abs(n).toFixed(2); $('eType').value = n < 0 ? 'out' : 'in'; }
     var t = document.querySelector('#eLines .e-target'); if (x.d.lines.length <= 1 && v.other !== x.was.other && t) t.value = v.other;
@@ -5733,14 +5758,14 @@ def convert(text, opts_json='{}'):
         if (/^\[.*\]$/.test(v.other)) { if (lists.accounts && !lists.accounts.some(function (q) { return '[' + q.toLowerCase() + ']' === low; })) { inlMsg('There is no account named ' + v.other + '.'); return; } }
         else if (lists.categories && lists.categories.length && !lists.categories.some(function (q) { return q.toLowerCase() === low; })) fresh = v.other;
         lines[0].target = v.other; } }
-    if (fresh && !window.confirm('Create this new category?\n\n' + fresh)) return;
-    if (d.cleared === 'r' && n !== w.amount && !window.confirm('This entry is reconciled. Changing its amount will put the account out of agreement with the statement it was reconciled to.\n\nChange it from ' + money(w.amount) + ' to ' + money(n) + ' anyway?')) return;
+    if (fresh && !await uiConfirm('Create this new category?\n\n' + fresh)) return;
+    if (d.cleared === 'r' && n !== w.amount && !await uiConfirm('This entry is reconciled. Changing its amount will put the account out of agreement with the statement it was reconciled to.\n\nChange it from ' + money(w.amount) + ' to ' + money(n) + ' anyway?')) return;
     if (!inl || inl !== x) return; x.busy = true; $('inlSave').disabled = true; inlMsg('Saving...');
     var main = v.date !== w.date || v.payee !== w.payee || v.other !== w.other || n !== w.amount || (!x.lineMemo && v.memo !== w.memo), done = false;
     try {
       if (main) { await rpc('save_txn', { p: { txn_id: d.txn_id, account_id: x.acct, date: v.date, number: d.number || '', payee: v.payee, memo: x.lineMemo ? d.memo || '' : v.memo, cleared: d.cleared || 'n', lines: lines } }); done = true; }
       if (x.lineMemo && v.memo !== w.memo) { var u = await sb.from('line').update({ memo: v.memo }).eq('id', x.line); if (u.error) throw u.error; }
-    } catch (e) { x.busy = false; if (done) window.alert('The entry was saved, but its memo was not: ' + fail(e)); else { if (inl === x && $('inlSave')) { $('inlSave').disabled = false; inlMsg(fail(e)); } return; } }
+    } catch (e) { x.busy = false; if (done) uiAlert('The entry was saved, but its memo was not: ' + fail(e)); else { if (inl === x && $('inlSave')) { $('inlSave').disabled = false; inlMsg(fail(e)); } return; } }
     if (inl === x) inl = null; if (fresh) loadLists();
     if (view === 'accounts' && current && current.id === x.acct) await refreshAfterChange(x.txn);
   }
@@ -5782,7 +5807,7 @@ def convert(text, opts_json='{}'):
     if (e) { ev.stopPropagation(); var why = await openEntry(e.dataset.edit); if (why) e.parentNode.querySelector('[data-msg]').textContent = why; return; }
     if (x) {
       ev.stopPropagation();
-      if (!window.confirm('Delete this transaction? If it is a transfer, the entry in the other account is deleted too.')) return;
+      if (!await uiConfirm('Delete this transaction? If it is a transfer, the entry in the other account is deleted too.')) return;
       try { await rpc('delete_txn', { p_txn: x.dataset.del }); await refreshAfterChange(); }
       catch (err) { x.parentNode.querySelector('[data-msg]').textContent = fail(err); }
     }
@@ -5807,7 +5832,7 @@ def convert(text, opts_json='{}'):
     q('go').onclick = async function () {
       var btn = this, err = q('err'), to = accounts.filter(function (a) { return a.id === sel.value; })[0], ids = many ? Object.keys(reg.sel) : [one]; err.textContent = '';
       if (btn.disabled) return; if (!to) { err.textContent = 'Choose the account to move to.'; return; } if (!ids.length) { err.textContent = 'No entries are selected.'; return; }
-      if (ids.length > 1 && !window.confirm('Move ' + ids.length.toLocaleString() + ' entries from ' + from.name + ' to ' + to.name + '?\n\nThe balances of both accounts will change.')) return;
+      if (ids.length > 1 && !await uiConfirm('Move ' + ids.length.toLocaleString() + ' entries from ' + from.name + ' to ' + to.name + '?\n\nThe balances of both accounts will change.')) return;
       btn.disabled = true; btn.textContent = 'Moving...';
       try {
         var r = await rpc('move_txns', { p_account: from.id, p_txns: ids, p_to: to.id }); if (Array.isArray(r)) r = r[0]; r = r || {};
@@ -6562,8 +6587,8 @@ def convert(text, opts_json='{}'):
     $('cxQ').oninput = function () { clearTimeout(t); var v = this.value.trim(); t = setTimeout(function () { if (lst.cx !== x || v === x.q) return; x.q = v; again(); }, 300); }; $('cxFrom').onchange = function () { x.from = this.value; again(); }; $('cxTo').onchange = function () { x.to = this.value; again(); }; if ($('cxSub')) $('cxSub').onchange = function () { x.sub = this.checked; again(); };
     if ($('cxEdit')) { $('cxEdit').onclick = function () { (tg ? tagForm : catForm)(c); }; $('cxMerge').onclick = function () { (tg ? tagMerge : catMerge)(c); }; $('cxDel').onclick = function () { (tg ? tagDelete : catTxDelete)(c); }; }
     if (x.ready) catTxRows(); }
-  async function catTxDelete(c) { if (Number(c.uses) || Number(c.children)) { window.alert(Number(c.children) ? c.full_name + ' has sub-categories. Move, merge or delete those first.' : c.full_name + ' still has ' + lstLines(Number(c.uses)) + '. Move them to another category first, or use Merge Category.'); return; }
-    if (!window.confirm('Delete the category ' + c.full_name + '?\n\nIt has no transactions. This cannot be undone.')) return;
+  async function catTxDelete(c) { if (Number(c.uses) || Number(c.children)) { uiAlert(Number(c.children) ? c.full_name + ' has sub-categories. Move, merge or delete those first.' : c.full_name + ' still has ' + lstLines(Number(c.uses)) + '. Move them to another category first, or use Merge Category.'); return; }
+    if (!await uiConfirm('Delete the category ' + c.full_name + '?\n\nIt has no transactions. This cannot be undone.')) return;
     try { await rpc('category_delete', { p_id: c.id }); lst.cx = null; lstMsg(c.full_name + ' was deleted.'); await lstAfter(); drawLists(); } catch (e) { catTxSay(fail(e), true); } }
   function catTxSay(t, bad) { var x = lst.cx; if (!x) return; x.msg = t ? '<div class="notice' + (bad ? '' : ' ok') + '" id="cxNote">' + esc(t) + '</div>' : ''; if ($('cxMsg')) $('cxMsg').innerHTML = x.msg; }
   function catTxRows() { var x = lst.cx, box = $('cxList'); if (!x || !box) return; if (x.err) { box.innerHTML = '<div class="notice">' + esc(x.err) + '</div>'; $('cxBar').innerHTML = ''; return; }
@@ -6588,7 +6613,7 @@ def convert(text, opts_json='{}'):
       if (tagCheck($('cxTags')).length) { err.textContent = 'A tag is not on the Tag List. Click its Add button to add it, or apply again to leave it out.'; return; } var tags = $('cxTags').value.trim(), off = !!($('cxOff') && $('cxOff').checked), me = catTxOf(x);
       if (!to && !payee && !tags && !off) { err.textContent = 'Choose at least one change to make.'; return; } if (/[\[\]]/.test(to)) { err.textContent = 'Choose a category. A transfer cannot be made from here.'; return; }
       var hit = to ? lst.cats.filter(function (c) { return c.full_name.toLowerCase() === to.toLowerCase(); })[0] : null; if (hit) to = hit.full_name; if (!tg && hit && hit.id === x.id && !x.sub) { err.textContent = 'They are already in ' + to + '.'; return; }
-      if (!window.confirm('Change ' + word(pick.length) + '?\n\n' + [to ? 'Move to ' + to + (hit ? '' : ' (a new category)') : '', payee ? 'Payee: ' + payee : '', tags ? 'Add tags: ' + tags : '', off ? 'Remove the tag ' + me.name : ''].filter(Boolean).join('\n') + '\n\nThere is no undo.')) return;
+      if (!await uiConfirm('Change ' + word(pick.length) + '?\n\n' + [to ? 'Move to ' + to + (hit ? '' : ' (a new category)') : '', payee ? 'Payee: ' + payee : '', tags ? 'Add tags: ' + tags : '', off ? 'Remove the tag ' + me.name : ''].filter(Boolean).join('\n') + '\n\nThere is no undo.')) return;
       $('cxApply').disabled = true; err.textContent = 'Working...';
       try { var r = tg ? await rpc('tag_batch', { p_tag: x.id, p_lines: pick, p: { target: to, payee: payee, add_tags: tags, remove_tag: off } }) : await rpc('category_batch', { p_lines: pick, p: { target: to, payee: payee, add_tags: tags } }); if (Array.isArray(r)) r = r[0] || {}; var gone = pick.length - Number(r.selected || 0);
         var did = [to ? word(Number(r.category_changed)) + ' moved to ' + to : '', payee ? Number(r.payee_changed).toLocaleString('en-US') + (Number(r.payee_changed) === 1 ? ' payee' : ' payees') + ' changed' : '', tags ? Number(r.tags_added).toLocaleString('en-US') + (Number(r.tags_added) === 1 ? ' tag' : ' tags') + ' added' : '', off ? 'the tag was taken off ' + word(Number(r.tag_removed)) : ''].filter(Boolean).join(', ') + '.' + (Number(r.transfers_skipped) ? ' ' + word(Number(r.transfers_skipped)) + ' left as is, because a transfer has no category.' : '') + (gone > 0 ? ' ' + gone + ' could not be found any more and were left out.' : '');
@@ -6802,8 +6827,8 @@ def convert(text, opts_json='{}'):
       trArrange(o, rows).forEach(function (g) { g.rows.forEach(function (r) { out.push((o.group ? [q(g.name)] : []).concat(cols.map(function (c) { return c[0] === 'amount' ? Number(r.v).toFixed(2) : c[0] === 'date' ? String(r.d) : q(trCell(o, r, c[0])); })).join(',')); }); }); }
     return '\ufeff' + out.join('\r\n') + '\r\n'; }
   async function trCsv() { var o = tr.o, x = tr.res, rows = null; if (!x) return;
-    if (!o.totals) { if (!x.more) rows = x.rows; else { try { var r = await rpc('txn_report', { p: trParams(o, 20000) }); r = Array.isArray(r) ? r[0] : r; if (r && !r.more) rows = r.rows; } catch (e) { window.alert(fail(e)); return; }
-      if (!rows) window.alert('There are more than 20,000 lines, so the file holds the totals only.'); } }
+    if (!o.totals) { if (!x.more) rows = x.rows; else { try { var r = await rpc('txn_report', { p: trParams(o, 20000) }); r = Array.isArray(r) ? r[0] : r; if (r && !r.more) rows = r.rows; } catch (e) { uiAlert(fail(e)); return; }
+      if (!rows) uiAlert('There are more than 20,000 lines, so the file holds the totals only.'); } }
     var a = document.createElement('a'), u = URL.createObjectURL(new Blob([trCsvText(o, x, rows)], { type: 'text/csv;charset=utf-8' })); a.href = u; a.download = String(o.title || 'Custom Report').replace(/[\\\/:*?"<>|]+/g, ' - ') + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000); }
   // Customize on the report for one category or tag: the same report, opened in the builder with that item chosen
   function trFromItem(x, c) { var o = trDefaults(), tg = x.t === 'tag'; o.title = (tg ? c.name : c.full_name) + ' Report'; o.range = x.range; o.from = x.from || ''; o.to = x.to || ''; o.group = x.group === 'none' ? '' : x.group;
@@ -6846,7 +6871,7 @@ def convert(text, opts_json='{}'):
     [].slice.call(box.querySelectorAll('[data-cat-tx]')).forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); var c = lstFind(lst.cats, a.dataset.catTx); if (c) openTx(c); }; });
     $('lsAdd').onclick = function () { catForm(null); };
     $('lsPurge').onclick = async function () {
-      if (!window.confirm('Delete ' + unused + (unused === 1 ? ' category that has' : ' categories that have') + ' no transactions and no sub-categories?\n\nCategories that are in use are not touched. This cannot be undone.')) return;
+      if (!await uiConfirm('Delete ' + unused + (unused === 1 ? ' category that has' : ' categories that have') + ' no transactions and no sub-categories?\n\nCategories that are in use are not touched. This cannot be undone.')) return;
       try { var r = await rpc('category_delete_unused'); lstMsg(r.deleted + (r.deleted === 1 ? ' unused category was deleted.' : ' unused categories were deleted.')); await lstAfter(); drawLists(); } catch (e) { lstMsg(fail(e), true); paintCats(); }
     };
     $('lsTable').onclick = async function (ev) { var b = ev.target.closest('[data-ls]'); if (!b || b.disabled) return; var c = lstFind(lst.cats, b.dataset.id); if (!c) return;
@@ -6854,7 +6879,7 @@ def convert(text, opts_json='{}'):
       if (b.dataset.ls === 'report') itemRptOpen(c, 'cat', { sub: Number(c.children) > 0 });
       if (b.dataset.ls === 'edit') catForm(c);
       if (b.dataset.ls === 'merge') catMerge(c);
-      if (b.dataset.ls === 'del') { if (!window.confirm('Delete the category ' + c.full_name + '?\n\nIt has no transactions. This cannot be undone.')) return;
+      if (b.dataset.ls === 'del') { if (!await uiConfirm('Delete the category ' + c.full_name + '?\n\nIt has no transactions. This cannot be undone.')) return;
         try { await rpc('category_delete', { p_id: c.id }); lstMsg(c.full_name + ' was deleted.'); await lstAfter(); drawLists(); } catch (e) { lstMsg(fail(e), true); paintCats(); } }
     };
   }
@@ -6889,7 +6914,7 @@ def convert(text, opts_json='{}'):
     typeAhead($('catInto'), {}); box.scrollIntoView({ block: 'nearest' });
     $('catNo').onclick = function () { box.innerHTML = ''; };
     $('catM').onsubmit = async function (ev) { ev.preventDefault(); var into = lstFind(lst.cats, $('catInto').value); if (!into) { $('catErr').textContent = 'Choose the category to merge into.'; return; }
-      if (!window.confirm('Merge ' + c.full_name + ' into ' + into.full_name + '?\n\n' + lstLines(n) + ' will be moved and ' + c.full_name + ' will be removed. This cannot be undone.')) return;
+      if (!await uiConfirm('Merge ' + c.full_name + ' into ' + into.full_name + '?\n\n' + lstLines(n) + ' will be moved and ' + c.full_name + ' will be removed. This cannot be undone.')) return;
       $('catGo').disabled = true;
       try { await rpc('category_merge', { p_from: c.id, p_into: into.id }); lstMsg(c.full_name + ' was merged into ' + into.full_name + '. ' + lstLines(n) + ' moved.'); await lstAfter(); drawLists(); }
       catch (e) { $('catGo').disabled = false; $('catErr').textContent = fail(e); }
@@ -6981,7 +7006,7 @@ def convert(text, opts_json='{}'):
       $('idTitle').focus(); $('idNo').onclick = function () { $('idEdit').innerHTML = ''; };
       if ($('idDraft')) $('idDraft').onclick = async function () { var btn = this, title = $('idTitle').value.trim(), det = [$('idSource') && $('idSource').value.trim() ? 'Source / Issue: ' + $('idSource').value.trim() : '', $('idDetails').value.trim()].filter(Boolean).join('\n\n'), msg = $('idDraftMsg');
         if (!title) { $('idErr').textContent = 'Give the item a title first, so Claude knows what the prompt is about.'; $('idTitle').focus(); return; } $('idErr').textContent = '';
-        if ($('idPrompt').value.trim() && !window.confirm('Replace the prompt that is in the box now with a new draft from Claude?')) return;
+        if ($('idPrompt').value.trim() && !await uiConfirm('Replace the prompt that is in the box now with a new draft from Claude?')) return;
         btn.disabled = true; msg.textContent = 'Claude is drafting. This can take half a minute\u2026';
         try { var text = await ideaDraft(title, $('idKind').value, det); if (!$('idPrompt')) return; $('idPrompt').value = text; msg.textContent = 'Draft added. Read it over and change anything that is not right, then click Save.'; $('idPrompt').focus(); }
         catch (e) { msg.textContent = ''; $('idErr').textContent = 'Claude could not draft the prompt: ' + (e.message || String(e)); }
@@ -6995,7 +7020,7 @@ def convert(text, opts_json='{}'):
       if (r.error) { note(fail(r.error), true); } else { x.status = sel.value; note(''); ideaSync().catch(function () {}); } ideasPaint(); }; });
     $('idTable').onclick = async function (ev) { var b = ev.target.closest('[data-ls]'); if (!b) return; var x = lstFind(ideas.list, b.dataset.id); if (!x) return;
       if (b.dataset.ls === 'edit') { form(x); $('idEdit').scrollIntoView({ block: 'nearest' }); }
-      if (b.dataset.ls === 'del') { if (!window.confirm('Delete this item?\n\n' + x.title + '\n\nThis cannot be undone. To keep a record, set its status to Done or Dropped instead.')) return; var now = new Date().toISOString(), r = await sb.from('app_idea').update({ deleted_at: now, updated_at: now }).eq('id', x.id); if (r.error && /deleted_at/.test(fail(r.error))) r = await sb.from('app_idea').delete().eq('id', x.id); if (r.error) { note(fail(r.error), true); ideasPaint(); } else { note('Item deleted.'); ideasLoad(); } } };
+      if (b.dataset.ls === 'del') { if (!await uiConfirm('Delete this item?\n\n' + x.title + '\n\nThis cannot be undone. To keep a record, set its status to Done or Dropped instead.')) return; var now = new Date().toISOString(), r = await sb.from('app_idea').update({ deleted_at: now, updated_at: now }).eq('id', x.id); if (r.error && /deleted_at/.test(fail(r.error))) r = await sb.from('app_idea').delete().eq('id', x.id); if (r.error) { note(fail(r.error), true); ideasPaint(); } else { note('Item deleted.'); ideasLoad(); } } };
   }
   // ---------- feature switches (saved for the whole database; only an owner can change them) ----------
   // Feature switches, as an outline: each group has parts that can be turned off one at a time. A group that is off turns off every part under it.
@@ -7152,7 +7177,7 @@ def convert(text, opts_json='{}'):
     if ($('lnkAdd')) $('lnkAdd').onclick = linkAddForm; if ($('lnkSend')) $('lnkSend').onclick = function () { linkSendForm(); }; if ($('lnkRef')) $('lnkRef').onclick = function () { this.disabled = true; this.textContent = 'Updating\u2026'; linkSync(); linkSentLoad(); };
     [].slice.call(document.querySelectorAll('[data-lnk-open]')).forEach(function (x) { x.onclick = function (ev) { ev.preventDefault(); openAccount(x.closest('tr').dataset.lnk); }; });
     [].slice.call(document.querySelectorAll('[data-lnk-off]')).forEach(function (x) { x.onclick = async function () { var id = x.closest('tr').dataset.lnk, a = accounts.filter(function (y) { return y.id === id; })[0];
-      if (!window.confirm('Unlink ' + a.name + '?\n\nNothing changes in the other database. The account stays here at its last balance and still counts in Equity until you change, close or delete it.')) return;
+      if (!await uiConfirm('Unlink ' + a.name + '?\n\nNothing changes in the other database. The account stays here at its last balance and still counts in Equity until you change, close or delete it.')) return;
       var r = await sb.from('account_link').delete().eq('account_id', id); linkSay(r.error ? fail(r.error) : a.name + ' is no longer linked. It stays at its last balance.', !!r.error); await linkLoad(); linkPaint(); }; });
   }
   function linkSay(t, bad) { lnk.msg = '<div class="notice' + (bad ? '' : ' ok') + '">' + esc(t) + '</div>'; if ($('lnkMsg')) $('lnkMsg').innerHTML = lnk.msg; }
@@ -7252,13 +7277,13 @@ def convert(text, opts_json='{}'):
       var picks = [].slice.call(document.querySelectorAll('[data-usr-role]')).filter(function (s) { return s.value; }).map(function (s) { return { col: adm.cols.filter(function (c) { return c.url === s.dataset.usrRole; })[0], role: s.value }; });
       if (!picks.length) { $('usrErr').textContent = 'Choose a role for at least one database.'; return; }
       var lab = function (r) { return ADM_ROLES.filter(function (x) { return x[0] === r; })[0][1]; };
-      if (!window.confirm('Create a login for ' + em + '?\n\n' + picks.map(function (x) { return x.col.name + ': ' + lab(x.role); }).join('\n') + (picks.some(function (x) { return x.role === 'owner'; }) ? '\n\nAn owner can change everything, including who has access.' : ''))) return;
+      if (!await uiConfirm('Create a login for ' + em + '?\n\n' + picks.map(function (x) { return x.col.name + ': ' + lab(x.role); }).join('\n') + (picks.some(function (x) { return x.role === 'owner'; }) ? '\n\nAn owner can change everything, including who has access.' : ''))) return;
       lock(); var made = [], bad = []; for (var i = 0; i < picks.length; i++) { try { var r = await usrCall(picks[i].col.url, { action: 'create', name: name, email: em, role: picks[i].role }); made.push({ name: picks[i].col.name, password: r.password }); } catch (e) { bad.push('<div style="margin-top:6px"><strong>' + esc(picks[i].col.name) + ':</strong> not created. ' + esc(usrFail(e)) + '</div>'); } }
       adm.form = null; await done((made.length ? 'A login was created for ' + esc(em) + '. Temporary password:' + usrSecret(made) : 'No login was created for ' + esc(em) + '.') + bad.join(''), bad.length); };
     if ($('usrTable')) $('usrTable').onclick = async function (ev) { var b = ev.target.closest('[data-usr]'); if (!b || adm.busy) return; var a = b.dataset.usr, col = adm.cols.filter(function (c) { return c.url === b.dataset.url; })[0], u = col.users.filter(function (x) { return x.id === b.dataset.id; })[0];
       if (a === 'edit') { adm.form = { id: u.id, url: col.url, db: col.name, name: u.name, email: u.email }; adm.msg = ''; admPaint(); $('usrForm').scrollIntoView({ block: 'nearest' }); $('usrName').focus(); return; }
       var ask = a === 'reset' ? 'Reset the ' + col.name + ' password for ' + u.email + '?\n\nTheir current password stops working. You will see a temporary one to give them.' : a === 'off' ? 'Turn off the ' + col.name + ' login for ' + u.email + '?\n\nThey lose access to ' + col.name + ' right away. Nothing they entered is changed, and you can turn it back on.' : 'Turn the ' + col.name + ' login for ' + u.email + ' back on?\n\nThey get back the role they had.';
-      if (!window.confirm(ask)) return; lock();
+      if (!await uiConfirm(ask)) return; lock();
       try { var r = await usrCall(col.url, { action: a, id: u.id }); await done(a === 'reset' ? 'The password for ' + esc(u.email) + ' was reset. Temporary password:' + usrSecret([{ name: col.name, password: r.password }]) : a === 'off' ? esc(u.email) + ' can no longer sign in to ' + esc(col.name) + '.' : esc(u.email) + ' can sign in to ' + esc(col.name) + ' again' + (r.role ? '.' : ', but has no role there yet. Choose one above.')); }
       catch (e) { await done('That did not finish. ' + esc(usrFail(e)), true); } }; }
   // Your own password. With a temporary password this comes up at sign-in and has to be done first.
@@ -7269,7 +7294,7 @@ def convert(text, opts_json='{}'):
       try { var g = await sb.auth.getSession(), em = g.data.session.user.email; await usrCall(store.get('fa_url'), { action: 'my_password', current: a, password: b });
         var r = await sb.auth.signInWithPassword({ email: em, password: b }); if (r.error) { end(null); await sb.auth.signOut({ scope: 'local' }); show('login'); $('email').value = em; $('loginErr').textContent = 'Your password was changed. Sign in with the new one.'; return; } end(r.data.session); }
       catch (e) { err.textContent = /USR_MISSING/.test(fail(e)) ? 'This database does not have the user-accounts server function yet, so the password cannot be changed here.' : usrFail(e); $('pwGo').disabled = false; } }; }); }
-  $('pwBtn').onclick = async function () { $('userPop').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); if (await pwForm(false)) window.alert('Your password was changed.'); };
+  $('pwBtn').onclick = async function () { $('userPop').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); if (await pwForm(false)) uiAlert('Your password was changed.'); };
   // ---------- the databases this computer knows: name, project address and publishable key ----------
   function dbsHtml() { var l = dbList(), cur = store.get('fa_url'), f = adm.dbf, gone = DB_NAMES.filter(function (n) { return n !== 'Personal' && !l.some(function (d) { return d.name === n; }); });
     var cp = function (v, what) { return ' <button type="button" data-dbcopy="' + esc(v) + '" aria-label="Copy the ' + what + '">Copy</button>'; };
@@ -7287,13 +7312,13 @@ def convert(text, opts_json='{}'):
     var after = async function (msg) { adm.dbf = null; adm.bad = false; adm.msg = msg; dbPaint(); linkMenu(); await admLoad(); };
     $('dbsTable').onclick = async function (ev) { var b = ev.target.closest('[data-dbs]'); if (!b || adm.busy) return; if (b.dataset.dbs === 'add') { open({ name: b.dataset.name }); return; }
       var d = dbList().filter(function (x) { return x.url === b.dataset.url; })[0]; if (!d) return; if (b.dataset.dbs === 'edit') { open({ name: d.name, url: d.url, key: d.key }); return; }
-      if (!window.confirm('Remove ' + d.name + ' from this computer?\n\nNothing in the database is changed or deleted. To open it here again you will need its project address and publishable key.')) return;
+      if (!await uiConfirm('Remove ' + d.name + ' from this computer?\n\nNothing in the database is changed or deleted. To open it here again you will need its project address and publishable key.')) return;
       try { var c = linkClient(d.url); if (c) await c.auth.signOut({ scope: 'local' }); } catch (e) { /* the sign-in simply runs out */ }
       forget(d.url); store.set('fa_dbs', JSON.stringify(dbList().filter(function (x) { return x.url !== d.url; }))); await after(esc(d.name) + ' was removed from this computer.'); };
     if ($('dbsForm')) $('dbsForm').onsubmit = async function (ev) { ev.preventDefault(); if ($('dbsGo').disabled) return; var f = adm.dbf, err = $('dbsErr'), name = dbName($('dbsName').value), url = dbUrl($('dbsUrl').value), key = $('dbsKey').value.trim(), bad = dbBad(url, key), rest = dbList().filter(function (d) { return d.url !== f.url; }), cur = f.url && f.url === store.get('fa_url');
       if (!name) bad = 'Enter a name.'; if (bad) { err.textContent = bad; return; }
       var same = rest.filter(function (d) { return d.name.toLowerCase() === name.toLowerCase() || d.url === url; })[0]; if (same) { err.textContent = same.url === url ? 'That project address is already saved as ' + same.name + '.' : 'There is already a database named ' + same.name + ' on this computer.'; return; }
-      if (f.url && url !== f.url && !window.confirm('Point ' + name + ' at a different project?\n\nA different address is a different database, with its own logins and records. Linked accounts that use the old address stop updating.')) return;
+      if (f.url && url !== f.url && !await uiConfirm('Point ' + name + ' at a different project?\n\nA different address is a different database, with its own logins and records. Linked accounts that use the old address stop updating.')) return;
       $('dbsGo').disabled = true; err.textContent = 'Checking the connection...';
       try { var r = await fetch(url + '/auth/v1/settings', { headers: { apikey: key } }); if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'BADKEY' : 'NOTDB'); }
       catch (e) { if (adm.dbf !== f || !$('dbsErr')) return; $('dbsGo').disabled = false; err.textContent = e.message === 'BADKEY' ? 'That project does not accept this key. Check that the key and the address come from the same project.' : e.message === 'NOTDB' ? 'That address did not answer as a database. Check the project address.' : 'That address could not be reached. Check it, and your internet connection.'; return; }
@@ -7337,7 +7362,7 @@ def convert(text, opts_json='{}'):
     [].slice.call(document.querySelectorAll('[data-adm]')).forEach(function (s) { s.onchange = async function () { var em = s.closest('tr').dataset.em, col = adm.cols.filter(function (c) { return c.url === s.dataset.adm; })[0], to = s.value, was = s.dataset.was, me = people[em.toLowerCase()].me, lab = ADM_ROLES.filter(function (r) { return r[0] === to; })[0][1];
       var ask = to === '' ? 'Remove ' + em + ' from the ' + col.name + ' database?\n\nThey will not be able to see or change anything in it.' : (was ? 'Change ' + em + ' to ' + lab + ' in the ' + col.name + ' database?' : 'Give ' + em + ' access to the ' + col.name + ' database as ' + lab + '?') + (to === 'viewer' ? '\n\nThey will see everything in it.' : to === 'editor' ? '\n\nThey will see everything in it and can change or delete it.' : '\n\nThey will be able to change everything in it, including who has access.');
       if (me && was === 'owner') ask += '\n\nThis is your own login. You will not be able to change this back yourself.';
-      if (adm.busy || !window.confirm(ask)) { s.value = was; return; }
+      if (adm.busy || !await uiConfirm(ask)) { s.value = was; return; }
       adm.busy = true; [].slice.call(document.querySelectorAll('[data-adm]')).forEach(function (x) { x.disabled = true; });
       try { if (to === '') await admRpc(col.url, 'app_member_remove', { p_email: em }); else await admRpc(col.url, 'app_member_set', { p_email: em, p_role: to }); adm.bad = false; adm.msg = esc(em) + (to === '' ? ' can no longer open ' + esc(col.name) + '.' : ' is now ' + (to === 'viewer' ? 'a ' : 'an ') + lab + ' in ' + esc(col.name) + '.'); if (adm.extra.indexOf(em) < 0) adm.extra.push(em); }
       catch (e) { var t = fail(e); adm.bad = true; if (/NO_LOGIN/.test(t) && col.users) { adm.form = { email: em, roles: {} }; adm.form.roles[col.url] = to; } adm.msg = /NO_LOGIN/.test(t) && col.users ? esc(em) + ' has no login for ' + esc(col.name) + ' yet, so nothing was changed. The Create Login form below is filled in for them.' : /NO_LOGIN/.test(t) ? esc(em) + ' has no login for ' + esc(col.name) + ' yet, so nothing was changed. In Supabase, open the ' + esc(col.name) + ' project, choose Authentication, Users, and add a user with this email. Then choose the role here again.' : 'Nothing was changed. ' + esc(t); }
@@ -7430,13 +7455,13 @@ def convert(text, opts_json='{}'):
     $('lsAdd').onclick = function () { form(null); };
     $('lsTable').onclick = async function (ev) { var b = ev.target.closest('[data-ls]'); if (!b) return; var t = lstFind(all, b.dataset.id); if (!t) return;
       if (b.dataset.ls === 'edit') form(t);
-      if (b.dataset.ls === 'del') { if (!window.confirm('Delete the security ' + t.name + '?\n\nIt has no transactions. This cannot be undone.')) return;
+      if (b.dataset.ls === 'del') { if (!await uiConfirm('Delete the security ' + t.name + '?\n\nIt has no transactions. This cannot be undone.')) return;
         try { await rpc('security_delete', { p_id: t.id }); lstMsg(t.name + ' was deleted.'); drawLists(); } catch (e) { lstMsg(fail(e), true); paintSecList(); } }
       if (b.dataset.ls === 'merge') { lstMsg(''); if ($('lsMsg')) $('lsMsg').remove();
         $('lsEdit').innerHTML = '<form class="entry" id="secM"><h4>Merge ' + esc(t.name) + ' Into Another Security</h4><div class="sub" style="margin-bottom:8px">Use this when the same security is on the list twice. Every transaction, share lot and price for ' + esc(t.name) + ' moves to the security you choose, and ' + esc(t.name) + ' is removed. This cannot be undone.</div><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end"><div><label for="secInto">Merge Into</label><select id="secInto" style="width:360px"><option value="">Choose a Security</option>' + all.filter(function (x) { return x.id !== t.id; }).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name + (x.symbol ? ' (' + x.symbol + ')' : '')) + '</option>'; }).join('') + '</select></div></div><div class="err" id="secErr" role="alert" style="color:var(--neg);margin:6px 0"></div><button class="primary" id="secMGo">Merge</button> <button type="button" id="secNo">Cancel</button></form>';
         typeAhead($('secInto'), {}); $('secNo').onclick = function () { $('lsEdit').innerHTML = ''; }; $('lsEdit').scrollIntoView({ block: 'nearest' });
         $('secM').onsubmit = async function (ev2) { ev2.preventDefault(); var into = lstFind(all, $('secInto').value); if (!into) { $('secErr').textContent = 'Choose the security to keep.'; return; }
-          if (!window.confirm('Merge ' + t.name + ' into ' + into.name + '?\n\n' + into.name + ' is kept. ' + t.name + ' is removed and its ' + (Number(t.uses) || 0) + ' entries move over. This cannot be undone.')) return;
+          if (!await uiConfirm('Merge ' + t.name + ' into ' + into.name + '?\n\n' + into.name + ' is kept. ' + t.name + ' is removed and its ' + (Number(t.uses) || 0) + ' entries move over. This cannot be undone.')) return;
           $('secMGo').disabled = true;
           try { await rpc('security_merge', { p_from: t.id, p_into: into.id }); lstMsg(t.name + ' was merged into ' + into.name + '.'); await refreshAccountsOnly(); drawLists(); } catch (e) { $('secMGo').disabled = false; $('secErr').textContent = fail(e); } }; }
     };
@@ -7448,13 +7473,13 @@ def convert(text, opts_json='{}'):
     $('tagF').onsubmit = async function (ev) { ev.preventDefault(); var p = { name: $('tagName').value, description: $('tagDesc').value, is_hidden: $('tagHide').checked }; if (!isNew) p.id = t.id; $('tagSave').disabled = true;
       try { await rpc('tag_save', { p: p }); lstMsg(isNew ? 'Tag added.' : 'Tag saved.'); await lstAfter(); drawLists(); } catch (e) { $('tagSave').disabled = false; $('tagErr').textContent = fail(e); } };
   }
-  async function tagDelete(t) { if (!window.confirm('Delete the tag ' + t.name + '?\n\n' + (Number(t.uses) ? 'It will be taken off ' + lstLines(t.uses) + '. The transactions themselves are not changed. ' : 'It is not used on any transaction. ') + 'This cannot be undone.')) return;
+  async function tagDelete(t) { if (!await uiConfirm('Delete the tag ' + t.name + '?\n\n' + (Number(t.uses) ? 'It will be taken off ' + lstLines(t.uses) + '. The transactions themselves are not changed. ' : 'It is not used on any transaction. ') + 'This cannot be undone.')) return;
         try { await rpc('tag_delete', { p_id: t.id }); if (lst.cx && lst.cx.id === t.id) lst.cx = null; lstMsg(t.name + ' was deleted.'); await lstAfter(); drawLists(); } catch (e) { lstMsg(fail(e), true); paintTags(); } }
   function tagMerge(t) { lstMsg(''); if ($('lsMsg')) $('lsMsg').remove();
         $('lsEdit').innerHTML = '<form class="entry" id="tagM"><h4>Merge ' + esc(t.name) + ' Into Another Tag</h4><div class="sub" style="margin-bottom:8px">Every transaction line tagged ' + esc(t.name) + ' gets the tag you choose instead, and ' + esc(t.name) + ' is removed.</div><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end"><div><label for="tagInto">Merge Into</label><select id="tagInto" style="width:260px"><option value="">Choose a Tag</option>' + lst.tags.filter(function (x) { return x.id !== t.id; }).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>'; }).join('') + '</select></div></div><div class="err" id="tagErr" role="alert" style="color:var(--neg);margin-top:6px"></div><button class="primary" id="tagGo" style="margin-top:8px">Merge</button> <button type="button" id="tagNo">Cancel</button></form>';
         typeAhead($('tagInto'), {}); $('tagNo').onclick = function () { $('lsEdit').innerHTML = ''; };
         $('tagM').onsubmit = async function (e2) { e2.preventDefault(); var into = lstFind(lst.tags, $('tagInto').value); if (!into) { $('tagErr').textContent = 'Choose the tag to merge into.'; return; }
-          if (!window.confirm('Merge the tag ' + t.name + ' into ' + into.name + '?\n\n' + lstLines(t.uses) + ' will be retagged and ' + t.name + ' will be removed. This cannot be undone.')) return;
+          if (!await uiConfirm('Merge the tag ' + t.name + ' into ' + into.name + '?\n\n' + lstLines(t.uses) + ' will be retagged and ' + t.name + ' will be removed. This cannot be undone.')) return;
           $('tagGo').disabled = true; try { await rpc('tag_merge', { p_from: t.id, p_into: into.id }); lstMsg(t.name + ' was merged into ' + into.name + '.'); await lstAfter(); drawLists(); } catch (e) { $('tagGo').disabled = false; $('tagErr').textContent = fail(e); } }; }
   function paintTags() {
     var box = $('lsBody'); if (!box) return; if (lst.rp && lst.rp.t === 'tag') { itemRptPaint(); itemRptLoad(); return; } if (lst.cx && lst.cx.t === 'tag') { catTxPaint(); catTxLoad(); return; }
@@ -7498,7 +7523,7 @@ def convert(text, opts_json='{}'):
       $('acName').focus(); $('acNo').onclick = function () { $('lsEdit').innerHTML = ''; }; if ($('acKind')) $('acKind').onchange = function () { $('acSubWrap').style.display = this.value === 'asset' ? '' : 'none'; };
       $('acF').onsubmit = async function (ev) { ev.preventDefault(); $('acErr').textContent = ''; var p = { name: $('acName').value, description: $('acDesc').value };
         if (isNew) p.kind = $('acKind').value; else { p.id = a.id; p.is_closed = $('acClosed').checked; p.is_hidden = $('acHidden').checked;
-          if (p.is_closed && !a.is_closed && Math.abs(acctValue(a)) > 0.004 && !window.confirm(a.name + ' still has a balance of ' + money(acctValue(a)) + '.\n\nClose it anyway? The balance keeps counting in net worth and reports.')) return; }
+          if (p.is_closed && !a.is_closed && Math.abs(acctValue(a)) > 0.004 && !await uiConfirm(a.name + ' still has a balance of ' + money(acctValue(a)) + '.\n\nClose it anyway? The balance keeps counting in net worth and reports.')) return; }
         $('acSave').disabled = true;
         try { var r = await rpc('account_save', { p: p }), isAsset = (isNew ? p.kind : a.kind) === 'asset', sub = isAsset ? ($('acSub').value || null) : null, sid = isNew ? (r && r.id) : a.id;
           if (isAsset && sid && sub !== (isNew ? null : (a.subtype || null))) { var rs = await sb.from('account').update({ subtype: sub }).eq('id', sid); if (rs.error) throw rs.error; }
@@ -7512,8 +7537,8 @@ def convert(text, opts_json='{}'):
       if (b.dataset.ls === 'copy') { var made = await acctCopy(a); if (made) { lstMsg(made.msg, false); await lstAfter(); drawLists(); } else if (acctCopy.err) { lstMsg(acctCopy.err, true); paintAcctList(); } }
       if (b.dataset.ls === 'details') { acctWant = { id: a.id, bank: acctBankKind(a) }; current = a; setView('accounts'); drawSidebar(); }   // the account opens with its details in their editing form
       if (b.dataset.ls === 'del') { var n = Number(a.line_count || 0), ask = 'Delete ' + a.name + '?\n\n' + (n ? 'Its ' + n.toLocaleString('en-US') + (n === 1 ? ' transaction line is' : ' transaction lines are') + ' deleted with it, along with its values and details.' : 'Its values and details are deleted with it.') + ' This cannot be undone.' + (n ? '' : '\n\nTo keep the history and just take it off the lists, cancel and mark it Closed under Edit.');
-        if (n) { var typed = window.prompt(ask + '\n\nTo keep the history and just take it off the lists, cancel and mark it Closed under Edit.\n\nTo delete it, type the account name:', ''); if (typed == null) return; if (typed.trim().toLowerCase() !== String(a.name).trim().toLowerCase()) { lstMsg('The name typed does not match ' + a.name + ', so nothing was deleted.', true); paintAcctList(); return; } }
-        else if (!window.confirm(ask)) return;
+        if (n) { var typed = await uiPrompt(ask + '\n\nTo keep the history and just take it off the lists, cancel and mark it Closed under Edit.\n\nTo delete it, type the account name:', ''); if (typed == null) return; if (typed.trim().toLowerCase() !== String(a.name).trim().toLowerCase()) { lstMsg('The name typed does not match ' + a.name + ', so nothing was deleted.', true); paintAcctList(); return; } }
+        else if (!await uiConfirm(ask)) return;
         b.disabled = true;
         try { var out = await rpc('account_delete', { p_id: a.id, p_confirm: a.name }), nt = Number((out && out.transactions) || 0); if (current && current.id === a.id) current = null;
           lstMsg(a.name + ' was deleted' + (nt ? ', with ' + nt.toLocaleString('en-US') + (nt === 1 ? ' transaction.' : ' transactions.') : '.')); await refreshAccountsOnly(); drawSidebar(); await lstAfter(); drawLists(); }
@@ -7606,9 +7631,9 @@ def convert(text, opts_json='{}'):
       if (ev.target.id === 'dupAll' || ev.target.id === 'dupNone') { var on = ev.target.id === 'dupAll'; [].slice.call(box.querySelectorAll('.dupSel')).forEach(function (x) { x.checked = on; }); count(); return; }
       if (ev.target.id !== 'dupGo') return;
       var p = plan(); if (!p.length) return;
-      var blank = p.filter(function (x) { return !x.finalName; })[0]; if (blank) { window.alert('Type the name the merged contact should have.'); $('dupFinal' + blank.gi).focus(); return; }
+      var blank = p.filter(function (x) { return !x.finalName; })[0]; if (blank) { uiAlert('Type the name the merged contact should have.'); $('dupFinal' + blank.gi).focus(); return; }
       var total = p.reduce(function (t, x) { return t + x.drops.length; }, 0), lines = p.slice(0, 12).map(function (x) { return '• Keep ' + x.finalName + '; merge in ' + x.drops.map(function (c) { return c.full_name; }).join(' and '); });
-      if (!window.confirm('Merge ' + total + (total === 1 ? ' record' : ' records') + ' in ' + p.length + (p.length === 1 ? ' group' : ' groups') + '?\n\n' + lines.join('\n') + (p.length > 12 ? '\n• and ' + (p.length - 12) + ' more' : '') + '\n\nThe merged records are removed after their details are moved. This cannot be undone.')) return;
+      if (!await uiConfirm('Merge ' + total + (total === 1 ? ' record' : ' records') + ' in ' + p.length + (p.length === 1 ? ' group' : ' groups') + '?\n\n' + lines.join('\n') + (p.length > 12 ? '\n• and ' + (p.length - 12) + ' more' : '') + '\n\nThe merged records are removed after their details are moved. This cannot be undone.')) return;
       $('dupGo').disabled = true; var okGroups = 0, okRecs = 0, problems = [], halt = false;
       for (var pi = 0; pi < p.length && !halt; pi++) { var x = p[pi], keep = x.keep, drops = x.drops, nameSrc = x.nameSrc, finalName = x.finalName, done = [];
         $('dupMsg').textContent = 'Merging group ' + (pi + 1) + ' of ' + p.length + '…';
@@ -7860,7 +7885,7 @@ def convert(text, opts_json='{}'):
       $('rnAdd').onclick = async function () { var name = $('rnName').value.replace(/\s+/g, ' ').trim(); if (!name) { $('rnErr').textContent = 'Type a name.'; return; }
         var pick = box.querySelector('input[name="rnLeapPick"]:checked'), card = pick && pick.value !== '' ? matches[Number(pick.value)] : null;
         var dup = con.list.filter(function (c) { return [String(c.full_name || '').toLowerCase(), String(c.short_name || '').toLowerCase()].indexOf((card ? card.n : name).toLowerCase()) >= 0; })[0];
-        if (dup && !window.confirm(conLabel(dup) + ' is already in your Contacts list. Add a second contact with that name?\n\nClick Cancel to pick the existing one from the list instead.')) return;
+        if (dup && !await uiConfirm(conLabel(dup) + ' is already in your Contacts list. Add a second contact with that name?\n\nClick Cancel to pick the existing one from the list instead.')) return;
         var id = newId(), row, addrs = [];
         if (card) { var lv = leapContactVals(card); row = Object.assign({ id: id, source_system: 'LEAP', source_key: 'leap:' + card.n + '|' + id }, leapIds(card), lv.vals); addrs = lv.addrs.map(function (a) { return Object.assign({ id: newId(), contact_id: id, is_active: true }, a); }); }
         else if ($('rnKind').value === 'Indiv') row = Object.assign({ id: id }, personVals({ name: name }, null, null));
@@ -7923,13 +7948,13 @@ def convert(text, opts_json='{}'):
     $('cnCancel').onclick = $('cnCancelTop').onclick = function () { if (!leave()) return; if (e.forEntity) { ownBack(e.forEntity, null); return; } con.edit = null; paintContactForm(); };
     $('conForm').onkeydown = function (ev) { if (ev.key === 'Escape') { con.edit = null; paintContactForm(); } };
     if ($('cnDelete')) $('cnDelete').onclick = async function () {
-      if (!window.confirm('Delete ' + (r.full_name || 'this contact') + ' from the contact list, along with their addresses and relationships?\n\nTo keep the record but hide it, tick Archived and save instead.')) return;
+      if (!await uiConfirm('Delete ' + (r.full_name || 'this contact') + ' from the contact list, along with their addresses and relationships?\n\nTo keep the record but hide it, tick Archived and save instead.')) return;
       var x = await sb.from('contact').delete().eq('id', r.id); if (x.error) { $('cnErr').textContent = fail(x.error); return; }
       con.edit = null; await loadContacts(); paintContactForm(); paintContacts();
     };
     $('conForm').onsubmit = async function (ev) {
       ev.preventDefault(); var closeAfter = !!(ev.submitter && ev.submitter.dataset && ev.submitter.dataset.close === '1'), andNew = !!(e.isNew && ev.submitter && ev.submitter.dataset && ev.submitter.dataset.close === '2');
-      if (e.copyOf && $('cnFull').value.trim().toLowerCase() === String(e.copyOf).toLowerCase() && !window.confirm('This copy still has the same name as the original, ' + e.copyOf + '. Save a second contact with that name anyway?')) return;
+      if (e.copyOf && $('cnFull').value.trim().toLowerCase() === String(e.copyOf).toLowerCase() && !await uiConfirm('This copy still has the same name as the original, ' + e.copyOf + '. Save a second contact with that name anyway?')) return;
       var t = function (id) { return $(id).value.trim() || null; }, err = $('cnErr'), n = $('cnNature').value, ind = n === 'Indiv', now = new Date().toISOString();
       var int = function (id, name) { var v = $(id).value.replace(/,/g, '').trim(); if (!v) return null; if (!/^\d+$/.test(v)) throw new Error(name + ' must be a whole number.'); return Number(v); };
       readAddrs(); readAl();
@@ -7958,7 +7983,7 @@ def convert(text, opts_json='{}'):
         if (vals.web_work && !bankUrl(vals.web_work)) { err.textContent = 'That website address does not look right. Use something like www.example.com.'; return; }
         if (vals.web_bio && !bankUrl(vals.web_bio)) { err.textContent = 'That bio web page address does not look right. Use something like www.example.com/people/name.'; return; }
         if (e.isNew) { var dHits = conLikeNew(dupRead(), r.id), dKey = dHits.map(function (h) { return h.c.id; }).join(',');
-          if (dHits.length && e.dupOk !== dKey) { if (!window.confirm((dHits.length === 1 ? 'This contact may already be on the list:' : 'These contacts may already be on the list:') + '\n\n' + dHits.map(function (h) { return conLabel(h.c) + (h.c.is_archived ? ' (Archived)' : '') + ': ' + h.why.join(', '); }).join('\n') + '\n\nAdd ' + (vals.full_name || 'this') + ' as a new contact anyway?')) { err.textContent = ''; dupShow(); return; } e.dupOk = dKey; } }
+          if (dHits.length && e.dupOk !== dKey) { if (!await uiConfirm((dHits.length === 1 ? 'This contact may already be on the list:' : 'These contacts may already be on the list:') + '\n\n' + dHits.map(function (h) { return conLabel(h.c) + (h.c.is_archived ? ' (Archived)' : '') + ': ' + h.why.join(', '); }).join('\n') + '\n\nAdd ' + (vals.full_name || 'this') + ' as a new contact anyway?')) { err.textContent = ''; dupShow(); return; } e.dupOk = dKey; } }
         err.textContent = 'Saving...';
         var must = function (x) { if (x.error) throw x.error; };
         var leapCard = e.isNew ? '' : leapCardOf(r), leapChanges = [], addrText = function (list) { return list.filter(function (a) { return a.street1 || a.po_box || a.city; }).map(addrLine).sort().join(' / '); };
@@ -8196,8 +8221,8 @@ def convert(text, opts_json='{}'):
       $('askClose').onclick = function () { ask.open = false; drawAsk(); }; $('askHist').onclick = function () { ask.hist = null; drawAsk(); };
       $('askNew').onclick = function () { if (ask.busy) return; ask.hist = null; ask.id = null; ask.title = null; store.set('fa_askcur', ''); ask.msgs = []; ask.pend = []; ask.fileMsg = ''; drawAsk(); var q = document.querySelector('#askPanel textarea, #askPanel input[type="text"]'); if (q) q.focus(); };   // straight from History to a blank question; what was open stays in History
       [].slice.call(p.querySelectorAll('[data-open]')).forEach(function (b) { var go = async function () { if (ask.busy) return; await askStore.open(b.dataset.open); ask.hist = null; drawAsk(); }; b.onclick = go; b.onkeydown = function (ev) { if (ev.key === 'Enter') go(); }; });
-      [].slice.call(p.querySelectorAll('[data-name-chat]')).forEach(function (b) { b.onclick = async function () { var nm = window.prompt('Name for this conversation:', b.dataset.now || ''); if (nm == null || !nm.trim()) return; b.disabled = true; await askStore.rename(b.dataset.nameChat, nm); askHistory(); }; });
-      [].slice.call(p.querySelectorAll('[data-del-chat]')).forEach(function (b) { b.onclick = async function () { if (!window.confirm('Delete this saved conversation? This cannot be undone.' )) return; b.disabled = true; var id = b.dataset.delChat; await askStore.remove(id); if (ask.id === id) { ask.id = null; ask.title = null; ask.msgs = []; ask.pend = []; } askHistory(); }; });
+      [].slice.call(p.querySelectorAll('[data-name-chat]')).forEach(function (b) { b.onclick = async function () { var nm = await uiPrompt('Name for this conversation:', b.dataset.now || ''); if (nm == null || !nm.trim()) return; b.disabled = true; await askStore.rename(b.dataset.nameChat, nm); askHistory(); }; });
+      [].slice.call(p.querySelectorAll('[data-del-chat]')).forEach(function (b) { b.onclick = async function () { if (!await uiConfirm('Delete this saved conversation? This cannot be undone.' )) return; b.disabled = true; var id = b.dataset.delChat; await askStore.remove(id); if (ask.id === id) { ask.id = null; ask.title = null; ask.msgs = []; ask.pend = []; } askHistory(); }; });
       return;
     }
     if (!ask.msgs.length) h += '<div class="muted" style="margin-bottom:10px">Ask about anything in your books. Claude looks up the figures and answers in plain English. You can also ask it to add, change or delete transactions: it shows you what it proposes, and nothing is changed until you press Apply.</div>' + starters.map(function (s) { return '<button class="ask-start">' + esc(s) + '</button>'; }).join('');
@@ -8215,7 +8240,7 @@ def convert(text, opts_json='{}'):
     var log = $('askLog'); log.scrollTop = log.scrollHeight;
     $('askClose').onclick = function () { ask.open = false; drawAsk(); $('askBtn').focus(); };
     $('askHist').onclick = function () { if (!ask.busy) askHistory(); };
-    if ($('askName')) $('askName').onclick = async function () { var nm = window.prompt('Name for this conversation:', askStore.title()); if (nm == null || !nm.trim()) return; if (!ask.id) ask.id = newId(); await askStore.rename(ask.id, nm); var lg = $('askLog'), y = lg ? lg.scrollTop : 0; drawAsk(); if ($('askLog')) $('askLog').scrollTop = y; };
+    if ($('askName')) $('askName').onclick = async function () { var nm = await uiPrompt('Name for this conversation:', askStore.title()); if (nm == null || !nm.trim()) return; if (!ask.id) ask.id = newId(); await askStore.rename(ask.id, nm); var lg = $('askLog'), y = lg ? lg.scrollTop : 0; drawAsk(); if ($('askLog')) $('askLog').scrollTop = y; };
     if ($('askNew')) $('askNew').onclick = function () { if (!ask.busy) { ask.id = null; ask.title = null; store.set('fa_askcur', ''); ask.msgs = []; ask.pend = []; ask.fileMsg = ''; drawAsk(); } };   // the conversation just left stays in History
     p.querySelectorAll('.ask-start').forEach(function (b) { b.onclick = function () { askSend(b.textContent); }; });
     $('askForm').onsubmit = function (ev) { ev.preventDefault(); askSend($('askQ').value); };
@@ -8398,7 +8423,7 @@ def convert(text, opts_json='{}'):
     box.querySelectorAll('[data-pp-del]').forEach(function (b) { b.onclick = async function () {
       var x = ppl.filter(function (y) { return y.id === b.dataset.ppDel; })[0]; if (!x) return;
       var n = used[x.name.toLowerCase()] || 0;
-      if (!window.confirm('Remove ' + ownDisp(x.name) + ' from the Principal List?' + (n ? '\n\nThe positions and ownership already recorded for ' + ownDisp(x.name) + ' stays as it is; remove that on the entity\'s Principals panel.' : ''))) return;
+      if (!await uiConfirm('Remove ' + ownDisp(x.name) + ' from the Principal List?' + (n ? '\n\nThe positions and ownership already recorded for ' + ownDisp(x.name) + ' stays as it is; remove that on the entity\'s Principals panel.' : ''))) return;
       var r = await sb.from('owner_person').delete().eq('id', x.id);
       if (r.error) { $('ppErr').textContent = fail(r.error); return; } await reloadEntities();
     }; });
@@ -8457,7 +8482,7 @@ def convert(text, opts_json='{}'):
          rolePick('ownRole', '', '', e.kind) + '<input id="ownVal" class="num hidden" inputmode="decimal" placeholder="' + (units ? esc(label) : 'Percent') + '" aria-label="' + (units ? esc(label) : 'Percent') + '" style="width:120px">' +
          '<button class="primary">Add Principal</button><button type="button" id="ownNewCon" data-help="For a principal who is not in Contacts yet. Opens a new contact, where you can look the person or company up in LEAP. Saving it brings you back here with that contact chosen.">New Contact</button><span class="error" id="ownErr" style="margin:0"></span></form><div class="muted" style="margin-top:6px;font-size:13px">Choose a name from your Principal List, your entities or anyone in Contacts' + (con.mine ? ' (this client\u2019s own contacts are listed first)' : '') + ', or pick Add a New Name to type one; new names are added to the list. For someone who is not in Contacts yet, click New Contact to add them, with a LEAP lookup, and come back here. Tick every role the person holds; the choices follow the entity type shown in the list above. Leave the interest blank for an officer, director or manager who is not an owner. <button type="button" class="link" id="ownToList">Edit Principal List</button></div></div>';
     box.innerHTML = h; $('ownBasis').value = units ? 'units' : 'percent';
-    var roleSave = async function (d) { var v = roleShow(d); if (!d.dataset.row) return; var r = await sb.from('entity_owner').update({ role: v || null }).eq('id', d.dataset.row); if (r.error) { window.alert(fail(r.error)); return; }
+    var roleSave = async function (d) { var v = roleShow(d); if (!d.dataset.row) return; var r = await sb.from('entity_owner').update({ role: v || null }).eq('id', d.dataset.row); if (r.error) { uiAlert(fail(r.error)); return; }
       own.all.forEach(function (x) { if (x.id === d.dataset.row) x.role = v || null; }); own.roleDirty = true; };
     if (!box.dataset.wired) { box.dataset.wired = '1';
     box.addEventListener('toggle', function (ev) { var d = ev.target; if (d && d.matches && d.matches('details.rolepick') && !d.open && own.roleDirty) { own.roleDirty = false; drawOwners(); } }, true);   // once the role choices are closed, the list regroups
@@ -8500,7 +8525,7 @@ def convert(text, opts_json='{}'):
   }
   $('main').addEventListener('change', async function (ev) {
     var ks = ev.target.closest('select.ent-kind'); if (ks) { var kr = await sb.from('entity').update({ kind: ks.value }).eq('id', ks.dataset.id);
-      if (kr.error) window.alert(/check|constraint/i.test(fail(kr.error)) ? 'The database does not know the ' + KIND_NAMES[ks.value] + ' type yet. Run the Entity Types v2 database step in the Supabase SQL Editor, then try again.' : fail(kr.error));
+      if (kr.error) uiAlert(/check|constraint/i.test(fail(kr.error)) ? 'The database does not know the ' + KIND_NAMES[ks.value] + ' type yet. Run the Entity Types v2 database step in the Supabase SQL Editor, then try again.' : fail(kr.error));
       if (!kr.error && ent.conLoaded) await loadContacts();
       await reloadEntities(); return; }
     var i = ev.target.closest('input.own-val'); if (!i) return;
@@ -8508,12 +8533,12 @@ def convert(text, opts_json='{}'):
     if (num != null && (!isFinite(num) || num < 0 || (e.ownership_basis !== 'units' && num > 100))) { i.style.borderColor = 'var(--neg)'; return; }
     upd[e.ownership_basis === 'units' ? 'units' : 'percent'] = num;
     var r = await sb.from('entity_owner').update(upd).eq('id', i.dataset.id);
-    if (r.error) { window.alert(fail(r.error)); return; } await reloadEntities();
+    if (r.error) { uiAlert(fail(r.error)); return; } await reloadEntities();
   });
   $('main').addEventListener('click', async function (ev) {
     var o = entView() && !ev.target.closest('button, select, input, a, details') ? ev.target.closest('tr[data-ent-open]') : null, d = ev.target.closest('button[data-own-del]');
     if (o) { if (bs.open === ent.open) bs.open = null; ent.open = ent.open === o.dataset.entOpen ? null : o.dataset.entOpen; drawEntities(); if ($('entDetail')) { $('main').scrollTop = 0; $('edName').focus(); } }
-    if (d) { if (!window.confirm('Remove this principal from the entity?')) return; var r = await sb.from('entity_owner').delete().eq('id', d.dataset.ownDel); if (r.error) { window.alert(fail(r.error)); return; } await reloadEntities(); }
+    if (d) { if (!await uiConfirm('Remove this principal from the entity?')) return; var r = await sb.from('entity_owner').delete().eq('id', d.dataset.ownDel); if (r.error) { uiAlert(fail(r.error)); return; } await reloadEntities(); }
   });
 
   // ---------- balance sheet by owner: who owns how much of each account ----------
@@ -8605,7 +8630,7 @@ def convert(text, opts_json='{}'):
   // Makes an Owned By drop-down work: saves a simple choice at once, or opens the custom-split boxes. after() runs once saved; cancel() restores the drop-down.
   function ownCtlWire(sel, after, cancel) {
     var defs = ownDefaults(), id = sel.dataset.id;
-    var save = async function (rows) { try { await rpc('account_owner_set', { p_account: id, p: rows.length ? rows : null }); await ownReload(); after(); } catch (e) { window.alert(/account_owner_set|schema cache|Could not find the function/i.test(fail(e)) ? OWN_STEP : fail(e)); cancel(); } };
+    var save = async function (rows) { try { await rpc('account_owner_set', { p_account: id, p: rows.length ? rows : null }); await ownReload(); after(); } catch (e) { uiAlert(/account_owner_set|schema cache|Could not find the function/i.test(fail(e)) ? OWN_STEP : fail(e)); cancel(); } };
     sel.onchange = function () { var v = sel.value;
       if (v === 'eq') return save([]);
       if (v.indexOf('1:') === 0) return save([{ name: v.slice(2), percent: 100 }]);
@@ -8620,7 +8645,7 @@ def convert(text, opts_json='{}'):
       var f = td.querySelector('form'); f.querySelector('input').focus(); f.querySelector('[data-os-no]').onclick = function () { cancel(); };
       f.onsubmit = function (ev) { ev.preventDefault(); var rows = [], bad = false; [].slice.call(f.querySelectorAll('input[data-n]')).forEach(function (i) { var p = i.value.trim() === '' ? 0 : parseAmt(i.value); if (p == null || !isFinite(p) || p < 0 || p > 100) { bad = true; i.style.borderColor = 'var(--neg)'; } else if (p > 0) rows.push({ name: i.dataset.n, percent: p }); });
         var on = f.querySelector('[data-other]').value.replace(/\s+/g, ' ').trim(), op = f.querySelector('[data-otherpct]').value.trim(); if (on || op) { var pv = parseAmt(op); if (!on || pv == null || !isFinite(pv) || pv <= 0 || pv > 100) { bad = true; f.querySelector('[data-otherpct]').style.borderColor = 'var(--neg)'; } else rows.push({ name: on, percent: pv }); }
-        if (bad) return; var tot = rows.reduce(function (t, r) { return t + r.percent; }, 0); if (tot > 100.0001) { window.alert('The percentages add up to ' + (Math.round(tot * 100) / 100) + ', which is more than 100.'); return; }
+        if (bad) return; var tot = rows.reduce(function (t, r) { return t + r.percent; }, 0); if (tot > 100.0001) { uiAlert('The percentages add up to ' + (Math.round(tot * 100) / 100) + ', which is more than 100.'); return; }
         if (tot < 99.9999 && !window.confirm('The percentages add up to ' + (Math.round(tot * 100) / 100) + '%, not 100%.\n\nThe rest will show under Others as not allocated. Save anyway?')) return;
         save(rows); };
     };
@@ -8710,14 +8735,14 @@ def convert(text, opts_json='{}'):
     if ($('osShowDef')) $('osShowDef').onclick = function () { store.set('fa_ownshow', '{}'); paintBalanceSheet(); };
     [].slice.call(box.querySelectorAll('[data-os-ent]')).forEach(function (b) { b.onclick = function () { store.set('fa_ownent', b.dataset.osEnt); paintBalanceSheet(); }; });
     if ($('osEqBtn')) $('osEqBtn').onclick = function () { own.eqOpen = !own.eqOpen; paintBalanceSheet(); };
-    [].slice.call(box.querySelectorAll('[data-os-def]')).forEach(function (c) { c.onchange = async function () { var r = await sb.from('owner_person').update({ is_default_owner: c.checked }).eq('id', c.dataset.osDef); if (r.error) { window.alert(fail(r.error)); c.checked = !c.checked; return; } await redo(); }; });
+    [].slice.call(box.querySelectorAll('[data-os-def]')).forEach(function (c) { c.onchange = async function () { var r = await sb.from('owner_person').update({ is_default_owner: c.checked }).eq('id', c.dataset.osDef); if (r.error) { uiAlert(fail(r.error)); c.checked = !c.checked; return; } await redo(); }; });
     if ($('osPick')) { typeAhead($('osPick'), { newLabel: 'Add “{0}” as an Owner', onNew: function (t) { $('osNew').value = t; } });
       $('osAddBtn').onclick = async function () { var v = $('osPick').value, r;
         if (v.indexOf('p:') === 0) r = await sb.from('owner_person').update({ is_default_owner: true }).eq('id', v.slice(2));
         else { var n = (v === '__new__' ? $('osNew').value : (v.indexOf('n:') === 0 ? v.slice(2) : '')).replace(/\s+/g, ' ').trim(); if (!n) { var ti = document.querySelector('#osPick + input.ta-input'); if (ti) ti.focus(); return; }
           var have = (own.people || []).filter(function (p) { return p.name.toLowerCase() === n.toLowerCase(); })[0];
           r = have ? await sb.from('owner_person').update({ is_default_owner: true }).eq('id', have.id) : await sb.from('owner_person').insert({ name: n, is_default_owner: true, sort_order: (own.people || []).length }); }
-        if (r.error) { window.alert(fail(r.error)); return; } await redo(); }; }
+        if (r.error) { uiAlert(fail(r.error)); return; } await redo(); }; }
     [].slice.call(box.querySelectorAll('select.os-set')).forEach(function (sel) { ownCtlWire(sel, paintBalanceSheet, paintBalanceSheet); });
   }
 
@@ -9020,7 +9045,7 @@ def convert(text, opts_json='{}'):
     box.innerHTML = h;
     [].slice.call(box.querySelectorAll('[data-ol-edit]')).forEach(function (b) { b.onclick = function () { ol.edit = b.dataset.olEdit; ol.msg = ''; olPaint(e); if ($('olForm').scrollIntoView) $('olForm').scrollIntoView({ block: 'nearest' }); $('olOwner').focus(); }; });
     [].slice.call(box.querySelectorAll('[data-ol-rowcancel]')).forEach(function (b) { b.onclick = function () { ol.edit = null; ol.msg = ''; olPaint(e); }; });
-    [].slice.call(box.querySelectorAll('[data-ol-del]')).forEach(function (b) { b.onclick = async function () { if (!window.confirm('Delete this ledger entry? This cannot be undone.')) return; var gone = ol.rows.filter(function (x) { return x.id === b.dataset.olDel; })[0], r = await sb.from('entity_owner_txn').delete().eq('id', b.dataset.olDel); if (ol.edit === b.dataset.olDel) ol.edit = null;
+    [].slice.call(box.querySelectorAll('[data-ol-del]')).forEach(function (b) { b.onclick = async function () { if (!await uiConfirm('Delete this ledger entry? This cannot be undone.')) return; var gone = ol.rows.filter(function (x) { return x.id === b.dataset.olDel; })[0], r = await sb.from('entity_owner_txn').delete().eq('id', b.dataset.olDel); if (ol.edit === b.dataset.olDel) ol.edit = null;
       if (r.error) { ol.msg = '<div class="notice">' + esc(fail(r.error)) + '</div>'; olLoad(e); } else { ol.msg = ''; olLoad(e, gone ? [gone.owner_name] : []); } }; });
     // a discount saves as soon as its box is left, and only the figures beside it are redrawn, so a ledger entry being typed below is not lost
     [].slice.call(box.querySelectorAll('[data-ol-disc]')).forEach(function (i) {
@@ -9283,14 +9308,14 @@ def convert(text, opts_json='{}'):
   }
   async function assign(ids, entityId) {
     var r = await sb.from('account').update({ entity_id: entityId }).in('id', ids);
-    if (r.error) { if ($('entMsg')) $('entMsg').textContent = fail(r.error); else window.alert(fail(r.error)); return false; }
+    if (r.error) { if ($('entMsg')) $('entMsg').textContent = fail(r.error); else uiAlert(fail(r.error)); return false; }
     accounts.forEach(function (a) { if (ids.indexOf(a.id) >= 0) a.entity_id = entityId; });
     await reloadEntities();
   }
   // ---------- asset categories ----------
   async function setSubtype(ids, value) {
     var r = await sb.from('account').update({ subtype: value || null }).in('id', ids);
-    if (r.error) { window.alert(/subtype/i.test(fail(r.error)) ? 'Asset categories are not set up in the database yet. Run the asset categories step in the SQL Editor, then reload.' : fail(r.error)); return false; }
+    if (r.error) { uiAlert(/subtype/i.test(fail(r.error)) ? 'Asset categories are not set up in the database yet. Run the asset categories step in the SQL Editor, then reload.' : fail(r.error)); return false; }
     accounts.forEach(function (a) { if (ids.indexOf(a.id) >= 0) a.subtype = value || null; });
     drawSidebar(); if (current && ids.indexOf(current.id) >= 0 && $('insBox') && ins.acct === current.id) drawInsurance(); return true;
   }
@@ -9351,12 +9376,12 @@ def convert(text, opts_json='{}'):
     var pk = ev.target.closest('input[data-bill-pick]'); if (pk) { if (pk.checked) bill.sel[pk.dataset.billPick] = 1; else delete bill.sel[pk.dataset.billPick]; paintBills(); return; }
     var c = ev.target.closest('input[data-bill-regonly]'); if (!c) return; var to = c.checked; c.disabled = true;
     var r = await sb.from('bill_to_pay').update({ register_only: to, updated_at: new Date().toISOString() }).eq('id', c.dataset.billRegonly);
-    if (r.error) { c.checked = !to; c.disabled = false; window.alert(fail(r.error)); return; }
+    if (r.error) { c.checked = !to; c.disabled = false; uiAlert(fail(r.error)); return; }
     bill.list.forEach(function (y) { if (y.id === c.dataset.billRegonly) y.register_only = to; }); if (bill.form && bill.form.id === c.dataset.billRegonly) { bill.form.register_only = to; paintBillForm(); } paintBills(); });
   $('main').addEventListener('change', async function (ev) {   // Auto Paid ticked or unticked right in the Bills To Pay list
     var c = ev.target.closest('input[data-bill-autopay]'); if (!c) return; var to = c.checked; c.disabled = true;
     var r = await sb.from('bill_to_pay').update({ auto_pay: to, updated_at: new Date().toISOString() }).eq('id', c.dataset.billAutopay);
-    if (r.error) { c.checked = !to; c.disabled = false; window.alert(fail(r.error)); return; }
+    if (r.error) { c.checked = !to; c.disabled = false; uiAlert(fail(r.error)); return; }
     bill.list.forEach(function (y) { if (y.id === c.dataset.billAutopay) y.auto_pay = to; }); if (bill.form && bill.form.id === c.dataset.billAutopay) { bill.form.auto_pay = to; paintBillForm(); } paintBills(); });
   // the category chooser closes when you click or tab away from it
   function closeAssetCats() {
@@ -9398,19 +9423,19 @@ def convert(text, opts_json='{}'):
   $('main').addEventListener('click', async function (ev) {
     var rn = ev.target.closest('button[data-ent-rename]'), dl = ev.target.closest('button[data-ent-del]');
     if (rn) {
-      var e = entities.filter(function (x) { return x.id === rn.dataset.entRename; })[0], name = window.prompt('New name for ' + e.name, e.name);
+      var e = entities.filter(function (x) { return x.id === rn.dataset.entRename; })[0], name = await uiPrompt('New name for ' + e.name, e.name);
       if (!name || !name.trim() || name.trim() === e.name) return;
       var r = await sb.from('entity').update({ name: name.trim() }).eq('id', e.id);
-      if (r.error) { window.alert(/duplicate|unique/i.test(fail(r.error)) ? 'There is already an entity with that name.' : fail(r.error)); return; }
+      if (r.error) { uiAlert(/duplicate|unique/i.test(fail(r.error)) ? 'There is already an entity with that name.' : fail(r.error)); return; }
       if (ent.conLoaded) await loadContacts(); await reloadEntities();
     }
     if (dl) {
       var d = entities.filter(function (x) { return x.id === dl.dataset.entDel; })[0];
-      if (!window.confirm('Delete the entity ' + d.name + '? Its accounts are kept and become not assigned.')) return;
+      if (!await uiConfirm('Delete the entity ' + d.name + '? Its accounts are kept and become not assigned.')) return;
       var ids = accounts.filter(function (a) { return a.entity_id === d.id; }).map(function (a) { return a.id; });
-      if (ids.length) { var u = await sb.from('account').update({ entity_id: null }).in('id', ids); if (u.error) { window.alert(fail(u.error)); return; } accounts.forEach(function (a) { if (a.entity_id === d.id) a.entity_id = null; }); }
+      if (ids.length) { var u = await sb.from('account').update({ entity_id: null }).in('id', ids); if (u.error) { uiAlert(fail(u.error)); return; } accounts.forEach(function (a) { if (a.entity_id === d.id) a.entity_id = null; }); }
       var r2 = await sb.from('entity').delete().eq('id', d.id);
-      if (r2.error) { window.alert(/foreign key/i.test(fail(r2.error)) ? 'Some transaction lines are assigned to this entity, so it cannot be deleted yet.' : fail(r2.error)); }
+      if (r2.error) { uiAlert(/foreign key/i.test(fail(r2.error)) ? 'Some transaction lines are assigned to this entity, so it cannot be deleted yet.' : fail(r2.error)); }
       await reloadEntities();
     }
   });
@@ -9446,8 +9471,8 @@ def convert(text, opts_json='{}'):
       '<div class="toolbar"><button type="button" class="primary" id="schAll">Enter All Due</button><label class="inline"><input type="checkbox" id="schShowAll"' + (sch.all ? ' checked' : '') + ' style="width:auto"> Show Paused and Finished</label><span class="muted" id="schCount"></span></div><div id="schOut"></div>';
     $('schShowAll').onchange = function () { sch.all = this.checked; paintScheduled(); };
     $('schAll').onclick = async function () { var due = schRows().filter(function (x) { return x.is_active && x.next_date <= today(); }); if (!due.length) return;
-      if (!window.confirm('Enter ' + due.length + ' scheduled transaction' + (due.length === 1 ? '' : 's') + ' into the registers, each on its scheduled date and for its scheduled amount?')) return;
-      for (var i = 0; i < due.length; i++) { var r = await sb.rpc('scheduled_enter', { p_id: due[i].id }); if (r.error) { window.alert((due[i].payee || 'One entry') + ' was not entered: ' + fail(r.error)); break; } }
+      if (!await uiConfirm('Enter ' + due.length + ' scheduled transaction' + (due.length === 1 ? '' : 's') + ' into the registers, each on its scheduled date and for its scheduled amount?')) return;
+      for (var i = 0; i < due.length; i++) { var r = await sb.rpc('scheduled_enter', { p_id: due[i].id }); if (r.error) { uiAlert((due[i].payee || 'One entry') + ' was not entered: ' + fail(r.error)); break; } }
       await schAfter(); };
     paintScheduled(); loadScheduled();
   }
@@ -9493,8 +9518,8 @@ def convert(text, opts_json='{}'):
     var id = b.dataset.schEnter || b.dataset.schSkip || b.dataset.schEdit || b.dataset.schDel, x = sch.list.filter(function (y) { return y.id === id; })[0]; if (!x) return;
     if (b.dataset.schEnter) { sch.edit = null; sch.open = sch.open === id ? null : id; paintScheduled(); }
     else if (b.dataset.schEdit) { sch.open = null; sch.edit = sch.edit === id ? null : id; paintScheduled(); }
-    else if (b.dataset.schSkip) { if (!window.confirm('Skip ' + (x.payee || 'this entry') + ' for ' + fmtDate(x.next_date) + ' without entering it?')) return; var r = await sb.rpc('scheduled_skip', { p_id: id }); if (r.error) { window.alert(fail(r.error)); return; } await schAfter(); }
-    else { if (!window.confirm('Delete the schedule for ' + (x.payee || 'this entry') + '? Transactions already entered stay in the register.')) return; var r2 = await sb.from('scheduled_txn').delete().eq('id', id); if (r2.error) { window.alert(fail(r2.error)); return; } await schAfter(); }
+    else if (b.dataset.schSkip) { if (!await uiConfirm('Skip ' + (x.payee || 'this entry') + ' for ' + fmtDate(x.next_date) + ' without entering it?')) return; var r = await sb.rpc('scheduled_skip', { p_id: id }); if (r.error) { uiAlert(fail(r.error)); return; } await schAfter(); }
+    else { if (!await uiConfirm('Delete the schedule for ' + (x.payee || 'this entry') + '? Transactions already entered stay in the register.')) return; var r2 = await sb.from('scheduled_txn').delete().eq('id', id); if (r2.error) { uiAlert(fail(r2.error)); return; } await schAfter(); }
   });
   // ---------- bills to pay ----------
   // A list of bills waiting to be paid at the bank. The app never pays a bill or moves money:
@@ -9615,7 +9640,7 @@ def convert(text, opts_json='{}'):
     var msg = 'Process ' + list.length + (list.length === 1 ? ' bill' : ' bills') + ', dated ' + fmtDate(today()) + '?\n' +
       (n.init ? '\n' + n.init + ' will be marked Initiated. Do this only after setting ' + (n.init === 1 ? 'that payment' : 'those payments') + ' up at the bank.' : '') +
       (n.draft ? '\n' + n.draft + ' Auto Paid will be marked Drafted.' : '') + (n.enter ? '\n' + n.enter + ' Register Only will be entered in the register and stay on this list.' : '');
-    if (!window.confirm(msg)) return;
+    if (!await uiConfirm(msg)) return;
     $('billProcGo').disabled = true; var ok = { init: 0, draft: 0, enter: 0 }, bad = [];
     for (var i = 0; i < list.length; i++) { var x = list[i], how = billPlan(x); $('billProcErr').textContent = 'Working on ' + (i + 1) + ' of ' + list.length + '...';
       var r = await sb.rpc('bill_initiate', { p_id: x.id, p_date: today(), p_amount: null, p_confirmation: null, p_enter_only: how === 'enter' });
@@ -9722,28 +9747,28 @@ def convert(text, opts_json='{}'):
   }
   $('main').addEventListener('click', async function (ev) {
     var au = ev.target.closest('button[data-bill-auto]');
-    if (au) { au.disabled = true; var ra = await sb.from('scheduled_txn').update({ is_automatic: true }).eq('id', au.dataset.billAuto); if (ra.error) { au.disabled = false; window.alert(fail(ra.error)); return; }
+    if (au) { au.disabled = true; var ra = await sb.from('scheduled_txn').update({ is_automatic: true }).eq('id', au.dataset.billAuto); if (ra.error) { au.disabled = false; uiAlert(fail(ra.error)); return; }
       sch.list.forEach(function (y) { if (y.id === au.dataset.billAuto) y.is_automatic = true; }); paintBillSoon(); return; }
     var s = ev.target.closest('button[data-bill-sched]');
     if (s) { var x = sch.list.filter(function (y) { return y.id === s.dataset.billSched; })[0]; if (!x) return;
       var row = { payee: x.payee || 'Scheduled Bill', amount: Math.abs(Number(x.amount)), due_date: x.next_date, pay_from_id: x.account_id, category: x.line_count === 1 ? x.category : null, memo: x.memo || null, scheduled_id: x.id, source: 'scheduled' };
       if (x.line_count > 1 && x.template && Array.isArray(x.template.lines)) row.splits = x.template.lines.filter(function (l) { return l && l.target; }).map(function (l) { return { category: l.target, amount: Math.round(-Number(l.amount || 0) * 100) / 100, memo: l.memo || '', tags: l.tags || '' }; });   // a split schedule keeps its lines
-      var r0 = await sb.from('bill_to_pay').insert(row); if (r0.error) { window.alert(fail(r0.error)); return; } await loadBills(); return; }
+      var r0 = await sb.from('bill_to_pay').insert(row); if (r0.error) { uiAlert(fail(r0.error)); return; } await loadBills(); return; }
     var b = ev.target.closest('button[data-bill-init],button[data-bill-edit],button[data-bill-cancel],button[data-bill-clear],button[data-bill-del],button[data-bill-paid],button[data-bill-unpaid]'); if (!b) return;
     var id = b.dataset.billInit || b.dataset.billEdit || b.dataset.billCancel || b.dataset.billClear || b.dataset.billDel || b.dataset.billPaid || b.dataset.billUnpaid, x2 = bill.list.filter(function (y) { return y.id === id; })[0]; if (!x2) return;
     if (b.dataset.billInit) { bill.open = bill.open === id ? null : id; paintBills(); return; }
     if (b.dataset.billEdit) { bill.open = null; bill.form = { id: x2.id, payee: x2.payee, amount: x2.amount, due_date: x2.due_date, pay_from_id: x2.pay_from_id, fund_from_id: x2.fund_from_id, category: x2.category, memo: x2.memo, doc_name: x2.doc_name, doc_link: x2.doc_link, splits: Array.isArray(x2.splits) && x2.splits.length ? JSON.parse(JSON.stringify(x2.splits)) : null, auto_pay: !!x2.auto_pay, tags: x2.tags || '', register_only: !!x2.register_only, in_register: !!x2.txn_id }; paintBillForm(); $('main').scrollTop = 0; return; }
     var r;
-    if (b.dataset.billCancel) { if (!window.confirm('Cancel the bill to ' + x2.payee + '? Nothing is entered in a register.')) return; r = await sb.from('bill_to_pay').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', id); }
+    if (b.dataset.billCancel) { if (!await uiConfirm('Cancel the bill to ' + x2.payee + '? Nothing is entered in a register.')) return; r = await sb.from('bill_to_pay').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', id); }
     else if (b.dataset.billPaid) {
-      if (!window.confirm('Mark the bill to ' + x2.payee + ' as paid?\n\nIt leaves this list, and Show Paid brings it back into view. ' + (x2.txn_id ? 'Its register entry stays as it is.' : 'Nothing is entered in a register. If the payment is not in the register yet, choose Cancel here and use ' + (x2.auto_pay ? 'Mark Drafted' : 'Mark Initiated') + ' instead.' + (x2.scheduled_id ? '\n\nThis bill came from the Scheduled tab. Its next date there does not move until you enter or skip it.' : '')))) return;
+      if (!await uiConfirm('Mark the bill to ' + x2.payee + ' as paid?\n\nIt leaves this list, and Show Paid brings it back into view. ' + (x2.txn_id ? 'Its register entry stays as it is.' : 'Nothing is entered in a register. If the payment is not in the register yet, choose Cancel here and use ' + (x2.auto_pay ? 'Mark Drafted' : 'Mark Initiated') + ' instead.' + (x2.scheduled_id ? '\n\nThis bill came from the Scheduled tab. Its next date there does not move until you enter or skip it.' : '')))) return;
       r = await sb.from('bill_to_pay').update({ status: 'cleared', cleared_on: today(), updated_at: new Date().toISOString() }).eq('id', id);
       if (!r.error) { delete bill.sel[id]; if (bill.open === id) bill.open = null; if (bill.form && bill.form.id === id) { bill.form = null; paintBillForm(); } } }
     else if (b.dataset.billUnpaid) { r = await sb.from('bill_to_pay').update({ status: x2.initiated_on ? 'initiated' : 'to_initiate', cleared_on: null, updated_at: new Date().toISOString() }).eq('id', id);
-      if (!r.error) { await billAfter(); var x3 = bill.list.filter(function (y) { return y.id === id; })[0]; if (x3 && x3.status === 'cleared') window.alert('This bill still shows as Paid because its payment is marked cleared in the register. Change that entry to not cleared first.'); return; } }
-    else if (b.dataset.billClear) { if (!window.confirm('Mark the payment to ' + x2.payee + ' as cleared at the bank?')) return; r = await sb.rpc('bill_set_cleared', { p_id: id }); }
-    else { if (!window.confirm('Delete the cancelled bill to ' + x2.payee + '?')) return; r = await sb.from('bill_to_pay').delete().eq('id', id); }
-    if (r.error) { window.alert(fail(r.error)); return; } await billAfter();
+      if (!r.error) { await billAfter(); var x3 = bill.list.filter(function (y) { return y.id === id; })[0]; if (x3 && x3.status === 'cleared') uiAlert('This bill still shows as Paid because its payment is marked cleared in the register. Change that entry to not cleared first.'); return; } }
+    else if (b.dataset.billClear) { if (!await uiConfirm('Mark the payment to ' + x2.payee + ' as cleared at the bank?')) return; r = await sb.rpc('bill_set_cleared', { p_id: id }); }
+    else { if (!await uiConfirm('Delete the cancelled bill to ' + x2.payee + '?')) return; r = await sb.from('bill_to_pay').delete().eq('id', id); }
+    if (r.error) { uiAlert(fail(r.error)); return; } await billAfter();
   });
   function drawMemorized(box) {
     (box || $('main')).innerHTML = '<div class="sub" style="margin:0 0 10px">Typing one of these payees in a new transaction fills in its usual details. A payee can have several versions: the default is filled in first, and the others are offered in the order shown.</div>' +
@@ -9804,14 +9829,14 @@ def convert(text, opts_json='{}'):
     [].slice.call(box.querySelectorAll('[data-mem-batch]')).forEach(function (b) { b.onclick = function () { memBatch(b.dataset.memBatch); }; }); }
   async function memBatch(how) { var list = memPicked(), top = $('main').scrollTop; if (!list.length) return;
     if (how === 'none') { memo.sel = {}; paintMemorized(); $('main').scrollTop = top; return; }
-    if (how === 'del' && !window.confirm('Delete ' + list.length + ' memorized transaction' + (list.length === 1 ? '' : 's') + '? Transactions already entered are not affected.')) return;
+    if (how === 'del' && !await uiConfirm('Delete ' + list.length + ' memorized transaction' + (list.length === 1 ? '' : 's') + '? Transactions already entered are not affected.')) return;
     [].slice.call(document.querySelectorAll('[data-mem-batch]')).forEach(function (b) { b.disabled = true; }); var done = 0;
     try { for (var i = 0; i < list.length; i++) { var v = list[i]; $('memBatchErr').textContent = 'Working on ' + (i + 1) + ' of ' + list.length + '...';
         if (how === 'del') await rpc('memorized_delete', { p_id: v.id });
         else if (!!v.auto_pay !== (how === 'auto')) await rpc('memorize', { p: { id: v.id, payee: v.payee, label: v.label, amount: v.amount, memo: v.memo, lines: v.lines, auto_pay: how === 'auto' } });
         done++; }
       if (how === 'del') memo.sel = {}; }
-    catch (e) { window.alert((done ? done + ' done, then it stopped: ' : '') + fail(e)); }
+    catch (e) { uiAlert((done ? done + ' done, then it stopped: ' : '') + fail(e)); }
     await loadMemorized(); $('main').scrollTop = top; }
   $('main').addEventListener('change', function (ev) { var c = ev.target.closest('input[data-mem-sel], input[data-mem-selgrp]'); if (!c) return; var top = $('main').scrollTop;
     if (c.dataset.memSel) { if (c.checked) memo.sel[c.dataset.memSel] = 1; else delete memo.sel[c.dataset.memSel]; }
@@ -9886,7 +9911,7 @@ def convert(text, opts_json='{}'):
   function toggleMem(k) { if (memo.open[k]) delete memo.open[k]; else memo.open[k] = 1; var top = $('main').scrollTop; paintMemorized(); $('main').scrollTop = top; var h = document.querySelector('tr.mem-head[data-mem-toggle="' + (window.CSS && CSS.escape ? CSS.escape(k) : k) + '"]'); if (h) h.focus(); }
   $('main').addEventListener('click', function (ev) { if (ev.target.closest('input[data-mem-selgrp]')) return; var h = ev.target.closest('tr.mem-head'); if (h) toggleMem(h.dataset.memToggle); });
   $('main').addEventListener('keydown', function (ev) { if (ev.key !== 'Enter' && ev.key !== ' ') return; if (ev.target.closest('input')) return; var h = ev.target.closest('tr.mem-head'); if (h) { ev.preventDefault(); toggleMem(h.dataset.memToggle); } });
-  async function memDo(fn, args) { var top = $('main').scrollTop; try { await rpc(fn, args); await loadMemorized(); $('main').scrollTop = top; } catch (e) { window.alert(fail(e)); } }
+  async function memDo(fn, args) { var top = $('main').scrollTop; try { await rpc(fn, args); await loadMemorized(); $('main').scrollTop = top; } catch (e) { uiAlert(fail(e)); } }
   $('main').addEventListener('change', function (ev) { var r = ev.target.closest('input[data-mem-def]'); if (r) memDo('memorized_set_default', { p_id: r.dataset.memDef }); });
   $('main').addEventListener('click', function (ev) {
     var t = ev.target.closest('button'); if (!t) return;

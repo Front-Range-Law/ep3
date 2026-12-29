@@ -372,7 +372,7 @@
   th[draggable=true] { cursor: grab; } th.col-drag { opacity: .45; } th.col-drop-l { box-shadow: inset 3px 0 0 var(--accent); } th.col-drop-r { box-shadow: inset -3px 0 0 var(--accent); }
   .col-reset { font-size: 12px; margin-top: 6px; }
   details.addtop { margin: 6px 0 2px; } details.addtop > summary { cursor: pointer; list-style: none; padding: 7px 16px; font-weight: 600; color: var(--accent); } details.addtop > summary::-webkit-details-marker { display: none; } details.addtop[open] > summary { border-bottom: 1px solid var(--line); } details.addtop .acct { padding-left: 30px; }
-  .acct.life-row { gap: 8px; } .acct.life-row .name { flex: 1 1 0; } .acct.life-row .lc-i { flex: 0 0 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .acct.life-row .lc-c { flex: 0 0 86px; text-align: right; } .acct.life-row .lc-d { flex: 0 0 98px; text-align: right; }
+  .acct.life-row { gap: 8px; } .acct.life-row .name { flex: 1 1 0; } .acct.life-row .lc-i { flex: 0 0 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .acct.life-row .lc-b { flex: 0 0 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .acct.life-row .lc-c { flex: 0 0 86px; text-align: right; } .acct.life-row .lc-d { flex: 0 0 98px; text-align: right; }
   .acct.life-head { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; padding-top: 2px; padding-bottom: 2px; } .acct.life-head .num { font-weight: 400; }
   #mAcctBar { display: none; flex: 0 0 auto; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); } #mAcctBar button { padding: 6px 12px; }
   @media (max-width: 520px) {
@@ -2531,8 +2531,10 @@ def convert(text, opts_json='{}'):
   // Firm for each bank, investment, credit card and loan account: the Institution in Account Details, else the words its name shares with other accounts.
   var acctInst = {};
   // The insured of each policy, read once for the account list; shown by the contact's salutation when the insured is a contact.
-  var insuredOf = null;
-  async function loadInsured() { try { if (!accounts.some(function (a) { return a.kind === 'insurance'; })) return; var r = await sb.from('insurance_policy').select('account_id,insured'); if (r.error) return; var m = {}, was = JSON.stringify(insuredOf); (r.data || []).forEach(function (x) { if (x.insured && String(x.insured).trim()) m[x.account_id] = String(x.insured).trim(); }); insuredOf = m; if (JSON.stringify(m) !== was) drawSidebar(); } catch (e) { /* the column is simply left empty */ } }
+  var insuredOf = null, benefOf = null;
+  // Beneficiaries in short form: each name in the box is shown by its contact's salutation when it is a contact.
+  function benefShort(t) { if (!t) return ''; return String(t).split(/\s*(?:,|;|&|\band\b|\n)\s*/i).filter(function (x) { return x.trim(); }).map(function (x) { return insuredShort(x.trim()); }).join(', '); }
+  async function loadInsured() { try { if (!accounts.some(function (a) { return a.kind === 'insurance'; })) return; var r = await sb.from('insurance_policy').select('account_id,insured,beneficiary'); if (r.error) return; var m = {}, b = {}, was = JSON.stringify([insuredOf, benefOf]); (r.data || []).forEach(function (x) { if (x.insured && String(x.insured).trim()) m[x.account_id] = String(x.insured).trim(); if (x.beneficiary && String(x.beneficiary).trim()) b[x.account_id] = String(x.beneficiary).trim(); }); insuredOf = m; benefOf = b; if (JSON.stringify([m, b]) !== was) drawSidebar(); } catch (e) { /* the column is simply left empty */ } }
   function insuredShort(name) { if (!name) return ''; var k = name.replace(/\s+/g, ' ').trim().toLowerCase(), c = ((typeof con !== 'undefined' && con.list) || []).filter(function (x) { return !x.is_archived && (String(x.full_name || '').toLowerCase() === k || (x.first_name && x.last_name && (x.first_name + ' ' + x.last_name).toLowerCase() === k) || (x.preferred_name && x.last_name && (x.preferred_name + ' ' + x.last_name).toLowerCase() === k)); })[0];
     return c ? (c.salutation || c.preferred_name || c.first_name || name) : name; }
   async function loadFirms() { loadInsured(); try { var r = await sb.from('account_bank_detail').select('account_id,institution'); if (r.error) return; acctInst = {}; (r.data || []).forEach(function (x) { if (x.institution && String(x.institution).trim()) acctInst[x.account_id] = String(x.institution).trim(); }); drawSidebar(); } catch (e) { /* grouping falls back to account names */ } }
@@ -2597,10 +2599,10 @@ def convert(text, opts_json='{}'):
           var lifeCols = t[0] === 'life';
           html += '<h4 class="sub" data-kind="' + esc(key) + '" role="button" tabindex="0" aria-expanded="' + (closed ? 'false' : 'true') + '" title="' + (closed ? 'Show' : 'Hide') + ' these policies"><span><span class="tw" style="display:inline-block;width:14px">' + (closed ? '&#9656;' : '&#9662;') + '</span>' + esc(t[1]) + ' <span class="muted" style="font-weight:normal">(' + grp.length + ')</span></span><span class="num' + (sum < 0 ? ' neg' : '') + '">' + money(sum) + '</span></h4>';
           if (!closed && lifeCols) { var dbSum = grpAll.reduce(function (x, a) { return x + (Number(a.policy_coverage) || 0); }, 0);
-            html += '<div class="acct in-sub life-row life-head muted" style="cursor:default"><span class="name">Policy</span><span class="lc-i">Insured</span><span class="num lc-c">Cash Value</span><span class="num lc-d">Death Benefit</span></div>';
-            grp.forEach(function (a) { var who = (insuredOf && insuredOf[a.id]) || '', cv = a.policy_cash_value, db = a.policy_coverage;
-              html += '<div class="acct in-sub life-row' + (current && current.id === a.id ? ' on' : '') + '" data-id="' + esc(a.id) + '" tabindex="0" role="button"><span class="name" title="' + esc(a.name) + '">' + esc(a.name) + '</span><span class="lc-i" title="' + esc(who ? 'Insured: ' + who : 'No insured entered') + '">' + esc(insuredShort(who)) + '</span><span class="num lc-c">' + (cv != null ? money(cv) : '') + '</span><span class="num lc-d">' + (db != null ? money(db) : '') + '</span></div>'; });
-            if (grp.length > 1) html += '<div class="acct in-sub life-row life-head" style="cursor:default"><span class="name muted">Total</span><span class="lc-i"></span><span class="num lc-c">' + money(sum) + '</span><span class="num lc-d">' + money(dbSum) + '</span></div>'; }
+            html += '<div class="acct in-sub life-row life-head muted" style="cursor:default"><span class="name">Policy</span><span class="lc-i">Insured</span><span class="lc-b">Beneficiary</span><span class="num lc-c">Cash Value</span><span class="num lc-d">Death Benefit</span></div>';
+            grp.forEach(function (a) { var who = (insuredOf && insuredOf[a.id]) || '', ben = (benefOf && benefOf[a.id]) || '', cv = a.policy_cash_value, db = a.policy_coverage;
+              html += '<div class="acct in-sub life-row' + (current && current.id === a.id ? ' on' : '') + '" data-id="' + esc(a.id) + '" tabindex="0" role="button"><span class="name" title="' + esc(a.name) + '">' + esc(a.name) + '</span><span class="lc-i" title="' + esc(who ? 'Insured: ' + who : 'No insured entered') + '">' + esc(insuredShort(who)) + '</span><span class="lc-b" title="' + esc(ben ? 'Beneficiary: ' + ben : 'No beneficiary entered') + '">' + esc(benefShort(ben)) + '</span><span class="num lc-c">' + (cv != null ? money(cv) : '') + '</span><span class="num lc-d">' + (db != null ? money(db) : '') + '</span></div>'; });
+            if (grp.length > 1) html += '<div class="acct in-sub life-row life-head" style="cursor:default"><span class="name muted">Total</span><span class="lc-i"></span><span class="lc-b"></span><span class="num lc-c">' + money(sum) + '</span><span class="num lc-d">' + money(dbSum) + '</span></div>'; }
           else if (!closed) grp.forEach(function (a) { row(a, true); });
         });
         // archived policies sit under their own heading at the bottom, closed until it is clicked
@@ -3275,7 +3277,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '406';
+  var APP_VERSION = '407';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

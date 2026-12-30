@@ -3520,7 +3520,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '432';
+  var APP_VERSION = '433';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7159,43 +7159,51 @@ def convert(text, opts_json='{}'):
     var text = r.data && r.data.answer ? String(r.data.answer).trim() : ''; if (!text) throw new Error('No draft came back. Try again.');
     return text.replace(/^```[a-z]*\s*\n?/i, '').replace(/\n?```\s*$/, '').trim();
   }
-  function drawIdeas() { $('main').innerHTML = '<h2>Updates &amp; Enhancements</h2><div class="sub" style="margin:0 0 10px">List of Suggested Updates &amp; Enhancements For App (Applies to All Databases)</div><div id="ideaBody"></div>'; ideasLoad(); }
-  // One list for every database. It is kept in one of them (its home): the database named Firm when there is one, otherwise
-  // the first one saved on this computer. Whichever database is open, the list is read from and saved to its home.
-  // Updates & Enhancements is one list everywhere. Every database keeps a full copy, and the copies are brought into line whenever this
-  // computer is signed in to more than one of them: an item missing on one side is added there, and where both have it the later change wins.
-  // A deleted item is kept as a hidden marker, so the deletion carries across too instead of the item coming back from the other copy.
-  var ideaLink = { on: [], off: [], cache: {}, err: '' };
+  function drawIdeas() { $('main').innerHTML = '<h2>Updates &amp; Enhancements</h2><div class="sub" style="margin:0 0 10px">List of Suggested Updates &amp; Enhancements For App (One List for All Databases)</div><div id="ideaBody"></div>'; ideasLoad(); }
+  // One list, kept in one place: the Client database. Whichever database is open, the list is read from and saved to Client, with the
+  // sign-in this computer already has for it, so everyone who uses the list sees the same one. A computer that has no Client database set up,
+  // such as a family's own copy of the app, keeps its list in the database that is open.
+  // Until version 433 every database kept a copy. Items still in one of those copies are carried to Client when the list is opened: an item
+  // Client does not have is added, and one changed later than Client's is brought up to date. Nothing is written to the other databases.
+  // A deleted item is kept as a hidden marker, so a deletion holds and an older copy cannot bring the item back.
+  var ideaLink = { cache: {}, err: '', db: null, role: null };
   var IDEA_COLS = ['title', 'details', 'kind', 'status', 'claude_prompt', 'source_issue', 'created_at', 'updated_at'];
-  function ideaDb() { return sb; }
+  function ideaHome() { return dbList().filter(function (d) { return d.name === 'Client'; })[0] || null; }
+  function ideaDb() { return ideaLink.db || sb; }
   function ideaRow(x) { var r = {}; IDEA_COLS.forEach(function (k) { if (x[k] !== undefined) r[k] = x[k]; }); if (x.deleted_at) r.deleted_at = x.deleted_at; return r; }
-  async function ideaOthers() {
-    var cur = store.get('fa_url'), l = dbList().filter(function (d) { return d.url !== cur; }), on = [], off = [];
-    for (var i = 0; i < l.length; i++) { var d = l[i];
-      try { var c = ideaLink.cache[d.url] || (ideaLink.cache[d.url] = window.supabase.createClient(d.url, d.key)), g = await c.auth.getSession(); if (g.data && g.data.session) on.push({ name: d.name, client: c }); else off.push(d.name); }
-      catch (e) { off.push(d.name); } }
-    ideaLink.on = on; ideaLink.off = off;
+  // the connection to another database with the sign-in saved on this computer; null when this computer is not signed in to it
+  async function ideaOpen(d) { if (d.url === store.get('fa_url')) return sb;
+    try { var c = ideaLink.cache[d.url] || (ideaLink.cache[d.url] = window.supabase.createClient(d.url, d.key)), g = await c.auth.getSession(); return g.data && g.data.session ? c : null; } catch (e) { return null; } }
+  // Finds where the list is kept. Returns '' when it can be opened, otherwise why not.
+  async function ideaFind() {
+    var h = ideaHome(); ideaLink.db = null; if (!h || h.url === store.get('fa_url')) { ideaLink.db = sb; ideaLink.role = feat.role; return ''; }
+    var c = await ideaOpen(h); if (!c) return 'signin';
+    var r = await c.rpc('app_features'); if (r.error) return 'error: ' + fail(r.error); var f = Array.isArray(r.data) ? r.data[0] : r.data;
+    if (!f || !f.role) return 'member'; ideaLink.db = c; ideaLink.role = f.role; return '';
   }
-  async function ideaSync() {
-    ideaLink.err = ''; try { await ideaOthers(); } catch (e0) { return; } if (!ideaLink.on.length) return;
-    var mine = await sb.from('app_idea').select('*'); if (mine.error) return; var A = {}; (mine.data || []).forEach(function (x) { A[x.id] = x; });
-    var must = function (r) { if (r && r.error) throw r.error; };
-    for (var i = 0; i < ideaLink.on.length; i++) { var o = ideaLink.on[i];
-      try { var theirs = await o.client.from('app_idea').select('*'); must(theirs); var B = {}; (theirs.data || []).forEach(function (x) { B[x.id] = x; });
-        var ids = Object.keys(A).concat(Object.keys(B).filter(function (k) { return !A[k]; }));
-        for (var j = 0; j < ids.length; j++) { var id = ids[j], a = A[id], b = B[id];
-          if (a && !b) must(await o.client.from('app_idea').insert(Object.assign({ id: id }, ideaRow(a))));
-          else if (!a && b) { must(await sb.from('app_idea').insert(Object.assign({ id: id }, ideaRow(b)))); A[id] = b; }
-          else { var ta = Date.parse(a.updated_at) || 0, tb = Date.parse(b.updated_at) || 0;
-            if (ta > tb) must(await o.client.from('app_idea').update(ideaRow(a)).eq('id', id));
-            else if (tb > ta) { must(await sb.from('app_idea').update(ideaRow(b)).eq('id', id)); A[id] = b; } } } }
-      catch (e) { ideaLink.err = 'Could not bring ' + o.name + ' into line: ' + fail(e); } }
+  async function ideaCarry() {
+    ideaLink.err = ''; var h = ideaHome(), home = ideaLink.db; if (!h || !home || (ideaLink.role !== 'owner' && ideaLink.role !== 'editor')) return;
+    var l = dbList().filter(function (d) { return d.url !== h.url; }), from = []; for (var i = 0; i < l.length; i++) { var c = await ideaOpen(l[i]); if (c) from.push({ name: l[i].name, client: c }); }
+    if (!from.length) return; var must = function (r) { if (r && r.error) throw r.error; return r.data || []; }, B = {};
+    try { must(await home.from('app_idea').select('id, updated_at')).forEach(function (x) { B[x.id] = x; }); } catch (e0) { return; }   // the list itself says why it could not be read
+    for (var k = 0; k < from.length; k++) { try { var rows = must(await from[k].client.from('app_idea').select('*'));
+      for (var j = 0; j < rows.length; j++) { var a = rows[j], b = B[a.id];
+        if (!b) must(await home.from('app_idea').insert(Object.assign({ id: a.id }, ideaRow(a))));
+        else if ((Date.parse(a.updated_at) || 0) > (Date.parse(b.updated_at) || 0)) must(await home.from('app_idea').update(ideaRow(a)).eq('id', a.id)); else continue;
+        B[a.id] = a; } }
+      catch (e) { ideaLink.err = 'Could not carry the items kept in ' + from[k].name + ' to Client: ' + fail(e); } }
   }
-  function ideaHomeNote() { return ideaLink.err ? '<div class="notice" id="ideaSyncErr" style="margin:0 0 12px">' + esc(ideaLink.err) + '</div>' : ''; }   // shown only when the copies could not be brought into line
+  function ideaNoHome(why) { var h = ideaHome();
+    return '<div class="notice" id="ideaAway">Updates &amp; Enhancements is one list, kept in the Client database. ' + (why === 'signin' ? 'This computer is not signed in to Client. Open Client, sign in, and the list will show here too.' : why === 'member' ? 'Your login is not on Client\u2019s member list. Ask the owner to add you.' : 'It could not be opened: ' + esc(why.replace(/^error: /, ''))) + '</div>' +
+      (h && why === 'signin' ? '<button type="button" class="primary" id="ideaGo" style="margin-top:10px">Open Client</button>' : ''); }
+  function ideaHomeNote() { return ideaLink.err ? '<div class="notice" id="ideaSyncErr" style="margin:0 0 12px">' + esc(ideaLink.err) + '</div>' : ''; }   // shown only when the items in another database could not be carried over
   function ideaHomeWire() {}
   async function ideasLoad() {
     var box = $('ideaBody'); if (!box) return; box.innerHTML = '<div class="empty">Loading...</div>';
-    try { await ideaSync(); } catch (e) {}
+    var why = ''; try { why = await ideaFind(); } catch (e) { why = 'error: ' + fail(e); }
+    if (view !== 'ideas' || !$('ideaBody')) return;
+    if (why) { $('ideaBody').innerHTML = ideaNoHome(why); if ($('ideaGo')) $('ideaGo').onclick = function () { dbUse(ideaHome()); }; return; }
+    try { await ideaCarry(); } catch (e2) {}
     var r = await ideaDb().from('app_idea').select('*').order('created_at', { ascending: false });
     if (view !== 'ideas' || !$('ideaBody')) return;
     if (r.error) { $('ideaBody').innerHTML = '<div class="notice">' + (/app_idea|schema cache|does not exist|relation/i.test(fail(r.error)) ? 'This list needs the Updates and Enhancements database step, which has not been run yet.' : 'Could not load the list: ' + esc(fail(r.error))) + '</div>'; return; }
@@ -7236,10 +7244,10 @@ def convert(text, opts_json='{}'):
     ideaHomeWire();
     $('idAdd').onclick = function () { form(null); };
     [].slice.call(box.querySelectorAll('[data-id-status]')).forEach(function (sel) { sel.onchange = async function () { var x = lstFind(ideas.list, sel.dataset.idStatus); if (!x) return; var r = await ideaDb().from('app_idea').update({ status: sel.value, updated_at: new Date().toISOString() }).eq('id', x.id);
-      if (r.error) { note(fail(r.error), true); } else { x.status = sel.value; note(''); ideaSync().catch(function () {}); } ideasPaint(); }; });
+      if (r.error) { note(fail(r.error), true); } else { x.status = sel.value; note(''); } ideasPaint(); }; });
     $('idTable').onclick = async function (ev) { var b = ev.target.closest('[data-ls]'); if (!b) return; var x = lstFind(ideas.list, b.dataset.id); if (!x) return;
       if (b.dataset.ls === 'edit') { form(x); $('idEdit').scrollIntoView({ block: 'nearest' }); }
-      if (b.dataset.ls === 'del') { if (!await uiConfirm('Delete this item?\n\n' + x.title + '\n\nThis cannot be undone. To keep a record, set its status to Done or Dropped instead.')) return; var now = new Date().toISOString(), r = await sb.from('app_idea').update({ deleted_at: now, updated_at: now }).eq('id', x.id); if (r.error && /deleted_at/.test(fail(r.error))) r = await sb.from('app_idea').delete().eq('id', x.id); if (r.error) { note(fail(r.error), true); ideasPaint(); } else { note('Item deleted.'); ideasLoad(); } } };
+      if (b.dataset.ls === 'del') { if (!await uiConfirm('Delete this item?\n\n' + x.title + '\n\nThis cannot be undone. To keep a record, set its status to Done or Dropped instead.')) return; var now = new Date().toISOString(), r = await ideaDb().from('app_idea').update({ deleted_at: now, updated_at: now }).eq('id', x.id); if (r.error && /deleted_at/.test(fail(r.error))) r = await ideaDb().from('app_idea').delete().eq('id', x.id); if (r.error) { note(fail(r.error), true); ideasPaint(); } else { note('Item deleted.'); ideasLoad(); } } };
   }
   // ---------- feature switches (saved for the whole database; only an owner can change them) ----------
   // Feature switches, as an outline: each group has parts that can be turned off one at a time. A group that is off turns off every part under it.

@@ -2270,7 +2270,7 @@ def convert(text, opts_json='{}'):
     try { var r = await Promise.all([sb.from('household_member').select('*').order('sort_order'), sb.from('matter').select('*').order('number'), sb.from('contact').select('id,full_name,is_archived').order('full_name')]);
       if (r[0].error) throw r[0].error; if (r[1].error) throw r[1].error;
       uc.hh = r[0].data || []; uc.matters = r[1].data || []; uc.contacts = (!r[2].error && r[2].data) || []; uc.s2 = true;
-      try { var rg = await sb.from('gift').select('*').order('gift_date'); uc.giftOk = !rg.error; uc.gifts = rg.data || []; } catch (e8) { uc.giftOk = false; uc.gifts = []; } await leapPending(); }
+      try { var rg = await sb.from('gift').select('*').order('gift_date'); uc.giftOk = !rg.error; uc.gifts = rg.data || []; await gfLinks(); } catch (e8) { uc.giftOk = false; uc.gifts = []; } await leapPending(); }
     catch (e) { uc.s2 = false; uc.hh = []; uc.matters = []; }   // the Household and Matters database step has not reached this database yet
   }
   function ucContactName(id) { var c = uc.contacts.filter(function (x) { return x.id === id; })[0]; return c ? c.full_name : '(contact removed)'; }
@@ -2304,12 +2304,13 @@ def convert(text, opts_json='{}'):
           : '<div id="matLookRow" class="muted" style="font-size:13px;margin-top:4px">To look a matter up by client, description or number, LEAP\u2019s matter list has to be read on this computer once. <button type="button" id="matLookLoad" style="padding:1px 8px;font-size:13px">Load LEAP Data</button></div>')); }
     h += '</div>';
     if (uc.giftOk && !sj) { var gs = uc.gifts || [], gf = uc.gForm, tot = gs.reduce(function (t, g) { return t + Number(g.value || 0); }, 0);
-      h += '<div id="giftBox" style="margin-top:14px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Gifts</strong><button type="button" id="giftAdd" data-help="Records a gift made by a member of this household: who gave it, who received it, what it was and what it was worth. Gifts in a HotDocs answer file come in with Import From HotDocs.">Add Gift</button></div>' +
-        (gs.length ? '<table id="giftTable" style="margin-top:6px"><thead><tr><th>Date</th><th>Donor</th><th>Donee</th><th>Description</th><th class="num">Value</th><th>Value Source</th><th class="num">Adjusted Basis</th><th></th></tr></thead><tbody>' + gs.map(function (g) {
-          return '<tr><td>' + (g.gift_date ? fmtDate(g.gift_date) : '') + '</td><td>' + nameLink(g.donor || '') + '</td><td>' + nameLink(g.donee || '') + '</td><td>' + esc(g.description || '') + '</td><td class="num">' + (g.value != null ? money(g.value) : '') + '</td><td>' + esc(estLabel(EST_SRC, g.value_source) || g.value_source || '') + '</td><td class="num">' + (g.adjusted_basis != null ? money(g.adjusted_basis) : '') + '</td>' +
+      h += '<div id="giftBox" style="margin-top:14px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Gifts</strong><button type="button" id="giftAdd" data-help="Records a gift. Choose what kind of gift it is first, such as cash, an entity interest or land, and the form then asks for what that kind needs. Gifts in a HotDocs answer file come in with Import From HotDocs.">Add Gift</button></div>' +
+        (gs.length ? '<table id="giftTable" style="margin-top:6px"><thead><tr><th>Date</th>' + (uc.gift2 ? '<th>Type</th>' : '') + '<th>Donor</th><th>Donee</th><th>Description</th><th class="num">Value</th><th>Value Source</th><th class="num">Adjusted Basis</th><th></th></tr></thead><tbody>' + gs.map(function (g) {
+          return '<tr><td>' + (g.gift_date ? fmtDate(g.gift_date) : '') + '</td>' + (uc.gift2 ? '<td>' + esc(gfTypeName(g.gift_type)) + '</td>' : '') + '<td>' + nameLink(g.donor || '') + '</td><td>' + nameLink(g.donee || '') + '</td><td>' + esc(g.description || '') + ((uc.gLinks || {})[g.id] ? ' <span class="muted" title="This gift made entries in the entity\u2019s Ownership Ledger">(In Ledger)</span>' : '') + '</td><td class="num">' + (g.value != null ? money(g.value) : '') + '</td><td>' + esc(estLabel(EST_SRC, g.value_source) || g.value_source || '') + '</td><td class="num">' + (g.adjusted_basis != null ? money(g.adjusted_basis) : '') + '</td>' +
             '<td style="white-space:nowrap"><button type="button" data-gift-edit="' + esc(g.id) + '" style="padding:1px 8px;font-size:13px">Edit</button> <button type="button" data-gift-del="' + esc(g.id) + '" style="padding:1px 8px;font-size:13px">Delete</button></td></tr>'; }).join('') +
-          '<tr><td colspan="4" style="font-weight:600">Total</td><td class="num" style="font-weight:600">' + money(tot) + '</td><td colspan="3"></td></tr></tbody></table>' : '<div class="muted" style="margin-top:4px">No gifts recorded.</div>');
-      if (gf) h += '<form id="giftForm" class="toolbar" style="margin:8px 0 0;align-items:flex-end"><div><label for="gfDate">Date</label><input type="date" id="gfDate" style="width:auto" value="' + esc(gf.gift_date || '') + '"></div>' +
+          '<tr><td colspan="' + (uc.gift2 ? 5 : 4) + '" style="font-weight:600">Total</td><td class="num" style="font-weight:600">' + money(tot) + '</td><td colspan="3"></td></tr></tbody></table>' : '<div class="muted" style="margin-top:4px">No gifts recorded.</div>');
+      if (gf && uc.gift2) h += '<div id="giftFormBox">' + gfHtml() + '</div>';
+      else if (gf) h += '<form id="giftForm" class="toolbar" style="margin:8px 0 0;align-items:flex-end"><div><label for="gfDate">Date</label><input type="date" id="gfDate" style="width:auto" value="' + esc(gf.gift_date || '') + '"></div>' +
         '<div><label for="gfDonor">Donor</label><input id="gfDonor" list="gfNames" style="width:200px" autocomplete="off" value="' + esc(gf.donor || '') + '"></div><div><label for="gfDonee">Donee</label><input id="gfDonee" list="gfNames" style="width:200px" autocomplete="off" value="' + esc(gf.donee || '') + '"></div>' +
         '<datalist id="gfNames">' + (uc.hh || []).map(function (m) { var c = (uc.contacts || []).filter(function (x) { return x.id === m.contact_id; })[0]; return c ? '<option value="' + esc(c.full_name) + '">' : ''; }).join('') + '</datalist>' +
         '<div><label for="gfDesc">Description</label><input id="gfDesc" style="width:280px" autocomplete="off" value="' + esc(gf.description || '') + '"></div><div><label for="gfVal">Value</label><input id="gfVal" inputmode="decimal" style="width:120px" autocomplete="off" value="' + esc(gf.value == null ? '' : gf.value) + '"></div>' +
@@ -2318,6 +2319,165 @@ def convert(text, opts_json='{}'):
         '<button type="submit" class="primary">Save</button><button type="button" id="giftCancel">Cancel</button><span id="giftMsg" role="alert" style="color:var(--neg)">' + esc(gf.err || '') + '</span></form>';
       h += '</div>'; }
     return h; }
+  // ---------- gifts by type: the type is chosen first, and the form then asks for what that type needs ----------
+  // An entity interest is filled in from what the books already hold: the owners and their holdings from the Ownership Ledger, the value from
+  // the balance sheet, and the discount kept for the donor. Every figure filled in can be typed over before saving.
+  var GF_TYPES = [['Cash', 'Cash'], ['Entity', 'Entity Interest'], ['Land', 'Land & Real Property'], ['Securities', 'Stocks & Securities'], ['Other', 'Other Property']];
+  var GF_PAID = ['Check', 'Wire Transfer', 'Account Transfer', 'Currency', 'Other'];
+  function gfTypeName(t) { return estLabel(GF_TYPES, t); }
+  function gfNum(v) { var t = String(v == null ? '' : v).replace(/[$,%\s]/g, ''); if (!t) return null; var n = Number(t); return isFinite(n) ? n : NaN; }
+  function gfQty(n) { return Number(Math.round(n * 1e6) / 1e6).toLocaleString('en-US', { maximumFractionDigits: 6 }); }
+  function gfEnt(id) { return entities.filter(function (e) { return e.id === id; })[0] || null; }
+  function gfAcct(id) { return accounts.filter(function (a) { return a.id === id; })[0] || null; }
+  // which gifts made ledger entries; also tells whether the Gift Types database step has reached this database
+  async function gfLinks() { uc.gift2 = false; uc.gLinks = {}; if (!uc.giftOk) return;
+    var r = await sb.from('entity_owner_txn').select('id,gift_id,entity_id,owner_name').not('gift_id', 'is', null); if (r.error) return;
+    uc.gift2 = true; (r.data || []).forEach(function (x) { (uc.gLinks[x.gift_id] = uc.gLinks[x.gift_id] || []).push(x); }); }
+  // a saved gift, opened for a change: nothing on file is worked out again until a figure behind it is changed
+  function gfOpen(g) { var f = Object.assign({}, g, { details: Object.assign({}, g.details || {}) }); if (!f.gift_type) f.gift_type = 'Other';
+    f.post = !!(uc.gLinks || {})[g.id]; f.wholeTyped = f.discTyped = f.valTyped = true; f.wholeFrom = f.details.whole_from || 'typed'; if (g.description && g.description === gfDesc(f)) f.description = ''; if (f.gift_type === 'Entity') gfLoad(f); return f; }
+  // the entity's ledger, saved discounts and valuation, read fresh each time the entity is chosen
+  async function gfLoad(f) { var id = f.entity_id; if (!id) { uc.gLed = null; return; }
+    var r = await Promise.all([sb.from('entity_owner_txn').select('*').eq('entity_id', id).order('txn_date'), sb.from('entity_owner_discount').select('*').eq('entity_id', id), sb.from('entity').select('*').eq('id', id)]);
+    if (uc.gForm !== f || f.entity_id !== id) return;
+    uc.gLed = { id: id, err: r[0].error ? fail(r[0].error) : '', rows: r[0].data || [], disc: r[1].data || [], ent: (r[2].data || [])[0] || {} };
+    if (f.post == null) f.post = !uc.gLed.err && uc.gLed.rows.length > 0;
+    gfFill(f); gfPaint(); }
+  function gfLedOk(f) { return uc.gLed && f.entity_id && uc.gLed.id === f.entity_id ? uc.gLed : null; }
+  // what each owner holds, by class, before this gift; from the ledger, or from Principals when the entity has no ledger yet
+  function gfHolders(f) { var L = gfLedOk(f), e = gfEnt(f.entity_id), out = [], by = {}; if (!L || !e) return out;
+    var rows = L.rows.filter(function (r) { return !f.id || r.gift_id !== f.id; });
+    if (L.rows.length) rows.forEach(function (r) { var k = ownRowKey(r) + '\u0000' + r.class; if (!by[k]) { by[k] = { key: ownRowKey(r), name: ownRowDisp(r), row: r, cls: r.class, q: 0 }; out.push(by[k]); } by[k].q += (r.action === 'Surrender' ? -1 : 1) * Number(r.quantity); });
+    else ownersOf(e.id).forEach(function (o) { var q = olWords(e).pct ? o.interest_percent : o.units; if (q != null && Number(q) > 0) out.push({ key: ownRowKey(o), name: ownRowDisp(o), row: o, cls: 'Voting', q: Number(q) }); });
+    var seen = {}; out.forEach(function (h) { if (seen[h.name] && seen[h.name] !== h.key) h.name = h.row.owner_name; seen[h.name] = h.key; });   // two owners who would read the same keep their entered names
+    return out; }
+  function gfHolding(f) { var n = String(f.donor || '').trim(), list = gfHolders(f); if (!n) return null; var k = ownIdent(n), mine = list.filter(function (h) { return h.name === n || h.row.owner_name === n || h.key === k; });
+    return { list: mine, at: mine.filter(function (h) { return h.cls === (f.interest_class || 'Voting'); })[0] || null }; }
+  function gfWholes(f) { var e = gfEnt(f.entity_id), L = gfLedOk(f), o = []; if (!e) return o; var net = Math.round((Number(e.assets) + Number(e.debts)) * 100) / 100;
+    if (Math.abs(net) >= 0.005) o.push(['bs', 'Balance Sheet, Assets Less Debts', net]); if (L && L.ent.entity_value != null) o.push(['ent', 'Total Entity Value in Entity Details', Number(L.ent.entity_value)]); return o; }
+  // fills in what the books already know, leaving alone anything typed by hand
+  function gfFill(f) { if (f.gift_type === 'Entity') {
+      if (!f.interest_class) { var h0 = gfHolding(f); f.interest_class = h0 && h0.list.length ? h0.list.slice().sort(function (a, b) { return b.q - a.q; })[0].cls : 'Voting'; }
+      if (!f.wholeTyped) { var ws = gfWholes(f), w = ws.filter(function (x) { return x[0] === f.wholeFrom; })[0] || ws[0]; f.whole_value = w ? w[2] : ''; f.wholeFrom = w ? w[0] : 'typed'; }
+      if (!f.discTyped) { var L = gfLedOk(f), h = gfHolding(f), d = L && h && h.at ? L.disc.filter(function (x) { return x.class === h.at.cls && ownRowKey(x) === h.at.key; })[0] : null; f.discount_percent = d && d.discount_percent != null ? Number(d.discount_percent) : ''; } }
+    if (!f.valTyped && f.gift_type !== 'Cash' && f.gift_type !== 'Other') { var c = gfCalc(f); f.value = c ? c.value : ''; } }
+  // the value of the part given: the whole x the part, less the discount, rounded the way the ledger's Holdings rounds
+  function gfCalc(f) { var q = gfNum(f.quantity), r2 = function (n) { return Math.round(n * 100) / 100; };
+    if (f.gift_type === 'Securities') { var pr = gfNum((f.details || {}).price); return q > 0 && pr >= 0 && pr != null ? { value: r2(q * pr) } : null; }
+    var whole = gfNum(f.whole_value), d = gfNum(f.discount_percent) || 0; if (!(q > 0) || whole == null || isNaN(whole) || isNaN(d)) return null; var part = q / 100;
+    if (f.gift_type === 'Entity') { var e = gfEnt(f.entity_id); if (!e) return null; if (!olWords(e).pct) { var L = gfLedOk(f), tot = !L ? 0 : L.rows.length ? L.rows.reduce(function (t, r) { return t + (r.action === 'Surrender' ? -1 : 1) * Number(r.quantity); }, 0) : ownersOf(e.id).reduce(function (t, o) { return t + (Number(o.units) || 0); }, 0); if (!(tot > 0)) return null; part = q / tot; } }
+    var before = r2(whole * part); return { whole: whole, part: part, before: before, disc: d, value: r2(before * (1 - d / 100)) }; }
+  function gfDesc(f) { var q = gfNum(f.quantity), e = gfEnt(f.entity_id), a = gfAcct(f.account_id);
+    if (f.gift_type === 'Entity' && e && q > 0) { var w = olWords(e); return (w.pct ? gfQty(q) + '% ' + w.unit : gfQty(q) + ' ' + (w.unit === 'Shares' ? 'Shares' : 'Units')) + ' in ' + e.name; }
+    if (f.gift_type === 'Land' && a) return (q > 0 && q < 100 ? gfQty(q) + '% Interest in ' : '') + a.name;
+    if (f.gift_type === 'Securities' && (f.details || {}).security) return (q > 0 ? gfQty(q) + ' Shares of ' : '') + f.details.security;
+    return f.gift_type === 'Cash' ? 'Cash' : ''; }
+  function gfNotes(f) { var c = gfCalc(f), h = '', e = gfEnt(f.entity_id);
+    if (f.gift_type === 'Entity' && e) { var L = gfLedOk(f), w = olWords(e), u = w.pct ? '%' : ' ' + (w.unit === 'Shares' ? 'Shares' : 'Units'), H = gfHolding(f), q = gfNum(f.quantity);
+      if (!L) h += '<div>Reading the ledger...</div>';
+      else if (H && H.at) { var left = Math.round((H.at.q - (q || 0)) * 1e6) / 1e6; h += '<div' + (left < -0.0000005 ? ' style="color:var(--neg)"' : '') + '>' + esc(H.at.name) + ' holds ' + gfQty(H.at.q) + u + (H.at.cls === 'NonVoting' ? ' Non-Voting' : ' Voting') + (q > 0 ? left < -0.0000005 ? ', which is less than this gift.' : f.post ? ' and would hold ' + gfQty(left) + u + ' after this gift.' : '.' : f.post ? ' before this gift.' : '.') + '</div>'; }
+      else if (H) h += '<div>' + esc(f.donor) + ' has no ' + (f.interest_class === 'NonVoting' ? 'Non-Voting' : 'Voting') + ' holding in ' + esc(e.name) + '.</div>';
+      if (L && !L.rows.length) h += '<div>' + esc(e.name) + ' has no Ownership Ledger entries yet, so this gift will not change anyone\u2019s holding. To have it do so, first add a starting entry for each owner under Ownership Ledger.</div>'; }
+    if (c && c.whole != null) h += '<div>Worked out: ' + money(c.whole) + ' x ' + gfQty(c.part * 100) + '% = ' + money(c.before) + (c.disc ? ', less a ' + gfQty(c.disc) + '% discount = ' + money(c.value) : '') + '.</div>';
+    if (c && f.valTyped && Math.abs((gfNum(f.value) || 0) - c.value) >= 0.005) h += '<div>The Value was typed or saved earlier. <button type="button" id="gfUse" style="padding:1px 8px;font-size:13px">Use ' + money(c.value) + '</button></div>';
+    if (f.gift_type === 'Cash' && f.account_id) h += '<div>This records the gift only. Enter the payment itself in the account as usual.</div>';
+    return h; }
+  function gfHtml() { var f = uc.gForm, t = f.gift_type, D = f.details = f.details || {}, v = function (x) { return esc(x == null ? '' : x); };
+    var box = function (id, label, inner, help) { return '<div><label for="' + id + '"' + (help ? ' data-help="' + help + '"' : '') + '>' + label + '</label>' + inner + '</div>'; };
+    var txt = function (id, k, label, w, help, num) { var d = k.indexOf('d:') === 0; return box(id, label, '<input id="' + id + '" data-gf="' + k + '"' + (num ? ' inputmode="decimal"' : '') + ' style="width:' + w + 'px" autocomplete="off" value="' + v(d ? D[k.slice(2)] : f[k]) + '">', help); };
+    var sel = function (id, k, label, opts, blank, help) { var cur = k.indexOf('d:') === 0 ? D[k.slice(2)] : f[k]; return box(id, label, '<select id="' + id + '" data-gf="' + k + '" style="width:auto;max-width:360px">' + (blank == null ? '' : '<option value="">' + blank + '</option>') + opts.map(function (o) { return '<option value="' + v(o[0]) + '"' + (String(o[0]) === String(cur == null ? '' : cur) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>', help); };
+    var row = function (x) { return '<div style="display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end;margin-bottom:8px">' + x + '</div>'; };
+    var accts = function (ok) { return accounts.filter(function (a) { return a.id === f.account_id || (!a.is_closed && ok(a)); }).map(function (a) { return [a.id, a.name]; }); };
+    var h = '<form id="giftForm" autocomplete="off" style="margin:8px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fafbfc"><div style="font-weight:600;margin-bottom:6px">' + (f.id ? 'Edit Gift' : 'Add Gift') + '</div>';
+    var e = t === 'Entity' ? gfEnt(f.entity_id) : null;
+    h += row(sel('gfType', 'gift_type', 'Gift Type', GF_TYPES, t ? null : 'Choose a Type', 'What was given. The boxes below change to fit.') + (t === 'Entity' ? sel('gfEnt', 'entity_id', 'Entity', entities.filter(function (x) { return x.kind !== 'household' && x.kind !== 'indiv'; }).map(function (x) { return [x.id, x.name]; }), 'Choose an Entity', 'The entities in this client\u2019s books. One that is not listed can be added on the Entities page.') : ''));
+    if (t && (t !== 'Entity' || e)) {
+      var hold = t === 'Entity' ? gfHolders(f) : [], hhn = (uc.hh || []).map(function (m) { var c = (uc.contacts || []).filter(function (x) { return x.id === m.contact_id; })[0]; return c ? c.full_name : ''; });
+      var names = function (id, a) { var seen = {}; return '<datalist id="' + id + '">' + a.filter(function (n) { if (!n || seen[n]) return false; return (seen[n] = 1); }).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>'; };
+      var who = function (id, k, label, help) { return box(id, label, '<input id="' + id + '" data-gf="' + k + '" list="' + id + 'Names"' + (t === 'Entity' ? ' data-nl-single="1"' : '') + ' style="width:220px" autocomplete="off" value="' + v(f[k]) + '">', help); };
+      h += row(box('gfDate', 'Date', '<input type="date" id="gfDate" data-gf="gift_date" style="width:auto" value="' + v(f.gift_date) + '">') + who('gfDonor', 'donor', 'Donor', t === 'Entity' ? 'Who gave the interest. Click the box to see the owners in the ledger.' : '') + who('gfDonee', 'donee', 'Donee', t === 'Entity' ? 'Who received it. Enter one donee for each gift; Save & Add Another keeps the rest of the form.' : '')) +
+        names('gfDonorNames', t === 'Entity' && hold.length ? hold.map(function (x) { return x.name; }) : hhn) + names('gfDoneeNames', hold.map(function (x) { return x.name; }).concat(hhn));
+      var val = function (label) { return txt('gfVal', 'value', label || 'Value', 130, '', true); }, src = sel('gfSrc', 'value_source', 'Value Source', EST_SRC, ''), basis = txt('gfBasis', 'adjusted_basis', 'Adjusted Basis', 130, 'The donor\u2019s adjusted basis in what was given, which carries over to the donee.', true), desc = txt('gfDesc', 'description', 'Description', 320, t === 'Other' ? '' : 'Leave it empty and it is written from the boxes above.');
+      if (t === 'Cash') h += row(val('Amount') + sel('gfPaid', 'd:paid_by', 'Paid By', GF_PAID.map(function (x) { return [x, x]; }), '') + txt('gfChk', 'd:check_no', 'Check No.', 90) + sel('gfAcct', 'account_id', 'Paid From', accts(function (a) { return ['bank', 'cash', 'investment'].indexOf(a.kind) >= 0; }), 'Not Chosen')) + row(desc);
+      else if (t === 'Entity') { var w = olWords(e), ws = gfWholes(f);
+        h += row(sel('gfClass', 'interest_class', 'Class', [['Voting', 'Voting'], ['NonVoting', 'Non-Voting']]) + txt('gfQty', 'quantity', w.qty + ' Given' + (w.pct ? ' (%)' : ''), 150, w.pct ? 'In percent of the whole entity, not of the donor\u2019s interest: for .5938% type .5938.' : 'The number given.', true)) +
+          row(sel('gfWholeFrom', 'wholeFrom', 'Value the Entity From', ws.map(function (x) { return [x[0], x[1] + ' (' + money(x[2]) + ')']; }).concat([['typed', 'A Figure I Type']]), null, 'The balance sheet is the accounts assigned to this entity as they stand now, the same figure the ledger\u2019s Holdings uses.') + txt('gfWhole', 'whole_value', 'Value of Whole Entity', 150, '', true) + txt('gfDisc', 'discount_percent', 'Discount (%)', 90, 'Filled in from the discount kept for the donor on Holdings From the Ledger, if there is one. The Total Entity Value in Entity Details already has any marketability discount taken out.', true)) +
+          row(val() + src + basis) + row(desc) +
+          '<label class="inline" style="display:flex;gap:6px;align-items:center;font-weight:400;margin-bottom:6px" data-help="Adds two entries to the entity\u2019s Ownership Ledger, a surrender by the donor and an issue to the donee, and brings Principals into line. Changing or deleting the gift changes or removes them."><input type="checkbox" id="gfPost" data-gf="post" style="width:auto"' + (f.post ? ' checked' : '') + (gfLedOk(f) && !gfLedOk(f).rows.length ? ' disabled' : '') + '> Record in the Ownership Ledger and Update Principals</label>'; }
+      else if (t === 'Land') h += row(sel('gfAcct', 'account_id', 'Property', accts(function (a) { return a.kind === 'asset' && a.subtype === 'real_property'; }), 'Not in These Books', 'The Real Property accounts in this client\u2019s books. The gift does not change the account.') + txt('gfQty', 'quantity', 'Interest Given (%)', 110, '100 for the whole property.', true) + txt('gfWhole', 'whole_value', 'Value of Whole Property', 150, 'Filled in from the account\u2019s balance.', true) + txt('gfDisc', 'discount_percent', 'Discount (%)', 90, 'For an undivided interest, if one is taken.', true)) +
+        row(val() + src + basis) + row(txt('gfCounty', 'd:county', 'County', 140) + txt('gfDeed', 'd:recording_no', 'Deed Recording No.', 160)) + '<div style="margin-bottom:8px"><label for="gfLegal">Legal Description</label><textarea id="gfLegal" data-gf="d:legal" rows="3" style="width:100%;max-width:760px">' + v(D.legal) + '</textarea></div>' + row(desc);
+      else if (t === 'Securities') h += row(txt('gfSec', 'd:security', 'Security', 220) + txt('gfQty', 'quantity', 'Number of Shares', 120, '', true) + txt('gfPrice', 'd:price', 'Price Per Share', 110, 'For a listed stock, the average of the day\u2019s high and low on the date of the gift.', true) + sel('gfAcct', 'account_id', 'Given From', accts(function (a) { return a.kind === 'investment'; }), 'Not Chosen')) + row(val() + src + basis) + row(desc);
+      else h += row(desc + val() + src + basis); }
+    h += '<div id="gfNotes" class="muted" style="font-size:13px;margin-bottom:8px">' + gfNotes(f) + '</div>' +
+      (t && (t !== 'Entity' || e) ? '<button type="submit" class="primary" id="giftSave">Save</button> ' + (f.id ? '' : '<button type="button" id="giftMore" data-help="Saves this gift and keeps the form open for the next donee, with the date, donor and values as they are.">Save &amp; Add Another</button> ') : '') + '<button type="button" id="giftCancel">Cancel</button><div id="giftMsg" role="alert" style="color:var(--neg);margin-top:6px">' + esc(f.err || '') + '</div></form>';
+    return h; }
+  function gfPaint() { var b = $('giftFormBox'); if (!b || !uc.gForm) return; var on = document.activeElement && b.contains(document.activeElement) ? document.activeElement.id : ''; b.innerHTML = gfHtml(); gfWire(); if (on && $(on)) $(on).focus(); }
+  // puts figures worked out by gfFill into their boxes without redrawing the box being typed in
+  function gfShow(f) { [['gfVal', 'value'], ['gfWhole', 'whole_value'], ['gfDisc', 'discount_percent'], ['gfClass', 'interest_class'], ['gfWholeFrom', 'wholeFrom']].forEach(function (x) { var i = $(x[0]); if (i && i !== document.activeElement) i.value = f[x[1]] == null ? '' : f[x[1]]; }); if ($('gfNotes')) { $('gfNotes').innerHTML = gfNotes(f); gfUseWire(f); } }
+  function gfUseWire(f) { if ($('gfUse')) $('gfUse').onclick = function () { f.valTyped = false; gfFill(f); gfShow(f); }; }
+  async function gfLandFill(f) { var id = f.account_id, a = gfAcct(id); if (!a) return; f.whole_value = Number(a.balance) || ''; if (f.quantity == null || f.quantity === '') f.quantity = 100; gfFill(f); gfPaint();
+    var r = await Promise.all([sb.from('account_real_property').select('*').eq('account_id', id), sb.from('account_parcel').select('*').eq('account_id', id).order('sort_order')]); if (uc.gForm !== f || f.account_id !== id) return;
+    var p = (r[0].data || [])[0] || {}, pc = r[1].data || [], one = function (k) { return pc.map(function (x) { return x[k]; }).filter(function (x, i, all) { return x && all.indexOf(x) === i; }).join(', '); };
+    f.details.county = p.county || one('county') || ''; f.details.legal = p.legal_description || pc.filter(function (x) { return x.legal_description; }).map(function (x) { return pc.length > 1 ? x.name + ': ' + x.legal_description : x.legal_description; }).join('\n') || ''; gfPaint(); }
+  function gfWire() { var fm = $('giftForm'), f = uc.gForm; if (!fm || !f) return; gfUseWire(f);
+    $('giftCancel').onclick = function () { uc.gForm = null; uc.gLed = null; drawEntities(); };
+    var read = function (ev) { var i = ev.target, k = i && i.dataset && i.dataset.gf; if (!k || uc.gForm !== f) return; var x = i.type === 'checkbox' ? i.checked : i.value, was = k.indexOf('d:') === 0 ? f.details[k.slice(2)] : f[k];
+      if (String(was == null ? '' : was) === String(x)) return; f.err = ''; if ($('giftMsg')) $('giftMsg').textContent = '';
+      if (k.indexOf('d:') === 0) f.details[k.slice(2)] = x; else f[k] = x;
+      if (k === 'gift_type') { f.account_id = null; f.quantity = ''; f.whole_value = ''; f.discount_percent = ''; f.wholeTyped = f.discTyped = false; if (was) f.valTyped = !!(f.id && f.value !== '' && f.value != null); if (x === 'Entity') { f.post = null; if (f.entity_id) gfLoad(f); } gfPaint(); return; }
+      if (k === 'entity_id') { uc.gLed = null; f.interest_class = null; f.wholeTyped = f.discTyped = f.valTyped = false; f.wholeFrom = ''; if (!f.id || f.post === false) f.post = null; gfPaint(); gfLoad(f); return; }
+      if (k === 'account_id') { if (f.gift_type === 'Land' && x) { f.valTyped = false; gfLandFill(f); } else gfShow(f); return; }
+      if (k === 'wholeFrom') { f.wholeTyped = x === 'typed'; if (x === 'typed' && $('gfWhole')) $('gfWhole').focus(); }
+      if (k === 'whole_value') { f.wholeTyped = true; f.wholeFrom = 'typed'; }
+      if (k === 'discount_percent') f.discTyped = true;
+      if (k === 'value') f.valTyped = String(x).trim() !== '';
+      if (k === 'donor' && f.gift_type === 'Entity' && !f.id) { var H = gfHolding(f); if (H && H.list.length && !H.at) f.interest_class = H.list[0].cls; }
+      gfFill(f); gfShow(f); };
+    fm.oninput = read; fm.onchange = read;
+    fm.onsubmit = function (ev) { ev.preventDefault(); gfSave(f, false); }; if ($('giftMore')) $('giftMore').onclick = function () { gfSave(f, true); }; }
+  // Checks the form and returns what is to be saved, or throws { m: message, id: box }
+  function gfVals(f) { var bad = function (m, id) { throw { m: m, id: id }; }, D = f.details || {}, t = f.gift_type, s = function (x) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim() || null; };
+    var num = function (x, label, id, max, dp) { var n = gfNum(x); if (n == null) return null; if (isNaN(n) || n < 0 || (max && n > max)) bad(label + (max ? ' needs to be a number from 0 to ' + max + '.' : ' needs to be a number.'), id); var p = Math.pow(10, dp || 2); return Math.round(n * p) / p; };
+    var e = t === 'Entity' ? gfEnt(f.entity_id) : null, o = { gift_type: t, gift_date: f.gift_date || null, donor: s(f.donor), donee: s(f.donee), value: num(f.value, t === 'Cash' ? 'Amount' : 'Value', 'gfVal'), value_source: t === 'Cash' ? null : f.value_source || null, adjusted_basis: t === 'Cash' ? null : num(f.adjusted_basis, 'Adjusted Basis', 'gfBasis'),
+      entity_id: null, account_id: null, interest_class: null, quantity: null, whole_value: null, discount_percent: null, details: {} }, keep = function (ks) { ks.forEach(function (k) { var x = k === 'legal' ? String(D[k] || '').trim() : s(D[k]); if (x) o.details[k] = x; }); };
+    if (t === 'Entity') { if (!e) bad('Choose the entity.', 'gfEnt'); var pc = olWords(e).pct; o.entity_id = e.id; o.interest_class = f.interest_class || 'Voting'; o.quantity = num(f.quantity, olWords(e).qty + ' Given', 'gfQty', pc ? 100 : 0, 6); if (!o.quantity) bad('Enter the ' + olWords(e).qty.toLowerCase() + ' given.', 'gfQty');
+      o.whole_value = num(f.whole_value, 'Value of Whole Entity', 'gfWhole'); o.discount_percent = num(f.discount_percent, 'Discount', 'gfDisc', 100, 4); o.details.whole_from = f.wholeFrom || 'typed'; }
+    if (t === 'Land') { o.account_id = f.account_id || null; o.quantity = num(f.quantity, 'Interest Given', 'gfQty', 100, 6); o.whole_value = num(f.whole_value, 'Value of Whole Property', 'gfWhole'); o.discount_percent = num(f.discount_percent, 'Discount', 'gfDisc', 100, 4); keep(['county', 'recording_no', 'legal']); }
+    if (t === 'Cash') { o.account_id = f.account_id || null; keep(['paid_by', 'check_no']); if (!o.value) bad('Enter the amount.', 'gfVal'); }
+    if (t === 'Securities') { o.account_id = f.account_id || null; o.quantity = num(f.quantity, 'Number of Shares', 'gfQty', 0, 6); num(D.price, 'Price Per Share', 'gfPrice'); keep(['security', 'price']); if (!o.details.security) bad('Enter the security.', 'gfSec'); }
+    o.description = s(f.description) || gfDesc(f) || null;
+    if (t === 'Other' ? !o.donee && !o.description : !o.donee) bad(t === 'Other' ? 'Enter who received the gift or what it was.' : 'Enter the donee.', 'gfDonee');
+    if (t === 'Land' && !o.description && !o.details.legal) bad('Choose the property, or describe it.', 'gfDesc');
+    return o; }
+  // The two owners a gift moves an interest between, as the ledger knows them, or throws when the ledger could not take the gift
+  function gfLedger(f, o) { var bad = function (m, id) { throw { m: m, id: id }; }, H = gfHolding(f), e = gfEnt(o.entity_id), u = olWords(e).pct ? '%' : '';
+    if (!o.gift_date) bad('Enter the date, which the ledger entries need.', 'gfDate'); if (!o.donor) bad('Enter the donor, which the ledger entries need.', 'gfDonor');
+    if (!H.at) bad(o.donor + ' has no ' + (o.interest_class === 'NonVoting' ? 'Non-Voting' : 'Voting') + ' holding in the ledger. Choose an owner from the list, or untick the ledger box.', 'gfDonor');
+    if (o.quantity > H.at.q + 0.0000005) bad(H.at.name + ' holds ' + gfQty(H.at.q) + u + ' in the ledger, which is less than the ' + gfQty(o.quantity) + u + ' given.', 'gfQty');
+    var to = gfHolders(f).filter(function (h) { return h.name === o.donee || h.row.owner_name === o.donee || h.key === ownIdent(o.donee); })[0], tc = to ? ownRowCon(to.row) : ownFind(o.donee), dc = ownRowCon(H.at.row);
+    if (to && to.key === H.at.key) bad('The donor and the donee are the same owner.', 'gfDonee');
+    if (!to && !tc && !OWN_ORG.test(o.donee) && /[,;&]|\band\b/i.test(o.donee)) bad('Enter one donee for each gift, so each gets a ledger entry. Save & Add Another keeps the rest of the form.', 'gfDonee');
+    return { donor: H.at.row.owner_name, donor_contact: dc ? dc.id : null, donee: to ? to.row.owner_name : o.donee, donee_contact: tc ? tc.id : null }; }
+  // Principals follow the ledger after a gift, the same way they do after a ledger entry
+  async function gfSync(eid, touched) { var e = gfEnt(eid); if (!e) return ''; var r = await sb.from('entity_owner_txn').select('*').eq('entity_id', eid).order('txn_date'); if (r.error) return ' Principals were not updated: ' + fail(r.error);
+    ol = { ent: eid, rows: r.data || [], ok: true, edit: null, msg: '' }; var m = await olSync(e, touched), d = document.createElement('div'); d.innerHTML = m; return /notice ok/.test(m) ? ' The ledger and Principals were updated.' : m ? ' ' + d.textContent : ' The ledger was updated.'; }
+  async function gfSyncAll(moved) { var say = ''; for (var id in moved) say += await gfSync(id, moved[id]); return say; }
+  function gfMoved(gid) { var m = {}; ((uc.gLinks || {})[gid] || []).forEach(function (x) { (m[x.entity_id] = m[x.entity_id] || []).push(x.owner_name); }); return m; }
+  async function gfDone(msg) { uc.msg = msg; uc.msgAt = Date.now(); await ucLoad2(); await reloadEntities(); }
+  async function gfSave(f, more) { if (f.busy) return; var say = function (x) { f.err = x.m || fail(x); if ($('giftMsg')) $('giftMsg').textContent = f.err; if (x.id && $(x.id)) $(x.id).focus(); }, o, led = null; f.err = ''; f.busy = true;
+    [].slice.call(document.querySelectorAll('#giftSave, #giftMore')).forEach(function (b) { b.disabled = true; });
+    try { o = gfVals(f);
+      if (f.gift_type === 'Entity' && f.post) { var r0 = await sb.from('entity_owner_txn').select('*').eq('entity_id', o.entity_id).order('txn_date'); if (r0.error) throw r0.error;   // the ledger as it stands now, in case it changed while the form was open
+        if (!gfLedOk(f)) throw { m: 'The ledger is still being read. Try again in a moment.' }; uc.gLed.rows = r0.data || []; led = gfLedger(f, o); }
+      o.id = f.id || newId(); var moved = gfMoved(o.id), r = await sb.rpc('gift_save', { p_gift: o, p_ledger: led }); if (r.error) throw r.error; }
+    catch (x) { f.busy = false; [].slice.call(document.querySelectorAll('#giftSave, #giftMore')).forEach(function (b) { b.disabled = false; }); say(x); return; }
+    if (led) moved[o.entity_id] = (moved[o.entity_id] || []).concat([led.donor, led.donee]);
+    var note; try { note = await gfSyncAll(moved); } catch (x2) { note = ' Principals were not updated: ' + fail(x2); }
+    var nx = null; if (more) { nx = Object.assign({}, f, { id: null, busy: false, err: '', donee: '', details: Object.assign({}, f.details) }); delete nx.details.check_no; delete nx.id; }
+    uc.gForm = nx; await gfDone('Gift saved.' + note); if (nx && nx.gift_type === 'Entity') await gfLoad(nx); if (nx && $('gfDonee')) $('gfDonee').focus(); }
+  async function gfDelete(id) { var n = ((uc.gLinks || {})[id] || []).length; if (!await uiConfirm(n ? 'Delete this gift and the ledger entries it made? The interest goes back to the donor in the ledger and under Principals. This cannot be undone.' : 'Delete this gift? This cannot be undone.')) return;
+    var moved = gfMoved(id), r = await sb.rpc('gift_delete', { p_id: id }); if (r.error) { uiAlert(fail(r.error)); return; }
+    var note = await gfSyncAll(moved); uc.gForm = null; await gfDone('Gift deleted.' + note); }
   // Opens one contact's record on the Contacts page, from anywhere in the app.
   // A name shown on a page is a link to its record: the contact, or the entity when the owner is one of the entities.
   function nameLink(r, text) { if (typeof r === 'string') r = { owner_name: r }; var t = esc(text == null ? r.owner_name : text);
@@ -2335,10 +2495,11 @@ def convert(text, opts_json='{}'):
     if ($('ucPrinEdit')) $('ucPrinEdit').onclick = function () { var d = document.querySelector('#entDetail details[data-sec="own"]'); if (d) { d.open = true; try { d.scrollIntoView({ block: 'start' }); } catch (e9) { } var f = $('ownName'); if (f) (f._ta || f).focus(); } };
     if ($('hhAdd')) $('hhAdd').onclick = function () { uc.hForm = !uc.hForm; drawEntities(); if ($('hhName')) $('hhName').focus(); };
     $('matAdd').onclick = function () { uc.mForm = uc.mForm && !uc.mForm.id ? null : { status: 'Open' }; drawEntities(); if ($('matNum')) $('matNum').focus(); };
-    if ($('giftAdd')) { $('giftAdd').onclick = function () { uc.gForm = uc.gForm && !uc.gForm.id ? null : {}; drawEntities(); if ($('gfDate')) $('gfDate').focus(); };
-      Array.prototype.forEach.call(document.querySelectorAll('[data-gift-edit]'), function (b) { b.onclick = function () { uc.gForm = Object.assign({}, uc.gifts.filter(function (g) { return g.id === b.dataset.giftEdit; })[0]); drawEntities(); if ($('gfDate')) $('gfDate').focus(); }; });
-      Array.prototype.forEach.call(document.querySelectorAll('[data-gift-del]'), function (b) { b.onclick = async function () { if (!await uiConfirm('Delete this gift? This cannot be undone.')) return; var r = await sb.from('gift').delete().eq('id', b.dataset.giftDel); if (r.error) { uiAlert(fail(r.error)); return; } uc.gForm = null; await again('Gift deleted.'); }; });
-      if ($('giftForm')) { $('giftCancel').onclick = function () { uc.gForm = null; drawEntities(); };
+    if ($('giftAdd')) { $('giftAdd').onclick = function () { uc.gForm = uc.gForm && !uc.gForm.id ? null : {}; drawEntities(); var g1 = $('gfType') || $('gfDate'); if (g1) g1.focus(); };
+      Array.prototype.forEach.call(document.querySelectorAll('[data-gift-edit]'), function (b) { b.onclick = function () { var g0 = uc.gifts.filter(function (g) { return g.id === b.dataset.giftEdit; })[0]; uc.gForm = uc.gift2 ? gfOpen(g0) : Object.assign({}, g0); drawEntities(); if ($('gfDate')) $('gfDate').focus(); }; });
+      Array.prototype.forEach.call(document.querySelectorAll('[data-gift-del]'), function (b) { b.onclick = async function () { if (uc.gift2) { gfDelete(b.dataset.giftDel); return; } if (!await uiConfirm('Delete this gift? This cannot be undone.')) return; var r = await sb.from('gift').delete().eq('id', b.dataset.giftDel); if (r.error) { uiAlert(fail(r.error)); return; } uc.gForm = null; await again('Gift deleted.'); }; });
+      if (uc.gift2) gfWire();
+      else if ($('giftForm')) { $('giftCancel').onclick = function () { uc.gForm = null; drawEntities(); };
         $('giftForm').oninput = $('giftForm').onchange = function () { if (!uc.gForm) return; uc.gForm.gift_date = $('gfDate').value; uc.gForm.donor = $('gfDonor').value; uc.gForm.donee = $('gfDonee').value; uc.gForm.description = $('gfDesc').value; uc.gForm.value = $('gfVal').value; uc.gForm.value_source = $('gfSrc').value; uc.gForm.adjusted_basis = $('gfBasis').value; };   // typing survives a redraw
         $('giftForm').onsubmit = async function (ev) { ev.preventDefault(); var amt = function (id, label) { var t = $(id).value.replace(/[$,\s]/g, ''); if (!t) return null; var n = Number(t); if (!isFinite(n) || n < 0) throw new Error(label + ' needs to be a number.'); return Math.round(n * 100) / 100; }, vals;
           try { vals = { gift_date: $('gfDate').value || null, donor: $('gfDonor').value.trim() || null, donee: $('gfDonee').value.trim() || null, description: $('gfDesc').value.trim() || null, value: amt('gfVal', 'Value'), value_source: $('gfSrc').value || null, adjusted_basis: amt('gfBasis', 'Adjusted Basis') }; } catch (e1) { uc.gForm.err = e1.message; $('giftMsg').textContent = e1.message; return; }
@@ -3359,7 +3520,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '431';
+  var APP_VERSION = '432';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -6391,7 +6552,7 @@ def convert(text, opts_json='{}'):
   var NAME_LOOK = { ownNew: { single: true }, ppName: { single: true }, olOwner: { single: true, extraLabel: 'Principals and Names in This Ledger' }, gfDonor: {}, gfDonee: {}, eoAtty: { single: true }, edDn: { single: true }, cnCompany: { single: true },
     eoPerson: { single: true, onPick: function (c) { var sal = $('eoSalut'); if (!c || !sal || sal.value.trim()) return; var v = c.salutation || c.preferred_name || c.first_name || ''; if (v) { sal.value = v; sal.dispatchEvent(new Event('change', { bubbles: true })); } } } };
   var nameLookWire = function (ev) { var el = ev.target, o = el && el.id && NAME_LOOK[el.id]; if (!o || el.dataset.nl) return; el.dataset.nl = '1';
-    var opts = Object.assign({}, o); if (el.list) { opts.extra = [].slice.call(el.list.options).map(function (x) { return x.value; }).filter(Boolean); el.removeAttribute('list'); }
+    var opts = Object.assign({}, o); if (el.dataset.nlSingle) opts.single = true; if (el.list) { opts.extra = [].slice.call(el.list.options).map(function (x) { return x.value; }).filter(Boolean); el.removeAttribute('list'); }
     try { wireNameLookup(el, opts); } catch (e) { return; }
     if (ev.type === 'input') el.dispatchEvent(new Event('input', { bubbles: true })); };   // a box redrawn while it had the focus is wired on its first keystroke, which is then looked up
   document.addEventListener('focusin', nameLookWire); document.addEventListener('input', nameLookWire, true);

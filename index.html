@@ -3539,7 +3539,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '436';
+  var APP_VERSION = '437';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -8268,6 +8268,7 @@ def convert(text, opts_json='{}'):
         if (e.isNew && e.leapCard) { vals.source_system = 'LEAP'; vals.source_key = 'leap:' + e.leapCard + '|' + r.id; }
         if (e.leapCardObj && (e.isNew || !r.leap_card_guid)) Object.assign(vals, leapIds(e.leapCardObj));
         must(e.isNew ? await sb.from('contact').insert(Object.assign({ id: r.id, source_system: 'FinanceApp' }, vals)) : await sb.from('contact').update(vals).eq('id', r.id));
+        if (r.entity_id) { try { await loadEntities(); drawSidebar(); } catch (eEnt) { /* the entity list catches up on the next reload */ } }   // the entity this contact stands for takes the same name, kind and EIN
         if (con.more && $('cnSsn4')) { var had4 = (con.priv[r.id] || {}).ssn_last4 || '', want4 = ind ? s4 : ''; if (want4 !== had4) { if (want4) await hdPut('contact_private', 'contact_id', r.id, { ssn_last4: want4 }, function (x) { if (x.error) throw x.error; return x; }); else must(await sb.from('contact_private').delete().eq('contact_id', r.id)); } }
         // addresses
         var keepA = {}, liveA = e.addrs.filter(function (a) { return a.street1 || a.street2 || a.po_box || a.city || a.state || a.zip; });
@@ -8441,7 +8442,7 @@ def convert(text, opts_json='{}'):
       var bits = []; (r.results || []).forEach(function (x) { if (x.op === 'batch' && x.result) { var b = x.result, sk = Number(b.skipped_split || 0) + Number(b.skipped_transfer || 0) + Number(b.skipped_investment || 0); bits.push(Number(b.category_changed || 0) + Number(b.transfers_changed || 0) + ' recategorized' + (sk ? ', ' + sk + ' left alone (splits, transfers or investment entries)' : '')); } });
       var left = Object.keys(p.skip).map(function (i) { return Number(i) + 1; }).sort(function (a, b) { return a - b; });
       p.note = Number(r.applied || 0) + (Number(r.applied) === 1 ? ' change made' : ' changes made') + (bits.length ? ': ' + bits.join('; ') : '') + '.' + (left.length ? ' Left out by the owner: change' + (left.length === 1 ? ' ' : 's ') + left.join(', ') + ' of ' + p.changes.length + '.' : '');
-      p.busy = false; askStore.saveSoon(); drawAsk(); try { if ((p.changes || []).some(function (c) { return /^(entity|principal)_/.test(c.op || ''); })) await reloadEntities(); if ((p.changes || []).some(function (c) { return /^(contact|entity)_/.test(c.op || ''); })) { await loadContacts(); try { await ucLoad2(); } catch (e8) { } if (view === 'contacts') drawContacts(); } } catch (e9) { /* the screen catches up on the next reload */ } try { await refreshAfterChange(); } catch (e2) { /* the changes are made; the screen catches up on the next reload */ } }
+      p.busy = false; askStore.saveSoon(); drawAsk(); try { if ((p.changes || []).some(function (c) { return /^(entity|principal|contact)_/.test(c.op || ''); })) await reloadEntities(); if ((p.changes || []).some(function (c) { return /^(contact|entity)_/.test(c.op || ''); })) { await loadContacts(); try { await ucLoad2(); } catch (e8) { } if (view === 'contacts') drawContacts(); } } catch (e9) { /* the screen catches up on the next reload */ } try { await refreshAfterChange(); } catch (e2) { /* the changes are made; the screen catches up on the next reload */ } }
     catch (e) { p.busy = false; var t = fail(e); p.err = /ai_apply/.test(t) && /find|exist|schema/i.test(t) ? 'Applying changes needs the Claude Changes database step, which has not been run yet.' : t.replace(/^ERROR:\s*/, '').replace(/\s*CONTEXT:[\s\S]*$/, ''); drawAsk(); }
   }
   function askFilesPaint() {
@@ -9496,7 +9497,7 @@ def convert(text, opts_json='{}'):
       if ($('edArDue')) { if (rs.error || !('annual_report_due' in srow)) off($('edArDue')); else wire($('edArDue'), srow.annual_report_due || '', 'Annual Report Due', null, function (v) { return sb.from('entity').update({ annual_report_due: v || null }).eq('id', e.id); }); }
       if (rt.error) off($('edEin')); else wire($('edEin'), trow.ein || '', 'EIN',
         function (v) { if (!v) return ''; var d = v.replace(/\D/g, ''); if (d.length !== 9) { note(''); $('edErr').textContent = 'An EIN has nine digits, such as 12-3456789.'; return false; } return d.slice(0, 2) + '-' + d.slice(2); },
-        async function (v) { var u = hasTax ? await sb.from('entity_tax').update({ ein: v, updated_at: new Date().toISOString() }).eq('entity_id', e.id) : await sb.from('entity_tax').insert({ entity_id: e.id, ein: v }); if (!u.error) hasTax = true; return u; });
+        async function (v) { var u = hasTax ? await sb.from('entity_tax').update({ ein: v, updated_at: new Date().toISOString() }).eq('entity_id', e.id) : await sb.from('entity_tax').insert({ entity_id: e.id, ein: v }); if (!u.error) { hasTax = true; if (ent.conLoaded) loadContacts(); } return u; });
       if ($('edSos').disabled || $('edEin').disabled) note(($('edSos').disabled && $('edEin').disabled ? 'These boxes need' : $('edEin').disabled ? 'The EIN needs' : 'The Secretary of State ID needs') + ' the Entity EIN database step.'); })();
     if ($('edSosGo')) $('edSosGo').onclick = function () { $('edErr').textContent = ''; sosShow(($('edName') && $('edName').value) || e.name, 'e:' + e.id, 'edSosGoMsg'); };
     $('edClose').onclick = function () { if (bs.open === e.id) bs.open = null; ent.open = null; own.open = null; drawEntities(); };

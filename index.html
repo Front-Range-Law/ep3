@@ -3359,7 +3359,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '422';
+  var APP_VERSION = '423';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -9326,8 +9326,8 @@ def convert(text, opts_json='{}'):
   function famBuild() { var by = {}; (con.list || []).forEach(function (c) { by[c.id] = c; }); var hh = (uc.hh || []).slice().sort(function (a, b) { return (a.sort_order || 0) - (b.sort_order || 0); });
     var core = hh.filter(function (m) { return m.role === 'Client' || m.role === 'Spouse'; }), coreIds = core.map(function (m) { return m.contact_id; }), isCore = function (id) { return coreIds.indexOf(id) >= 0; };
     var cat = {}; ((con.codes || {}).RelTypeCode || []).forEach(function (c) { cat[c.code] = c.category || ''; });
-    var fam = {}, other = {}, short = function (id) { var c = by[id]; return c ? (c.salutation || c.preferred_name || c.first_name || conLabel(c)) : ''; };
-    var put = function (bag, key, id, code, whose, former) { if (!id || isCore(id)) return; var g = bag[key] = bag[key] || {}, x = g[id] = g[id] || { id: id, codes: [], whose: [], former: true }; if (x.codes.indexOf(code) < 0) x.codes.push(code); if (whose && x.whose.indexOf(whose) < 0) x.whose.push(whose); if (!former) x.former = false; };
+    var fam = {}, other = {}, short = function (id) { var c = by[id]; return c ? (c.short_name || c.salutation || c.preferred_name || c.first_name || conLabel(c)) : ''; };
+    var put = function (bag, key, id, code, whose, former) { if (!id || isCore(id)) return; var g = bag[key] = bag[key] || {}, x = g[id] = g[id] || { id: id, codes: [], whose: [], pairs: [], former: true }; if (x.codes.indexOf(code) < 0) x.codes.push(code); if (whose && !x.pairs.some(function (p) { return p.code === code && p.whose === whose; })) x.pairs.push({ code: code, whose: whose }); if (whose && x.whose.indexOf(whose) < 0) x.whose.push(whose); if (!former) x.former = false; };
     var famKey = function (code) { for (var i = 0; i < FAM_GROUPS.length; i++) if (FAM_GROUPS[i][1].indexOf(code) >= 0) return FAM_GROUPS[i][0]; return 'Other Family'; };
     // relationships entered on either contact: "A is the X of B"
     (con.rels || []).forEach(function (r) { var a = r.contact_id_a, b = r.contact_id_b, code = r.rel_type_code, former = r.is_current === false, c = cat[code] || (FAM_BACK[code] ? 'Family' : '');
@@ -9342,6 +9342,8 @@ def convert(text, opts_json='{}'):
         if (code === 'SPSE' && (a === kid || b === kid)) { var sp = a === kid ? b : a; if (!isCore(sp) && !u.some(function (x) { return x.id === sp; })) u.push({ id: sp, code: 'SPSE' }); }
         else if ((code === 'CHLD' || code === 'STCH') && b === kid && !u.some(function (x) { return x.id === a; })) u.push({ id: a, code: code });
         else if ((code === 'PRNT' || code === 'STPR') && a === kid && !isCore(b) && !u.some(function (x) { return x.id === b; })) u.push({ id: b, code: code === 'PRNT' ? 'CHLD' : 'STCH' }); }); });
+    Object.keys(under).forEach(function (kid) { var sps = under[kid].filter(function (u) { return u.code === 'SPSE'; }).map(function (u) { return u.id; });
+      under[kid].forEach(function (u) { if (u.code === 'SPSE') { u.of = [kid]; return; } u.of = [kid].concat(sps.filter(function (sp) { return (con.rels || []).some(function (r) { return r.is_current !== false && ((r.contact_id_a === u.id && r.contact_id_b === sp && r.rel_type_code === 'CHLD') || (r.contact_id_a === sp && r.contact_id_b === u.id && r.rel_type_code === 'PRNT')); }); })); }); });
     // A child's household is the child, then the spouse, then their children. Anyone shown inside a household is not repeated further down,
     // and an in-law or grandchild not yet tied to one of the children is listed apart, where they can be placed.
     var nested = {}; Object.keys(under).forEach(function (k) { under[k].forEach(function (u) { nested[u.id] = 1; }); });
@@ -9354,9 +9356,14 @@ def convert(text, opts_json='{}'):
   function famPlace(id) { var a = (con.addrs || []).filter(function (x) { return x.contact_id === id && x.is_active !== false; }).sort(function (x, y) { return (y.is_primary ? 1 : 0) - (x.is_primary ? 1 : 0); })[0]; return a ? [a.city, a.state].filter(Boolean).join(', ') : ''; }
   function famRow(F, x, indent, relText) { var c = F.by[x.id]; if (!c) return ''; var gone = c.is_deceased || c.dod, ph = bestPhone(c) || c.phone_mobile || '', em = bestEmail(c);
     return '<tr' + (indent ? ' class="fam-sub"' : '') + '><td' + (indent ? ' style="padding-left:30px"' : '') + '><a href="#" data-con-go="' + esc(c.id) + '">' + (indent && x.code !== 'SPSE' ? '' : '<strong>') + esc(conLabel(c)) + (indent && x.code !== 'SPSE' ? '' : '</strong>') + '</a>' + (gone ? ' <span class="muted" style="font-size:13px">Deceased' + (c.dod ? ' ' + fmtDate(c.dod) : '') + '</span>' : '') + (x.former ? ' <span class="muted" style="font-size:13px">Former</span>' : '') + '</td><td>' + relText + '</td><td>' + (c.dob ? fmtDate(c.dob) : '') + '</td><td class="num">' + esc(famAge(c)) + '</td><td>' + (ph ? '<a href="tel:' + esc(String(ph).replace(/[^0-9+]/g, '')) + '">' + esc(ph) + '</a>' : '') + '</td><td>' + (em ? '<a href="mailto:' + esc(em) + '">' + esc(em) + '</a>' : '') + '</td><td>' + esc(famPlace(c.id)) + '</td></tr>'; }
-  function famRel(F, x) { var c = F.by[x.id] || {}, words = x.codes.map(function (code) { if (!code) return ''; if (code.charAt(0) === '~') return (x.whose.map(F.short).join(' & ') || 'The Client') + ': ' + codeLabel('RelTypeCode', code.slice(1)); return relWord(code, c.gender); }).filter(Boolean);
-    var whose = x.codes.some(function (code) { return code && code.charAt(0) !== '~'; }) && F.core.length > 1 && x.whose.length && x.whose.length < F.core.length ? ' <span class="muted" style="font-size:13px">of ' + esc(x.whose.map(F.short).join(' & ')) + '</span>' : '';
-    return esc(words.join(', ')) + whose; }
+  function famOf(F, ids) { return ids && ids.length ? ' <span class="muted" style="font-size:13px">of ' + esc(ids.map(F.short).join(' & ')) + '</span>' : ''; }
+  // The relationship in words, with whose it is: Son of Ron & Becky; for a stepchild, Son of Becky only.
+  function famRel(F, x) { var c = F.by[x.id] || {}, order = function (ids) { return F.coreIds.filter(function (id) { return ids.indexOf(id) >= 0; }); };
+    var codes = x.codes.filter(Boolean), kin = codes.filter(function (code) { return code.charAt(0) !== '~'; });
+    if (kin.indexOf('CHLD') >= 0) kin = kin.filter(function (code) { return code !== 'STCH'; });
+    var parts = kin.map(function (code) { return esc(relWord(code, c.gender)) + famOf(F, order(x.pairs.filter(function (p) { return p.code === code; }).map(function (p) { return p.whose; }))); });
+    codes.filter(function (code) { return code.charAt(0) === '~'; }).forEach(function (code) { parts.push(esc((order(x.pairs.filter(function (p) { return p.code === code; }).map(function (p) { return p.whose; })).map(F.short).join(' & ') || 'The Client') + ': ' + codeLabel('RelTypeCode', code.slice(1)))); });
+    return parts.join(', '); }
   async function drawFamily() { var main = $('main'); if (view !== 'family' || !main) return; var head = '<h2>Family &amp; Relationships</h2><div class="sub">The client\'s family, children first, and then everyone else tied to the client by a relationship. Names open the contact, where relationships are added and changed.</div>';
     if (!uc.cur) { main.innerHTML = head + '<div class="empty">Open a client to see its family and relationships.</div>'; return; }
     if (!(con.list || []).length || !con.rels) { main.innerHTML = head + '<div class="empty">Reading the contacts.</div>'; try { await loadContacts(); } catch (e) { main.innerHTML = head + '<div class="notice">' + esc(fail(e)) + '</div>'; return; } if (view !== 'family') return; }
@@ -9367,7 +9374,7 @@ def convert(text, opts_json='{}'):
     var nFam = 0, fh = ''; FAM_GROUPS.forEach(function (g) { var L = list(F.fam, g[0]); if (!L.length) return; nFam += L.length;
       var canPlace = (g[0] === FAM_GROUPS[1][0] || g[0] === 'Grandchildren') && F.kidIds.length, kidOpts = canPlace ? F.kidIds.map(function (id) { return F.by[id]; }).filter(Boolean).sort(function (a, b) { return String(a.dob || '9999').localeCompare(String(b.dob || '9999')); }).map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(conLabel(c)) + '</option>'; }).join('') : '';
       var place = function (x) { return canPlace ? ' <select data-fam-place="' + esc(x.id) + '" data-fam-as="' + (g[0] === 'Grandchildren' ? 'CHLD' : 'SPSE') + '" style="width:auto;padding:1px 4px;font-size:13px;margin-left:6px" aria-label="Place ' + esc(conLabel(F.by[x.id] || {})) + ' with a child" data-help="' + (g[0] === 'Grandchildren' ? 'Records this grandchild as the child of the one you pick, so they are listed in that household.' : 'Records this person as the spouse of the child you pick, so they are listed in that household.') + '"><option value="">' + (g[0] === 'Grandchildren' ? 'Child Of...' : 'Spouse Of...') + '</option>' + kidOpts + '</select>' : ''; };
-      var rowOf = function (x) { return famRow(F, x, false, famRel(F, x) + place(x)) + (g[0] === 'Children' ? (F.under[x.id] || []).filter(function (u) { return F.by[u.id]; }).sort(function (a, b) { return (a.code === 'SPSE' ? 0 : 1) - (b.code === 'SPSE' ? 0 : 1) || byName(a, b); }).map(function (u) { return famRow(F, u, true, esc(relWord(u.code, (F.by[u.id] || {}).gender)) + ' <span class="muted" style="font-size:13px">of ' + esc(F.short(x.id)) + '</span>'); }).join('') : ''); };
+      var rowOf = function (x) { return famRow(F, x, false, famRel(F, x) + place(x)) + (g[0] === 'Children' ? (F.under[x.id] || []).filter(function (u) { return F.by[u.id]; }).sort(function (a, b) { return (a.code === 'SPSE' ? 0 : 1) - (b.code === 'SPSE' ? 0 : 1) || byName(a, b); }).map(function (u) { return famRow(F, u, true, esc(relWord(u.code, (F.by[u.id] || {}).gender)) + famOf(F, u.of || [x.id])); }).join('') : ''); };
       fh += '<tr class="fam-grp"><td colspan="7">' + esc(g[0]) + ' <span class="muted" style="font-weight:normal">(' + L.length + ')</span></td></tr>';
       // brothers and sisters are listed under whichever of the couple they belong to
       if (g[0] === 'Brothers and Sisters' && F.core.length > 1) { var done = {}; F.core.forEach(function (m) { var mine = L.filter(function (x) { return x.whose.indexOf(m.contact_id) >= 0; }); if (!mine.length) return; mine.forEach(function (x) { done[x.id] = 1; });

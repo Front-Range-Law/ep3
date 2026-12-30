@@ -1631,6 +1631,36 @@ def convert(text, opts_json='{}'):
     leap.ok = true; leap.when = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); leap.cached = false;
     try { localStorage.setItem('fa_leaplists', JSON.stringify({ at: today(), matters: matters, groups: leap.groups.map(function (g) { return { card: g.card, name: g.name, via: g.via, m: g.matters.map(function (x) { return x.guid; }) }; }) })); } catch (e) { /* too large or storage is off: the lists are simply read again next time */ }
   }
+  // ---------- the firm's shared LEAP folder: one folder on the firm's OneDrive that every workstation syncs, holding LEAP's matter list, card list and the card index ----------
+  // The folder is chosen once on each computer. The browser remembers it, so the lists are read again from it instead of going stale.
+  var LEAP_SHARED_HELP = 'Choose the folder named LEAP Data on the firm\u2019s OneDrive: OneDrive - Front Range Law PLLC, then FRL Shared Directories and Repositories, then Claude, then LEAP Data. It holds LEAP\u2019s matter list, its card list and the card index for the whole firm, kept current for everyone. The lists are read on this computer and are not uploaded.';
+  async function leapSharedRead(dir) {
+    var file = async function (parts) { var d = dir; for (var i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i]); return await (await (await d.getFileHandle(parts[parts.length - 1])).getFile()).text(); };
+    var first = async function (list) { for (var i = 0; i < list.length; i++) { try { return await file(list[i]); } catch (e) { /* not there: try the next place */ } } return null; };
+    var mx = await first([['MatterList.xml'], ['Matters', 'MatterList.xml']]), cx = await first([['CardList.xml'], ['Cards', 'CardList.xml']]), ix = await first([['LeapIndex', 'LeapContacts.js'], ['LeapContacts.js']]);
+    if (!(mx && cx) && !ix) throw new Error('That folder does not hold the LEAP lists. Choose the folder named LEAP Data, under FRL Shared Directories and Repositories, then Claude.');
+    var out = { matters: 0, cards: 0, built: '' };
+    if (mx && cx) { leapParse(mx, cx); leap.files = false; out.matters = leap.matters.length; }
+    if (ix) { var o = null; try { o = JSON.parse(ix.slice(ix.indexOf('{'), ix.lastIndexOf('}') + 1)); } catch (e) { o = null; }
+      if (o && Array.isArray(o.cards) && o.cards.length && typeof o.cards[0].n === 'string') { await leapIdb('readwrite', function (st) { st.put({ built: o.built || '', cards: o.cards }, 'cards'); }); leapCardsUse(o); window.LEAP_CONTACTS.shared = true; out.cards = o.cards.length; out.built = o.built || ''; } }
+    return out;
+  }
+  // Reads the remembered folder again. With ask, the browser may show its own "allow" prompt; without it, nothing is shown and nothing is read unless the browser already allows it.
+  async function leapSharedRefresh(ask) {
+    var dir = await leapIdb('readonly', function (st) { return st.get('shared'); }); if (!dir || !dir.queryPermission) return null;
+    var ok = await dir.queryPermission({ mode: 'read' }); if (ok !== 'granted' && ask) ok = await dir.requestPermission({ mode: 'read' });
+    return ok === 'granted' ? await leapSharedRead(dir) : null;
+  }
+  async function leapSharedUse() {
+    if (!window.showDirectoryPicker) throw new Error('This browser cannot open a folder. Use Edge or Chrome on a computer.');
+    var got = null; try { got = await leapSharedRefresh(true); } catch (e) { got = null; }
+    if (got) return got;
+    var dir = await window.showDirectoryPicker({ id: 'leapshared', mode: 'read' }); got = await leapSharedRead(dir);
+    await leapIdb('readwrite', function (st) { st.put(dir, 'shared'); }); return got;
+  }
+  function leapSharedSaid(r) { return [r.matters ? r.matters.toLocaleString() + ' current matters' : '', r.cards ? r.cards.toLocaleString() + ' cards' + (r.built ? ' (card index built ' + r.built + ')' : '') : ''].filter(Boolean).join(' and ') + ' read from the firm\u2019s shared LEAP folder.' + (r.matters && !r.cards ? ' The card index (LeapIndex, LeapContacts.js) is not in that folder yet, so looking a contact up in LEAP still needs it.' : ''); }
+  // when the app opens: if this computer already allows the remembered folder, read the lists again without asking
+  setTimeout(function () { try { leapSharedRefresh(false).then(function (r) { if (r && view === 'contacts' && $('cnLeapRow') && !$('cnLeap')) { $('cnLeapRow').innerHTML = leapRowInner(); } }, function () { }); } catch (e) { /* the copies kept in this browser are used */ } }, 2500);
   async function leapLoad(fresh) {
     leap.busy = true; leap.msg = ''; drawEntities();
     try {
@@ -1670,7 +1700,7 @@ def convert(text, opts_json='{}'):
     if (!leap.open) return '';
     var h = '<div id="leapBox" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Add From LEAP</strong>' +
       '<button type="button" id="leapLoad"' + (leap.busy ? ' disabled' : '') + ' data-help="Reads LEAP Desktop\u2019s matter list and contact list from this computer. You choose two files: MatterList.xml and CardList.xml.">' + (leap.ok ? 'Reload From LEAP' : 'Load LEAP Data') + '</button>' +
-      '<button type="button" id="leapOther" class="link" data-help="For a copy of LEAP\u2019s Data folder kept somewhere other than AppData. The browser will not open folders inside AppData, so this does not work on LEAP\u2019s own folder.">Choose a Folder Instead</button>' + (leap.ok ? '<button type="button" id="leapForget" class="link" data-help="Removes the copy of LEAP\u2019s matter and contact lists this browser keeps so that lookups work without choosing the files again. Nothing in LEAP or in the app\u2019s database is touched.">Forget LEAP Data</button>' : '') + '<button type="button" id="leapClose">Close</button>' +
+      '<button type="button" id="leapOther"' + (leap.ok ? '' : ' class="primary"') + (leap.busy ? ' disabled' : '') + ' data-help="' + LEAP_SHARED_HELP + ' Chosen once on each computer; after that this button reads the lists again.">' + (leap.ok ? 'Refresh From the Shared LEAP Folder' : 'Use the Firm\u2019s Shared LEAP Folder') + '</button>' + (leap.ok ? '<button type="button" id="leapForget" class="link" data-help="Removes the copy of LEAP\u2019s matter and contact lists this browser keeps so that lookups work without choosing the files again. Nothing in LEAP or in the app\u2019s database is touched.">Forget LEAP Data</button>' : '') + '<button type="button" id="leapClose">Close</button>' +
       '<span class="muted">' + (leap.busy ? 'Reading\u2026' : leap.ok ? leap.matters.length.toLocaleString() + ' current matters read ' + (leap.cached ? 'on ' : 'at ') + esc(leap.when) + '. They stay on this computer; only what you add is saved.' : 'Reads the lists LEAP Desktop keeps on this computer. Nothing is saved until you choose what to add.') + '</span>' +
       '<input type="file" id="leapFileM" accept=".xml" class="hidden" aria-label="Choose MatterList.xml"><input type="file" id="leapFileC" accept=".xml" class="hidden" aria-label="Choose CardList.xml"></div>' + (leap.msg ? '<div class="notice" id="leapMsg" style="margin-top:8px">' + leap.msg + '</div>' : '') +
       (leap.files && !leap.pick ? '<div id="leapSteps" style="margin-top:10px;max-width:900px"><div class="muted" style="margin-bottom:8px">LEAP Desktop keeps the two lists in separate folders, so they are chosen one at a time. In the file window, click the address bar, paste the path below and press Enter. Open the folder with the long name, then <strong>Data</strong>.</div>' +
@@ -1761,7 +1791,7 @@ def convert(text, opts_json='{}'):
     if (!$('leapBox')) return;
     $('leapClose').onclick = function () { leap.open = false; drawEntities(); };
     if ($('leapForget')) $('leapForget').onclick = function () { leapForget(); drawEntities(); };
-    $('leapLoad').onclick = function () { leap.files = true; leap.mx = ''; leap.cx = ''; leap.msg = ''; leap.pick = null; drawEntities(); }; if ($('leapOther')) $('leapOther').onclick = function () { leapLoad(true); };
+    $('leapLoad').onclick = function () { leap.files = true; leap.mx = ''; leap.cx = ''; leap.msg = ''; leap.pick = null; drawEntities(); }; if ($('leapOther')) $('leapOther').onclick = async function () { leap.busy = true; leap.msg = ''; drawEntities(); try { leap.msg = esc(leapSharedSaid(await leapSharedUse())); leap.pick = null; } catch (e) { leap.msg = e && e.name === 'AbortError' ? '' : esc((e && e.message) || String(e)); } leap.busy = false; drawEntities(); if ($('leapQ')) $('leapQ').focus(); };
     if ($('leapPickM')) $('leapPickM').onclick = function () { $('leapFileM').value = ''; $('leapFileM').click(); }; if ($('leapPickC')) $('leapPickC').onclick = function () { $('leapFileC').value = ''; $('leapFileC').click(); };
     if ($('leapCopy')) $('leapCopy').onclick = function () { var b = this; try { navigator.clipboard.writeText('%LOCALAPPDATA%\\LEAP Desktop\\User').then(function () { b.textContent = 'Copied'; }); } catch (e) {} };
     var leapGot = async function (inp) { var f = inp.files && inp.files[0]; if (!f) return; var isM = /matterlist\.xml$/i.test(f.name), isC = /^cardlist\.xml$/i.test(f.name);
@@ -3539,7 +3569,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '437';
+  var APP_VERSION = '438';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -3581,10 +3611,10 @@ def convert(text, opts_json='{}'):
         if (!o || !Array.isArray(o.cards) || !o.cards.length || typeof o.cards[0].n !== 'string') { rej(new Error('That file is not the LEAP card index. Choose LeapContacts.js in the LeapIndex folder.')); return; }
         leapIdb('readwrite', function (st) { st.put({ built: o.built || '', cards: o.cards }, 'cards'); }).then(function () { leapCardsUse(o); res(o.cards.length); }); }, rej); };
     i.click(); }); }
-  var LEAP_ROW_HELP = 'Choose LeapContacts.js from the LeapIndex folder on this computer. It is read here and kept in this browser; it is not uploaded.';
+  var LEAP_ROW_HELP = 'Choose LeapContacts.js from a LeapIndex folder: the one in the firm\u2019s shared LEAP Data folder, or one on this computer. It is read here and kept in this browser; it is not uploaded.';
   function leapRowInner() { var L = window.LEAP_CONTACTS;
-    if (!leapCards().length) return '<span style="font-weight:600">Look Up in LEAP</span><button type="button" id="cnLeapLoad">Load the LEAP Card Index</button><span class="muted" id="cnLeapMsg" style="font-size:13px">' + LEAP_ROW_HELP + '</span>';
-    return '<label for="cnLeap" style="margin:0;font-weight:600">Look Up in LEAP</label><input type="search" id="cnLeap" autocomplete="off" placeholder="Type a name from the firm card list" style="width:340px"><span class="muted" id="cnLeapMsg" style="font-size:13px">' + leapCards().length.toLocaleString('en-US') + ' cards, indexed ' + esc(L.built || '') + '. Picking one copies that card into this contact.</span>' + (L.picked ? '<button type="button" class="link" id="cnLeapLoad" style="font-size:13px" data-help="' + LEAP_ROW_HELP + ' Use this after the index has been rebuilt.">Load a Newer Index</button>' : ''); }
+    if (!leapCards().length) return '<span style="font-weight:600">Look Up in LEAP</span>' + (window.showDirectoryPicker ? '<button type="button" class="primary" id="cnLeapShared" data-help="' + LEAP_SHARED_HELP + '">Use the Firm\u2019s Shared LEAP Folder</button>' : '') + '<button type="button" id="cnLeapLoad">Load the LEAP Card Index</button><span class="muted" id="cnLeapMsg" style="font-size:13px">' + LEAP_ROW_HELP + '</span>';
+    return '<label for="cnLeap" style="margin:0;font-weight:600">Look Up in LEAP</label><input type="search" id="cnLeap" autocomplete="off" placeholder="Type a name from the firm card list" style="width:340px"><span class="muted" id="cnLeapMsg" style="font-size:13px">' + leapCards().length.toLocaleString('en-US') + ' cards, indexed ' + esc(L.built || '') + '. Picking one copies that card into this contact.</span>' + (L.picked && window.showDirectoryPicker ? '<button type="button" class="link" id="cnLeapShared" style="font-size:13px" data-help="Reads the card index again from the firm\u2019s shared LEAP folder. ' + LEAP_SHARED_HELP + '">Refresh From the Shared LEAP Folder</button>' : '') + (L.picked ? '<button type="button" class="link" id="cnLeapLoad" style="font-size:13px" data-help="' + LEAP_ROW_HELP + ' Use this after the index has been rebuilt.">Load a Newer Index</button>' : ''); }
   var leapCards = function () { return (window.LEAP_CONTACTS && window.LEAP_CONTACTS.cards) || []; };
   var leapPersonName = function (p) { return [p.f, p.l].filter(Boolean).join(' ') + (p.sfx ? ', ' + p.sfx : ''); };
   function leapSearch(text, max) { var words = String(text || '').trim().toLowerCase().split(/\s+/).filter(Boolean), out = [], cards = leapCards(); if (!words.length) return out;
@@ -8115,6 +8145,8 @@ def convert(text, opts_json='{}'):
         out.innerHTML = did.length ? '<strong>Filled in from LEAP: ' + esc(did.join(', ')) + '.</strong> Check it, then press Save.' + noRoom : full.length ? noRoom.trim() : 'Nothing to fill in: what LEAP has is already on this form. What is left differs because this contact has something LEAP does not.';
         if (did.length) $('conForm').dispatchEvent(new Event('change')); }; };
     var wireLeapRow = function () { wireLeapUpd(); if ($('cnLeap')) wireLeap();
+      if ($('cnLeapShared')) $('cnLeapShared').onclick = function () { var b = this; b.disabled = true; leapSharedUse().then(function (r) { if (!$('cnLeapRow')) return; $('cnLeapRow').innerHTML = leapRowInner(); wireLeapRow(); var m = $('cnLeapMsg'); if (m && !r.cards) { m.textContent = 'The card index (LeapIndex, LeapContacts.js) is not in that folder yet.'; m.style.color = 'var(--neg)'; } if ($('cnLeap')) $('cnLeap').focus(); },
+        function (er) { b.disabled = false; if (er && er.name === 'AbortError') return; var m = $('cnLeapMsg'); if (m) { m.textContent = (er && er.message) || String(er); m.style.color = 'var(--neg)'; } }); };
       if ($('cnLeapLoad')) $('cnLeapLoad').onclick = function () { leapCardsPick().then(function (n) { if (!n || !$('cnLeapRow')) return; $('cnLeapRow').innerHTML = leapRowInner(); wireLeapRow(); if ($('cnLeap')) $('cnLeap').focus(); },
         function (er) { var m = $('cnLeapMsg'); if (m) { m.textContent = (er && er.message) || String(er); m.style.color = 'var(--neg)'; } }); }; };
     wireLeapRow();

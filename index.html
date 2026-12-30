@@ -3359,7 +3359,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '423';
+  var APP_VERSION = '424';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -9326,7 +9326,7 @@ def convert(text, opts_json='{}'):
   function famBuild() { var by = {}; (con.list || []).forEach(function (c) { by[c.id] = c; }); var hh = (uc.hh || []).slice().sort(function (a, b) { return (a.sort_order || 0) - (b.sort_order || 0); });
     var core = hh.filter(function (m) { return m.role === 'Client' || m.role === 'Spouse'; }), coreIds = core.map(function (m) { return m.contact_id; }), isCore = function (id) { return coreIds.indexOf(id) >= 0; };
     var cat = {}; ((con.codes || {}).RelTypeCode || []).forEach(function (c) { cat[c.code] = c.category || ''; });
-    var fam = {}, other = {}, short = function (id) { var c = by[id]; return c ? (c.short_name || c.salutation || c.preferred_name || c.first_name || conLabel(c)) : ''; };
+    var fam = {}, other = {}, short = function (id) { var c = by[id]; return c ? (c.preferred_name || c.short_name || c.full_name || conLabel(c)) : ''; };
     var put = function (bag, key, id, code, whose, former) { if (!id || isCore(id)) return; var g = bag[key] = bag[key] || {}, x = g[id] = g[id] || { id: id, codes: [], whose: [], pairs: [], former: true }; if (x.codes.indexOf(code) < 0) x.codes.push(code); if (whose && !x.pairs.some(function (p) { return p.code === code && p.whose === whose; })) x.pairs.push({ code: code, whose: whose }); if (whose && x.whose.indexOf(whose) < 0) x.whose.push(whose); if (!former) x.former = false; };
     var famKey = function (code) { for (var i = 0; i < FAM_GROUPS.length; i++) if (FAM_GROUPS[i][1].indexOf(code) >= 0) return FAM_GROUPS[i][0]; return 'Other Family'; };
     // relationships entered on either contact: "A is the X of B"
@@ -9364,11 +9364,65 @@ def convert(text, opts_json='{}'):
     var parts = kin.map(function (code) { return esc(relWord(code, c.gender)) + famOf(F, order(x.pairs.filter(function (p) { return p.code === code; }).map(function (p) { return p.whose; }))); });
     codes.filter(function (code) { return code.charAt(0) === '~'; }).forEach(function (code) { parts.push(esc((order(x.pairs.filter(function (p) { return p.code === code; }).map(function (p) { return p.whose; })).map(F.short).join(' & ') || 'The Client') + ': ' + codeLabel('RelTypeCode', code.slice(1)))); });
     return parts.join(', '); }
+  // ---------- Add Family Member, from the Family & Relationships screen: makes the contact if it is new, and ties it to the right people ----------
+  var famForm = null;
+  var FAM_ADD = [['child', 'Son or Daughter'], ['step', 'Stepson or Stepdaughter'], ['inlaw', 'Spouse of a Child'], ['grand', 'Grandchild'], ['parent', 'Father or Mother'], ['sib', 'Brother or Sister'], ['gpar', 'Grandfather or Grandmother'], ['other', 'Other Relative']];
+  function famKidsOf(F) { return (F.kidIds || []).map(function (id) { return F.by[id]; }).filter(Boolean).sort(function (a, b) { return String(a.dob || '9999').localeCompare(String(b.dob || '9999')); }); }
+  function famOfHtml(F, rel, cur) { var core = F.core, nm = function (id) { return esc(F.short(id)); }, opt = function (v, t) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + t + '</option>'; };
+    if (rel === 'child') return (core.length > 1 ? opt('both', core.map(function (m) { return nm(m.contact_id); }).join(' &amp; ')) : '') + core.map(function (m) { return opt(m.contact_id, nm(m.contact_id) + (core.length > 1 ? ' Only' : '')); }).join('');
+    if (rel === 'inlaw' || rel === 'grand') { var k = famKidsOf(F); return k.length ? k.map(function (c) { return opt(c.id, esc(conLabel(c))); }).join('') : '<option value="">Add the Child First</option>'; }
+    return core.map(function (m) { return opt(m.contact_id, nm(m.contact_id)); }).join(''); }
+  function famFormHtml(F) { if (!F.core.length) return ''; if (!famForm) return '<div class="toolbar" style="margin:0 0 10px"><button type="button" class="primary" id="famAdd" data-help="Adds a child, a child\'s spouse, a grandchild, a parent, a brother or sister or another relative. A new person becomes a contact; someone already in Contacts is tied in without being entered again.">Add Family Member</button></div>';
+    var f = famForm, t = function (id, label, val, w, more) { return '<div><label for="' + id + '">' + label + '</label><input type="text" id="' + id + '" style="width:' + w + 'px" value="' + esc(val || '') + '"' + (more || '') + '></div>'; };
+    return '<form id="famForm" class="ins-panel" autocomplete="off" style="max-width:980px;margin:0 0 14px"><h4 style="margin:0 0 8px">Add Family Member</h4><div class="ins-grid">' +
+      '<div><label for="fmRel">Relationship</label><select id="fmRel" style="width:220px">' + FAM_ADD.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === f.rel ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div><label for="fmOf" id="fmOfLbl">Of</label><select id="fmOf" style="width:220px">' + famOfHtml(F, f.rel, f.of) + '</select></div>' +
+      '<div id="fmBothWrap" style="align-self:end"><label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="fmBoth" checked style="width:auto"> <span id="fmBothTxt"></span></label></div></div>' +
+      '<div class="ins-grid" style="margin-top:8px"><div><label for="fmPick" data-help="If this person is already in Contacts, start typing and choose them here, and leave the name boxes alone. Nothing about them is changed except the relationship.">Already a Contact (Type to Search)</label><input type="text" id="fmPick" list="fmPickList" style="width:300px" placeholder="Leave Blank for a New Person"><datalist id="fmPickList">' + (con.list || []).filter(function (c) { return !c.is_archived && (c.contact_nature || 'Indiv') === 'Indiv' && F.coreIds.indexOf(c.id) < 0; }).map(function (c) { return '<option value="' + esc(c.full_name || '') + '"></option>'; }).join('') + '</datalist></div></div>' +
+      '<div class="ins-grid" id="fmNew" style="margin-top:8px">' + t('fmFirst', 'First Name', f.first, 150) + t('fmMiddle', 'Middle', f.middle, 110) + t('fmLast', 'Last Name', f.last, 170) + t('fmSuffix', 'Suffix', '', 70) +
+      '<div><label for="fmGender">Gender</label><select id="fmGender" style="width:110px"><option value=""></option><option>Female</option><option>Male</option></select></div>' +
+      '<div><label for="fmDob">Date of Birth</label><input type="date" id="fmDob" style="width:160px"></div>' + t('fmPhone', 'Mobile Phone', '', 150, ' inputmode="tel"') + t('fmEmail', 'Email', '', 230, ' inputmode="email"') + '</div>' +
+      '<div class="ins-head" style="margin-top:12px"><button type="submit" class="primary" data-more="0">Save</button><button type="submit" data-more="1" data-help="Saves this person and leaves the form open for the next one, with the same relationship.">Save &amp; Add Another</button><button type="button" id="fmCancel">Cancel</button><span id="fmMsg" role="status" style="color:var(--neg)"></span></div></form>'; }
+  function famFormWire(F) { if ($('famAdd')) $('famAdd').onclick = function () { var c0 = F.by[F.coreIds[0]] || {}; famForm = { rel: 'child', of: F.core.length > 1 ? 'both' : F.coreIds[0], last: c0.last_name || '' }; drawFamily().then(function () { if ($('fmFirst')) $('fmFirst').focus(); }); };
+    if (!$('famForm')) return; var msg = function (t, el) { $('fmMsg').textContent = t; if (el && $(el)) $(el).focus(); return false; };
+    var sync = function () { var rel = $('fmRel').value, of = $('fmOf').value, w = $('fmBothWrap'), sp = null;
+      if (rel === 'grand' && of) { sp = (F.under[of] || []).filter(function (u) { return u.code === 'SPSE' && F.by[u.id]; })[0]; }
+      w.style.display = sp ? '' : 'none'; if (sp) { $('fmBothTxt').textContent = 'Also the Child of ' + conLabel(F.by[sp.id]); $('fmBoth').dataset.sp = sp.id; }
+      $('fmOfLbl').textContent = rel === 'inlaw' ? 'Married To' : rel === 'grand' ? 'Child Of' : 'Of';
+      $('fmNew').style.opacity = $('fmPick').value.trim() ? '.45' : ''; };
+    $('fmRel').onchange = function () { famForm.rel = this.value; $('fmOf').innerHTML = famOfHtml(F, this.value, ''); if ((this.value === 'grand' || this.value === 'inlaw') && $('fmOf').value && !$('fmLast').dataset.typed) { var k = F.by[$('fmOf').value]; if (k && this.value === 'grand') $('fmLast').value = k.last_name || $('fmLast').value; } sync(); };
+    $('fmOf').onchange = function () { famForm.of = this.value; sync(); }; $('fmPick').oninput = sync; $('fmLast').oninput = function () { this.dataset.typed = '1'; };
+    $('fmCancel').onclick = function () { famForm = null; drawFamily(); }; $('famForm').onkeydown = function (ev) { if (ev.key === 'Escape') { famForm = null; drawFamily(); } };
+    sync();
+    $('famForm').onsubmit = async function (ev) { ev.preventDefault(); var more = ev.submitter && ev.submitter.dataset.more === '1', rel = $('fmRel').value, of = $('fmOf').value, g = function (id) { return $(id).value.trim(); }; $('fmMsg').textContent = '';
+      if (!of) return msg(rel === 'inlaw' || rel === 'grand' ? 'Add the child first, then come back for the child\'s spouse or children.' : 'Choose whose relative this is.', 'fmOf');
+      var pick = g('fmPick'), c = null, isNew = false;
+      if (pick) { var hits = (con.list || []).filter(function (x) { return String(x.full_name || '').toLowerCase() === pick.toLowerCase(); }); if (hits.length !== 1) return msg(hits.length ? 'More than one contact is named ' + pick + '. Open the right one in Contacts and add the relationship there.' : 'No contact is named ' + pick + '. Choose one from the list, or clear this box and type the name below.', 'fmPick'); c = hits[0];
+        if (F.coreIds.indexOf(c.id) >= 0 || c.id === of) return msg('Choose someone other than the person they are being tied to.', 'fmPick'); }
+      else { var first = g('fmFirst'), last = g('fmLast'); if (!first) return msg('Enter the first name, or choose someone under Already a Contact.', 'fmFirst'); if (!last) return msg('Enter the last name.', 'fmLast');
+        var full = [first, g('fmMiddle'), last, g('fmSuffix')].filter(Boolean).join(' '); if ((con.list || []).some(function (x) { return String(x.full_name || '').toLowerCase() === full.toLowerCase(); })) return msg(full + ' is already in Contacts. Choose them under Already a Contact so they are not entered twice.', 'fmPick');
+        var em = g('fmEmail'); if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return msg('That email address does not look complete.', 'fmEmail');
+        c = { id: newId(), full_name: full, first_name: first, middle_name: g('fmMiddle') || null, last_name: last, suffix: g('fmSuffix') || null, salutation: first, short_name: first, contact_nature: 'Indiv', contact_role: 'FMLY', gender: $('fmGender').value || null, dob: $('fmDob').value || null, phone_mobile: g('fmPhone') || null, email_home: em || null, is_archived: false, source_system: 'FinanceApp' }; isNew = true; }
+      // which relationships this makes: [code, to whom]
+      var ties = [], coreOfKid = function (kid) { return F.coreIds.filter(function (id) { return (con.rels || []).some(function (r) { return r.is_current !== false && ((r.contact_id_a === kid && r.contact_id_b === id && (r.rel_type_code === 'CHLD' || r.rel_type_code === 'STCH')) || (r.contact_id_a === id && r.contact_id_b === kid && (r.rel_type_code === 'PRNT' || r.rel_type_code === 'STPR'))); }); }); };
+      if (rel === 'child') (of === 'both' ? F.coreIds : [of]).forEach(function (id) { ties.push(['CHLD', id]); });
+      else if (rel === 'step') ties.push(['STCH', of]);
+      else if (rel === 'inlaw') { ties.push(['SPSE', of]); coreOfKid(of).forEach(function (id) { ties.push(['CINL', id]); }); }
+      else if (rel === 'grand') { ties.push(['CHLD', of]); if ($('fmBothWrap').style.display !== 'none' && $('fmBoth').checked && $('fmBoth').dataset.sp) ties.push(['CHLD', $('fmBoth').dataset.sp]); coreOfKid(of).forEach(function (id) { ties.push(['GCHD', id]); }); }
+      else ties.push([{ parent: 'PRNT', sib: 'SIBL', gpar: 'GPRT', other: 'RELV' }[rel], of]);
+      var btns = this.querySelectorAll('button'); btns.forEach(function (b) { b.disabled = true; });
+      try { if (isNew) { var r0 = await sb.from('contact').insert(c); if (r0.error) throw r0.error; }
+        for (var i = 0; i < ties.length; i++) { var code = ties[i][0], to = ties[i][1]; if (to === c.id) continue;
+          if ((con.rels || []).some(function (r) { return r.rel_type_code === code && r.contact_id_a === c.id && r.contact_id_b === to; })) continue;
+          var r1 = await sb.from('contact_relationship').insert({ id: newId(), contact_id_a: c.id, contact_id_b: to, rel_type_code: code, is_current: true, source_system: 'FinanceApp' }); if (r1.error) throw r1.error; }
+        if ((rel === 'child' || rel === 'step') && !(uc.hh || []).some(function (m) { return m.contact_id === c.id; })) { var r2 = await sb.from('household_member').insert({ id: newId(), contact_id: c.id, role: 'Child', sort_order: (uc.hh || []).length + 1 }); if (r2.error) throw r2.error; }
+        famForm = more ? { rel: rel, of: of, last: isNew ? c.last_name : '' } : null; await loadContacts(); try { await ucLoad2(); } catch (e2) { } if (view === 'family') { await drawFamily(); if (more && $('fmFirst')) $('fmFirst').focus(); } }
+      catch (e) { btns.forEach(function (b) { b.disabled = false; }); msg(fail(e) + (isNew ? ' If the person now shows in Contacts, choose them under Already a Contact and save again.' : '')); } }; }
   async function drawFamily() { var main = $('main'); if (view !== 'family' || !main) return; var head = '<h2>Family &amp; Relationships</h2><div class="sub">The client\'s family, children first, and then everyone else tied to the client by a relationship. Names open the contact, where relationships are added and changed.</div>';
     if (!uc.cur) { main.innerHTML = head + '<div class="empty">Open a client to see its family and relationships.</div>'; return; }
     if (!(con.list || []).length || !con.rels) { main.innerHTML = head + '<div class="empty">Reading the contacts.</div>'; try { await loadContacts(); } catch (e) { main.innerHTML = head + '<div class="notice">' + esc(fail(e)) + '</div>'; return; } if (view !== 'family') return; }
     var F = famBuild(), cols = '<colgroup><col style="width:23%"><col style="width:21%"><col style="width:9%"><col style="width:5%"><col style="width:12%"><col style="width:18%"><col style="width:12%"></colgroup><thead><tr><th>Name</th><th>Relationship</th><th>Born</th><th class="num">Age</th><th>Phone</th><th>Email</th><th>Lives In</th></tr></thead>', byName = function (a, b) { var ca = F.by[a.id] || {}, cb = F.by[b.id] || {}; return String(ca.dob || '9999').localeCompare(String(cb.dob || '9999')) || conLabel(ca).localeCompare(conLabel(cb)); };
-    var h = head, list = function (bag, key) { return Object.keys(bag[key] || {}).map(function (id) { return bag[key][id]; }).filter(function (x) { return F.by[x.id]; }).sort(byName); };
+    var h = head + famFormHtml(F), list = function (bag, key) { return Object.keys(bag[key] || {}).map(function (id) { return bag[key][id]; }).filter(function (x) { return F.by[x.id]; }).sort(byName); };
     if (!F.core.length) h += '<div class="notice">No one is marked Client or Spouse yet. Set that under Client &amp; Household, and the family is worked out from there.</div>';
     else h += '<table class="ent-table fam-table" style="margin-bottom:6px">' + cols + '<tbody>' + F.core.map(function (m) { return famRow(F, { id: m.contact_id }, false, esc(m.role)); }).join('') + '</tbody></table>';
     var nFam = 0, fh = ''; FAM_GROUPS.forEach(function (g) { var L = list(F.fam, g[0]); if (!L.length) return; nFam += L.length;
@@ -9386,6 +9440,7 @@ def convert(text, opts_json='{}'):
       oh += '<tr class="fam-grp"><td colspan="7">' + esc(k === 'Household' ? 'Other Household Members' : k === 'Entity' ? 'Entities and Companies' : k === 'Legal' ? 'Fiduciary' : k === 'Other' ? 'Other' : k) + ' <span class="muted" style="font-weight:normal">(' + L.length + ')</span></td></tr>' + L.map(function (x) { return famRow(F, x, false, famRel(F, x) || '<span class="muted">Household Member</span>'); }).join(''); });
     h += '<h3 style="margin:26px 0 4px">Other Relationships</h3>' + (nOth ? '<table class="ent-table fam-table">' + cols + '<tbody>' + oh + '</tbody></table>' : '<div class="muted">None yet. A relationship such as Attorney, Accountant, Trustee or Agent Under Power of Attorney, entered on a contact and pointing at the client or spouse, shows here.</div>');
     main.innerHTML = h;
+    famFormWire(F);
     main.querySelectorAll('[data-fam-place]').forEach(function (el) { el.onchange = async function () { var who = this.dataset.famPlace, kid = this.value, code = this.dataset.famAs; if (!kid) return; this.disabled = true;
       try { if (!(con.rels || []).some(function (r) { return r.rel_type_code === code && ((r.contact_id_a === who && r.contact_id_b === kid) || (code === 'SPSE' && r.contact_id_a === kid && r.contact_id_b === who)); })) { var q = await sb.from('contact_relationship').insert({ id: newId(), contact_id_a: who, contact_id_b: kid, rel_type_code: code, is_current: true, source_system: 'FinanceApp' }); if (q.error) throw q.error; }
         await loadContacts(); if (view === 'family') drawFamily(); }

@@ -3355,7 +3355,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '419';
+  var APP_VERSION = '420';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7793,6 +7793,7 @@ def convert(text, opts_json='{}'):
         (entities.length ? '<optgroup label="Entities">' + entities.map(function (x) { return '<option value="e:' + esc(x.id) + '">' + esc(x.name) + '</option>'; }).join('') + '</optgroup>' : '') +
         KINDS.map(function (k) { var list = accounts.filter(function (a) { return a.kind === k[0]; }); return list.length ? '<optgroup label="' + esc(k[1]) + '">' + list.map(function (a) { return '<option value="a:' + esc(a.id) + '">' + esc(a.name) + '</option>'; }).join('') + '</optgroup>' : ''; }).join('') + '</select>', true) +
       '<div class="ins-grid"><div style="flex:1;min-width:300px"><label for="cnNotes">Notes</label><textarea id="cnNotes" rows="' + Math.min(8, Math.max(2, String(r.notes || '').split('\n').length + 1)) + '" style="width:100%;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px" placeholder="What they handle for you, anything worth remembering">' + esc(r.notes || '') + '</textarea></div></div>' +
+      conDevHtml(r, e.isNew) +
       '<div class="ins-head" style="margin-top:12px"><button type="submit" class="primary" data-close="0">Save</button><button type="submit" data-close="1" id="cnSaveClose">Save &amp; Close</button>' + (e.isNew ? '<button type="submit" data-close="2" id="cnSaveNew" data-help="Saves this contact and opens a blank form for the next one, so you can keep adding contacts.">Save &amp; New</button>' : '') + '<button type="button" id="cnCancel">Cancel</button><span class="muted" id="cnSaved" role="status"></span>' +
       '<label class="inline"><input type="checkbox" id="cnArch"' + (r.is_archived ? ' checked' : '') + ' style="width:auto"> Archived</label>' +
       (bankUrl(r.web_work) ? '<a href="' + esc(bankUrl(r.web_work)) + '" target="_blank" rel="noopener noreferrer">Open Website</a>' : '') + (bankUrl(r.web_bio) ? '<a href="' + esc(bankUrl(r.web_bio)) + '" target="_blank" rel="noopener noreferrer">Open Bio Page</a>' : '') + (r.entity_id ? '<span class="muted">This is the contact record for the entity ' + esc(linkLabel({ entity_id: r.entity_id })) + '.</span>' : '') + '<span style="flex:1"></span>' +
@@ -9304,6 +9305,16 @@ def convert(text, opts_json='{}'):
   document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('[data-chk-go], [data-chk-hide]'); if (!b) return; if (b.dataset.chkHide) { store.set('fa_ucchk_' + uc.cur, 'hide'); var x = $('ucChk'); if (x) x.remove(); return; } setView(b.dataset.chkGo); });
   // A count of downloads waiting is also the way to them, which matters on a phone where there is no hover to explain it.
   document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('.dlb'); if (!b) return; ev.preventDefault(); ev.stopPropagation(); setView('downloads'); }, true);
+  // ---------- Developer area on a contact: the identifiers other systems use for this record, to read and copy, never to type ----------
+  function conDevHtml(r, isNew) { r = r || {}; var row = function (label, val, help) { var has = val != null && val !== '';
+      return '<div style="display:flex;gap:8px;align-items:center;margin:4px 0;flex-wrap:wrap"><span class="muted" style="flex:0 0 150px" data-help="' + help + '">' + label + '</span><code style="font-size:13px;user-select:all;overflow-wrap:anywhere">' + (has ? esc(val) : '<span class="muted" style="font-family:inherit">' + (isNew && label === 'Record GUID' ? 'Assigned when the contact is saved' : 'None') + '</span>') + '</code>' + (has ? '<button type="button" data-dev-copy="' + esc(val) + '" style="padding:1px 8px;font-size:12px">Copy</button>' : '') + '</div>'; };
+    return '<details class="con-sec"><summary>Developer</summary>' +
+      row('Record GUID', isNew ? '' : r.id, 'The identifier of this contact in this database. Links to accounts, entities, principals and household members all point at it.') +
+      row('LEAP Card GUID', r.leap_card_guid, 'The identifier of this contact\'s card in LEAP, filled in when the contact came from LEAP or a HotDocs answer file that carried it.') +
+      row('LEAP Person GUID', r.leap_person_guid, 'The identifier of the person within the LEAP card, when the card holds more than one person.') +
+      (r.leap_card_guid && r.leap_person_guid ? '<div class="muted" style="font-size:13px;margin-top:4px">' + (String(r.leap_card_guid).toLowerCase() === String(r.leap_person_guid).toLowerCase() ? 'The LEAP Card GUID and the LEAP Person GUID are the same value.' : 'The LEAP Card GUID and the LEAP Person GUID are different values.') + '</div>' : '') + '</details>'; }
+  document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('[data-dev-copy]'); if (!b) return; ev.preventDefault(); var v = b.dataset.devCopy, done = function (ok) { var t = b.textContent; b.textContent = ok ? 'Copied' : 'Select and Copy It by Hand'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); };
+    try { navigator.clipboard.writeText(v).then(function () { done(true); }, function () { done(false); }); } catch (e) { done(false); } });
   function drawEntities() {
     var subj = ucSubject(); if (subj && !entities.some(function (e) { return e.id === ent.open; })) ent.open = subj.id;   // an entity client opens on its own page
     var cur = entities.filter(function (e) { return e.id === ent.open; })[0]; if (!cur) ent.open = null; own.open = ent.open; var bsIn = !!cur && bs.open === cur.id;

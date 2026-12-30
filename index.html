@@ -3359,7 +3359,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '429';
+  var APP_VERSION = '430';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -9090,7 +9090,7 @@ def convert(text, opts_json='{}'):
     var dq = await sb.from('entity_owner_discount').select('*').eq('entity_id', e.id);
     if (!$('olPanel') || ent.open !== e.id) return; ol.disc = dq.error ? null : (dq.data || []);   // null: the discount database step has not been run
     if (r.error) { ol.ok = false; ol.rows = []; } else { ol.ok = true; ol.rows = (r.data || []).slice().sort(function (x, y) { return x.txn_date < y.txn_date ? -1 : x.txn_date > y.txn_date ? 1 : String(x.created_at) < String(y.created_at) ? -1 : 1; }); }
-    if (touched && ol.ok) { var m = await olSync(e, touched); ol.msg = m; if (/notice ok/.test(m)) { await reloadEntities(); return; } }   // reloading repaints the entity, which loads the ledger again
+    if (touched && ol.ok) { var m = await olSync(e, touched); ol.msg = m; if (/notice ok/.test(m)) { var holdIt = ol.hold; await reloadEntities(); if (holdIt) ol.hold = true; return; } }   // reloading repaints the entity, which loads the ledger again
     olPaint(e); if (own.open === e.id && $('ownPanel') && !$('ownFromLed') === !!ol.rows.length) drawOwners();   // the Principals list shows its ledger button once the ledger is known
   }
   function olPaint(e) {
@@ -9116,7 +9116,7 @@ def convert(text, opts_json='{}'):
     h += '<div id="olAddRow" style="margin-top:12px"' + (olShow ? ' class="hidden"' : '') + '><button type="button" id="olAdd" data-help="Opens the form for a new ledger entry: an issue, a transfer or a surrender of an interest.">Add Ledger Entry</button></div>';
     h += '<form id="olForm" autocomplete="off"' + (olShow ? '' : ' class="hidden"') + ' style="margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fafbfc"><div style="font-weight:600;margin-bottom:6px">' + (ol.edit ? 'Edit Ledger Entry' : 'Add Ledger Entry') + '</div><div style="display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end">' +
       '<div><label for="olOwner">' + w.owner + '</label><input id="olOwner" list="olOwners" required style="width:230px" value="' + esc(edName) + '"><datalist id="olOwners">' + Object.keys(names).sort().map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('') + '</datalist></div>' +
-      '<div><label for="olDate">Transaction Date</label><input type="date" id="olDate" required style="width:auto" value="' + esc(ed.txn_date || today()) + '"></div>' +
+      '<div><label for="olDate">Transaction Date</label><input type="date" id="olDate" required style="width:auto" value="' + esc(ed.txn_date || ol.lastDate || today()) + '"></div>' +
       '<div><label for="olAct">Action</label><select id="olAct" style="width:auto">' + acts.map(function (a) { return '<option value="' + a[0] + '"' + (a[0] === (ed.action || 'Issue') ? ' selected' : '') + '>' + esc(a[1]) + '</option>'; }).join('') + '</select></div>' +
       '<div><label for="olClass">Class</label><select id="olClass" style="width:auto"><option value="Voting"' + (ed.class !== 'NonVoting' ? ' selected' : '') + '>Voting</option><option value="NonVoting"' + (ed.class === 'NonVoting' ? ' selected' : '') + '>Non-Voting</option></select></div>' +
       '<div><label for="olCert">Certificate No.</label><input id="olCert" style="width:120px" value="' + esc(ed.cert_no || '') + '"></div>' +
@@ -9156,7 +9156,10 @@ def convert(text, opts_json='{}'):
         if (r.error) { say.textContent = 'The discount was not saved: ' + fail(r.error); i.value = was == null ? '' : was; return; }
         row.discount_percent = v; if (!d) ol.disc.push(row);
         var cell = box.querySelector('[data-ol-dv="' + i.dataset.olDisc + '"]'); if (cell) cell.textContent = money(discVal(x)); var amt = box.querySelector('[data-ol-da="' + i.dataset.olDisc + '"]'); if (amt) amt.textContent = money(discAmt(x)); if ($('olDaTot')) $('olDaTot').textContent = money(sumOf(discAmt)); if ($('olDvTot')) $('olDvTot').textContent = money(sumOf(discVal)); }; });
-    if ($('olCancel')) $('olCancel').onclick = function () { ol.edit = null; ol.adding = null; olPaint(e); };
+    if ($('olCancel')) $('olCancel').onclick = function () { ol.edit = null; ol.adding = null; ol.lastDate = null; olPaint(e); };
+    // Held in place: after an entry is saved the page is repainted, so bring the ledger back into view and put the cursor where the next entry starts.
+    if (ol.hold) { ol.hold = false; var keep = $('olForm') && !$('olForm').classList.contains('hidden') ? $('olForm') : $('olAddRow') || box, sec = box.closest && box.closest('details'); if (sec && !sec.open) sec.open = true;
+      setTimeout(function () { if (!document.body.contains(keep)) return; try { keep.scrollIntoView({ block: 'center' }); } catch (e9) { } var f1 = keep === $('olForm') ? $('olOwner') : $('olAdd'); if (f1) { try { f1.focus({ preventScroll: true }); } catch (e8) { f1.focus(); } } }, 0); }
     if ($('olAdd')) $('olAdd').onclick = function () { ol.adding = e.id; $('olAddRow').classList.add('hidden'); $('olForm').classList.remove('hidden'); if ($('olForm').scrollIntoView) $('olForm').scrollIntoView({ block: 'nearest' }); var f = $('olOwner'); if (f) f.focus(); };
     $('olForm').onsubmit = async function (ev) { ev.preventDefault(); var err = $('olErr'); err.textContent = '';
       var q = Number(String($('olQty').value).replace(/[,%\s]/g, '')), name = $('olOwner').value.replace(/\s+/g, ' ').trim();
@@ -9169,7 +9172,7 @@ def convert(text, opts_json='{}'):
       var r = ol.edit ? await sb.from('entity_owner_txn').update(vals).eq('id', ol.edit) : await sb.from('entity_owner_txn').insert(Object.assign({ entity_id: e.id }, vals));
       if (r.error) { $('olSave').disabled = false; err.textContent = fail(r.error); return; }
       var was = ol.edit ? (ol.rows.filter(function (x) { return x.id === ol.edit; })[0] || {}).owner_name : null;
-      ol.edit = null; ol.adding = null; ol.msg = ''; olLoad(e, [name, was]); };
+      var added = !ol.edit; ol.edit = null; ol.adding = added ? e.id : null; ol.lastDate = added ? vals.txn_date : null; ol.hold = true; ol.msg = ''; olLoad(e, [name, was]); };
     if ($('olApply')) $('olApply').onclick = async function () { this.disabled = true; var m = await olSync(e, []); ol.msg = m || '<div class="notice ok">Principals already match the ledger.</div>'; if (/were updated/.test(m)) await reloadEntities(); else olPaint(e); };
   }
   // ---------- entity detail: everything about one entity in one place ----------

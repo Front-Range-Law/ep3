@@ -1680,7 +1680,7 @@ def convert(text, opts_json='{}'):
     if (leap.ok && !leap.pick) { var hits = leapFind();
       h += '<div style="margin-top:8px"><input type="search" id="leapQ" placeholder="Type Part of a Client, Matter or Matter Number" aria-label="Find a client or matter in LEAP" title="Type parts of the client name, the matter description or the matter number, in any order" style="width:400px" autocomplete="off" value="' + esc(leap.q) + '"></div>' +
         (leap.q.trim() ? (hits.length ? '<table id="leapHits" style="margin-top:6px"><thead><tr><th>Ultimate Client</th><th>From</th><th class="num">Matters</th><th>Matching Matters</th><th></th></tr></thead><tbody>' + hits.slice(0, 40).map(function (g) {
-          return '<tr><td>' + esc(g.name) + '</td><td class="muted">' + Object.keys(g.via).join(', ') + '</td><td class="num">' + g.matters.length + '</td><td>' + (g.hit || []).slice(0, 4).map(function (m) { return '<div>' + esc(leapRef(m)) + '</div>'; }).join('') + ((g.hit || []).length > 4 ? '<div class="muted">and ' + ((g.hit || []).length - 4) + ' more</div>' : '') + '</td><td><button type="button" data-leap-pick="' + esc(g.card) + '" style="padding:1px 8px;font-size:13px">Choose</button></td></tr>'; }).join('') + '</tbody></table>' + (hits.length > 40 ? '<div class="muted">' + (hits.length - 40) + ' more. Type more to narrow the list.</div>' : '')
+          return '<tr><td>' + esc(g.name) + '</td><td class="muted">' + Object.keys(g.via).join(', ') + '</td><td class="num">' + g.matters.length + '</td><td>' + (g.hit || []).slice(0, 4).map(function (m) { return '<div>' + esc(leapRef(m)) + '</div>'; }).join('') + ((g.hit || []).length > 4 ? '<div class="muted">and ' + ((g.hit || []).length - 4) + ' more</div>' : '') + '</td><td><button type="button" class="primary" data-leap-pick="' + esc(g.card) + '" style="padding:2px 12px;font-size:13px">Choose</button></td></tr>'; }).join('') + '</tbody></table>' + (hits.length > 40 ? '<div class="muted">' + (hits.length - 40) + ' more. Type more to narrow the list.</div>' : '')
           : '<div class="muted" style="margin-top:6px">Nothing in LEAP matches that.</div>') : ''); }
     if (leap.ok && leap.pick) { var g = leap.groups.filter(function (x) { return x.card === leap.pick; })[0], have = {}, haveNum = {}; uc.matters.forEach(function (m) { if (m.leap_guid) have[m.leap_guid] = 1; if (m.number) haveNum[m.number.toLowerCase()] = 1; });
       var exists = uc.list.filter(function (x) { return x.leap_card_guid === g.card || x.name.toLowerCase() === g.name.toLowerCase(); })[0], n = g.matters.filter(function (m) { return !leap.off[m.guid]; }).length;
@@ -3359,7 +3359,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '427';
+  var APP_VERSION = '428';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

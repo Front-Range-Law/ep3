@@ -3359,7 +3359,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '426';
+  var APP_VERSION = '427';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -4567,7 +4567,8 @@ def convert(text, opts_json='{}'):
     var foot = '<div class="muted" style="font-size:13px;margin-top:4px">Compared: ' + checked.join(', ') + '. LEAP data is from the index on this computer' + (built ? ', built ' + esc(built) : '') + '.</div>';
     if (!diffs.length) return wrap('#b7dfc0', '#e9f7ec', '<strong>Connected to LEAP:</strong> ' + who + '. <strong style="color:#1a7f37">LEAP data matches.</strong>' + foot);
     return wrap('#f0dca6', '#fff8e6', '<strong>Connected to LEAP:</strong> ' + who + '. <strong style="color:var(--warn)">LEAP data differs in ' + diffs.length + (diffs.length === 1 ? ' place.' : ' places.') + '</strong>' +
-      '<table id="cnLeapDiff" style="margin-top:6px;width:auto;font-size:13px"><thead><tr><th>Field</th><th>Here</th><th>In LEAP</th></tr></thead><tbody>' + diffs.map(function (d) { return '<tr><td>' + esc(d[0]) + '</td><td>' + (d[1] ? esc(d[1]) : '<span class="muted">Blank</span>') + '</td><td>' + (d[2] ? esc(d[2]) : '<span class="muted">Blank</span>') + '</td></tr>'; }).join('') + '</tbody></table>' + foot);
+      '<table id="cnLeapDiff" style="margin-top:6px;width:auto;font-size:13px"><thead><tr><th>Field</th><th>Here</th><th>In LEAP</th></tr></thead><tbody>' + diffs.map(function (d) { return '<tr><td>' + esc(d[0]) + '</td><td>' + (d[1] ? esc(d[1]) : '<span class="muted">Blank</span>') + '</td><td>' + (d[2] ? esc(d[2]) : '<span class="muted">Blank</span>') + '</td></tr>'; }).join('') + '</tbody></table>' +
+      '<div style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" id="cnLeapUpd" data-help="Fills this form with what LEAP has: the name, phone numbers, email addresses and address shown under In LEAP. Nothing is saved until you press Save, so you can check it first. A phone number or email already here is never overwritten: one from LEAP goes into an empty box.">Update This Contact From LEAP</button><span id="cnLeapUpdMsg" role="status"></span></div>' + foot);
   }
   // ---------- developer area: record ids, shown at the bottom of contact and entity records ----------
   function devRows(rows) { return rows.map(function (x) { var v = x[1] == null ? '' : String(x[1]); return '<tr><td style="white-space:nowrap;padding-right:14px" class="muted">' + esc(x[0]) + '</td><td style="font-family:Consolas,Menlo,monospace;font-size:13px;user-select:all">' + (v ? esc(v) : '<span class="muted" style="font-family:inherit">None</span>') + '</td><td>' + (v ? '<button type="button" data-copy="' + esc(v) + '" style="padding:1px 8px;font-size:13px">Copy</button>' : '') + '</td></tr>'; }).join(''); }
@@ -7901,7 +7902,31 @@ def convert(text, opts_json='{}'):
         if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); on = (on + (ev.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; paint(); } else if (ev.key === 'Enter') choose(on < 0 ? 0 : on); else if (ev.key === 'Escape') { ev.stopPropagation(); close(); } });
       inp.addEventListener('blur', function () { setTimeout(close, 150); });
     };
-    var wireLeapRow = function () { if ($('cnLeap')) wireLeap();
+    // Update This Contact From LEAP: fills the form from the LEAP card this contact is connected to. Nothing is saved until Save.
+    var wireLeapUpd = function () { var btn = $('cnLeapUpd'); if (!btn) return; btn.onclick = function () { var card = leapByG()[r.leap_card_guid], out = $('cnLeapUpdMsg'); if (!card) { out.textContent = 'The LEAP card is not in the index on this computer.'; return; }
+        var ppl = card.p || [], ind = card.t === 'P', person = r.leap_person_guid ? ppl.filter(function (q) { return q.g === r.leap_person_guid; })[0] : (ind && ppl.length === 1 ? ppl[0] : null), d = card.d || {}, did = [];
+        var norm = function (x) { return String(x || '').trim().toLowerCase().replace(/[.,]/g, '').replace(/\s+/g, ' '); }, digits = function (x) { var z = String(x || '').replace(/\D/g, ''); return z.length === 11 && z[0] === '1' ? z.slice(1) : z; };
+        var put = function (id, v, label, cmp) { var el = $(id); if (!el || !v) return; cmp = cmp || norm; if (cmp(el.value) === cmp(v)) return; el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); if (did.indexOf(label) < 0) did.push(label); };
+        if (person) { var fm = leapFirstMiddle(person.f); put('cnFirst', fm.first, 'Name'); var mh = $('cnMiddle') ? $('cnMiddle').value.trim() : '', ml = String(fm.middle || '').trim();
+          if (ml && !(mh && (mh.replace('.', '').length === 1 || ml.replace('.', '').length === 1) && mh[0].toLowerCase() === ml[0].toLowerCase())) put('cnMiddle', ml, 'Name');
+          put('cnLast', person.l, 'Name'); put('cnSuffix', person.sfx, 'Name'); }
+        else if ($('cnFull') && [$('cnFull').value, r.company_name, r.short_name].map(norm).indexOf(norm(card.n)) < 0) { put('cnFull', card.n, 'Name'); auto = false; }
+        // a phone number or email already somewhere on this contact is not entered a second time in another box
+        var havePh = function () { return ['cnPhWork', 'cnPhDirect', 'cnPhHome', 'cnPhMobile'].map(function (id) { return $(id) ? digits($(id).value) : ''; }).filter(Boolean); }, haveEm = function () { return ['cnEmWork', 'cnEmHome', 'cnEmOther'].map(function (id) { return $(id) ? norm($(id).value) : ''; }).filter(Boolean); };
+        var full = [], room = function (id, ids) { return [id].concat(ids).filter(function (x) { return $(x) && !$(x).value.trim(); })[0]; };
+        var phone = function (id, v) { if (!v || havePh().indexOf(digits(v)) >= 0) return; var to = room(id, ['cnPhHome', 'cnPhMobile', 'cnPhDirect', 'cnPhWork']); if (to) put(to, v, 'Phone', digits); else full.push(v); }, email = function (id, v) { if (!v || haveEm().indexOf(norm(v)) >= 0) return; var to = room(id, ['cnEmHome', 'cnEmWork', 'cnEmOther']); if (to) put(to, v, 'Email'); else full.push(v); };
+        var ph = leapPhones(Object.assign({}, person ? person.ph : null, !person || ind ? d.ph : null));
+        if (ind || person) { phone('cnPhHome', ph.home || ph.main); phone('cnPhMobile', ph.mobile); phone('cnPhDirect', ph.work); email('cnEmHome', (person && person.em) || (ind ? d.em : '')); email('cnEmOther', (person && person.em2) || (ind ? d.em2 : '')); }
+        else { phone('cnPhWork', ph.main || ph.work); phone('cnPhMobile', ph.mobile); email('cnEmWork', d.em); email('cnEmOther', d.em2); }
+        if (!person || ind) { readAddrs(); var addAddr = function (v) { var dup = e.addrs.some(function (a) { return norm(a.street1) === norm(v.street1) && norm(a.po_box) === norm(v.po_box) && (norm(a.city) === norm(v.city) || digits(a.zip).slice(0, 5) === digits(v.zip).slice(0, 5)); }); if (dup) return;
+            var slot = e.addrs.filter(function (a) { return !(a.street1 || a.street2 || a.po_box || a.city || a.state || a.zip); })[0]; if (!slot) { slot = { id: newId(), isNew: true, is_active: true }; e.addrs.push(slot); } Object.assign(slot, v); slot.is_primary = !e.addrs.some(function (a) { return a !== slot && a.is_primary; }); did.push('Address'); };
+          if (d.a && (d.a.s1 || d.a.city)) addAddr({ address_type: ind ? 'Home' : 'Business', street1: d.a.s1 || null, street2: d.a.s2 || null, city: d.a.city || null, state: d.a.st || null, zip: d.a.zip || null, zip_plus4: d.a.zip4 || null, county: d.a.county || null });
+          if (did.indexOf('Address') >= 0) { drawAddrs(); openSecOf('cnAddrs'); } }
+        if (did.indexOf('Phone') >= 0 || did.indexOf('Email') >= 0) openSecOf('cnPhWork');
+        var noRoom = full.length ? ' No empty box was left for ' + esc(full.join(', ')) + '; nothing here was overwritten.' : '';
+        out.innerHTML = did.length ? '<strong>Filled in from LEAP: ' + esc(did.join(', ')) + '.</strong> Check it, then press Save.' + noRoom : full.length ? noRoom.trim() : 'Nothing to fill in: what LEAP has is already on this form. What is left differs because this contact has something LEAP does not.';
+        if (did.length) $('conForm').dispatchEvent(new Event('change')); }; };
+    var wireLeapRow = function () { wireLeapUpd(); if ($('cnLeap')) wireLeap();
       if ($('cnLeapLoad')) $('cnLeapLoad').onclick = function () { leapCardsPick().then(function (n) { if (!n || !$('cnLeapRow')) return; $('cnLeapRow').innerHTML = leapRowInner(); wireLeapRow(); if ($('cnLeap')) $('cnLeap').focus(); },
         function (er) { var m = $('cnLeapMsg'); if (m) { m.textContent = (er && er.message) || String(er); m.style.color = 'var(--neg)'; } }); }; };
     wireLeapRow();

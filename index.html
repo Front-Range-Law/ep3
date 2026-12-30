@@ -3359,7 +3359,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '424';
+  var APP_VERSION = '425';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -8063,15 +8063,21 @@ def convert(text, opts_json='{}'):
           keepA[a.id] = 1; must(a.isNew ? await sb.from('contact_address').insert(Object.assign({ id: a.id }, av)) : await sb.from('contact_address').update(av).eq('id', a.id)); }
         var hadA = con.addrs.filter(function (a) { return a.contact_id === r.id; }); for (var j = 0; j < hadA.length; j++) if (!keepA[hadA[j].id]) must(await sb.from('contact_address').delete().eq('id', hadA[j].id));
         // relationships entered on this contact
-        var keepR = {}; for (var k = 0; k < e.rels.length; k++) { var x = e.rels[k]; keepR[x.id] = 1; must(x.isNew ? await sb.from('contact_relationship').insert({ id: x.id, contact_id_a: r.id, contact_id_b: x.contact_id_b, rel_type_code: x.rel_type_code, is_current: x.is_current !== false }) : await sb.from('contact_relationship').update({ is_current: x.is_current !== false, modified_date: now }).eq('id', x.id)); }
-        var hadR = con.rels.filter(function (x) { return x.contact_id_a === r.id; }); for (var m = 0; m < hadR.length; m++) if (!keepR[hadR[m].id]) { must(await sb.from('contact_relationship').delete().eq('id', hadR[m].id));
-          var gone = hadR[m], gm = REL_MIRROR[gone.rel_type_code]; if (gm) must(await sb.from('contact_relationship').delete().eq('contact_id_a', gone.contact_id_b).eq('contact_id_b', r.id).eq('rel_type_code', gm)); }
-        for (var xi = 0; xi < (e.extraRels || []).length; xi++) { var ex = e.extraRels[xi], exists = function (a, b, c) { return con.rels.some(function (y) { return y.contact_id_a === a && y.contact_id_b === b && y.rel_type_code === c; }); };
+        // A relationship removed and then entered again in the same sitting is the same one: it is kept, not deleted and added. Removals are made before additions, so nothing is ever entered twice.
+        var hadR = con.rels.filter(function (x) { return x.contact_id_a === r.id; }), keepR = {}, goneTwin = {};
+        e.rels.forEach(function (x) { if (!x.isNew) return; var same = hadR.filter(function (y) { return y.contact_id_b === x.contact_id_b && y.rel_type_code === x.rel_type_code; })[0]; if (same) { x.id = same.id; x.isNew = false; } });
+        e.rels = e.rels.filter(function (x, n) { return !e.rels.some(function (y, k2) { return k2 < n && y.contact_id_b === x.contact_id_b && y.rel_type_code === x.rel_type_code; }); });
+        e.rels.forEach(function (x) { keepR[x.id] = 1; });
+        (e.extraRels || []).forEach(function (ex) { if (ex.a !== r.id) return; var same = hadR.filter(function (y) { return y.contact_id_b === ex.b && y.rel_type_code === ex.code; })[0]; if (same) keepR[same.id] = 1; });
+        for (var m = 0; m < hadR.length; m++) if (!keepR[hadR[m].id]) { must(await sb.from('contact_relationship').delete().eq('id', hadR[m].id));
+          var gone = hadR[m], gm = REL_MIRROR[gone.rel_type_code]; if (gm) { must(await sb.from('contact_relationship').delete().eq('contact_id_a', gone.contact_id_b).eq('contact_id_b', r.id).eq('rel_type_code', gm)); goneTwin[gone.contact_id_b + '|' + gm] = 1; } }
+        for (var k = 0; k < e.rels.length; k++) { var x = e.rels[k]; must(x.isNew ? await sb.from('contact_relationship').insert({ id: x.id, contact_id_a: r.id, contact_id_b: x.contact_id_b, rel_type_code: x.rel_type_code, is_current: x.is_current !== false }) : await sb.from('contact_relationship').update({ is_current: x.is_current !== false, modified_date: now }).eq('id', x.id)); }
+        for (var xi = 0; xi < (e.extraRels || []).length; xi++) { var ex = e.extraRels[xi], exists = function (a, b, c) { if (b === r.id && goneTwin[a + '|' + c]) return false; return con.rels.some(function (y) { return y.contact_id_a === a && y.contact_id_b === b && y.rel_type_code === c && !(a === r.id && !keepR[y.id]); }); };
           if (!exists(ex.a, ex.b, ex.code)) must(await sb.from('contact_relationship').insert({ id: newId(), contact_id_a: ex.a, contact_id_b: ex.b, rel_type_code: ex.code, is_current: true }));
           var xm = REL_MIRROR[ex.code]; if (xm && !exists(ex.b, ex.a, xm)) must(await sb.from('contact_relationship').insert({ id: newId(), contact_id_a: ex.b, contact_id_b: ex.a, rel_type_code: xm, is_current: true })); }
         e.extraRels = [];
         for (var mi = 0; mi < e.rels.length; mi++) { var fx = e.rels[mi], mc = REL_MIRROR[fx.rel_type_code]; if (!mc || fx.contact_id_b === r.id) continue; var cur = fx.is_current !== false;
-          var twin = con.rels.filter(function (y) { return y.contact_id_a === fx.contact_id_b && y.contact_id_b === r.id && y.rel_type_code === mc; })[0];
+          var twin = goneTwin[fx.contact_id_b + '|' + mc] ? null : con.rels.filter(function (y) { return y.contact_id_a === fx.contact_id_b && y.contact_id_b === r.id && y.rel_type_code === mc; })[0];
           if (!twin) must(await sb.from('contact_relationship').insert({ id: newId(), contact_id_a: fx.contact_id_b, contact_id_b: r.id, rel_type_code: mc, is_current: cur }));
           else if ((twin.is_current !== false) !== cur) must(await sb.from('contact_relationship').update({ is_current: cur, modified_date: now }).eq('id', twin.id)); }
         // other names

@@ -3539,7 +3539,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '435';
+  var APP_VERSION = '436';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -9443,8 +9443,8 @@ def convert(text, opts_json='{}'):
           '<div><label for="edVal" data-help="Worked out as Value of Underlying Assets x (1 - Marketability Discount) whenever a Value of Underlying Assets is entered. With no underlying value, type the entity\u2019s value here.">Total Entity Value</label><input id="edVal" data-col="entity_value" data-num="1" inputmode="decimal" style="width:150px" autocomplete="off"></div>' +
           '<div><label for="edDc" data-help="The discount, in percent, applied to the interest the client holds, for lack of control.">Control Discount, Client\u2019s Interest (%)</label><input id="edDc" data-col="discount_client" data-num="1" inputmode="decimal" style="width:120px" autocomplete="off"></div><div><label for="edDs">Control Discount, Spouse\u2019s Interest (%)</label><input id="edDs" data-col="discount_spouse" data-num="1" inputmode="decimal" style="width:120px" autocomplete="off"></div></div>') +
         '<span id="edMoreMsg" class="muted" style="font-size:13px" role="status"></span></div></details>' +
-      '<details class="con-sec" data-sec="bs"' + (bsInside ? ' open' : '') + '><summary>Balance Sheet</summary><div id="' + (bsInside ? 'bsPanel' : 'bsSlot') + '"></div></details>' +
       '<details class="con-sec" data-sec="own"' + ((ucSubject() === e ? s.own !== false : s.own) ? ' open' : '') + '><summary>Principals (' + ownersOf(e.id).length + ')</summary><div id="ownPanel"></div></details>' +
+      '<details class="con-sec" data-sec="bs"' + (bsInside ? ' open' : '') + '><summary>Balance Sheet</summary><div id="' + (bsInside ? 'bsPanel' : 'bsSlot') + '"></div></details>' +
       '<details class="con-sec" data-sec="led"' + (s.led ? ' open' : '') + '><summary>Ownership Ledger</summary><div id="olPanel"></div></details>' +
       devBox([['Database GUID (Entity)', e.id]], ' data-dev-ent="' + esc(e.id) + '"') + '<div class="con-sec" id="entFoot" style="display:flex;gap:10px;align-items:center;margin-top:14px">' + (ucSubject() === e ? histBtn('entity', e.id, e.name) + '<span class="muted" style="font-size:13px">This entity is the client, so it is not deleted from here. To remove it, delete the Ultimate Client, or first change This Client Is to A Household.</span>' : '<button type="button" class="danger" data-ent-del="' + esc(e.id) + '">Delete Entity</button>' + histBtn('entity', e.id, e.name) + '<span class="muted" style="font-size:13px">Its accounts are kept and become not assigned.</span>') + '</div></div>';
   }

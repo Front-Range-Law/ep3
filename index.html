@@ -464,7 +464,7 @@
     <button class="ghost" id="updBtn" title="Checks for a newer version of the app now and loads it if there is one">Update</button>
     <div class="user-menu">
       <button type="button" id="userBtn" aria-haspopup="true" aria-expanded="false" aria-label="Your sign-in and Sign Out" title="Your sign-in and Sign Out"></button>
-      <div id="userPop" class="hidden"><div class="who" id="who"></div><button type="button" id="navReset" class="hidden">Reset Menu Order</button><label id="devWrap" class="hidden inline" style="display:none;gap:6px;align-items:center;padding:6px 10px;font-weight:400" data-help="Shows the Developer sections, with record identifiers, on contacts and entities. The choice is yours alone: it follows your sign-in and does not change what anyone else sees."><input type="checkbox" id="devChk" style="width:auto"> Show Developer Sections</label><button type="button" id="pwBtn">Change Password</button><button type="button" id="codeBtn">Sign-In Codes</button><button type="button" id="signOut">Sign Out</button></div>
+      <div id="userPop" class="hidden"><div class="who" id="who"></div><button type="button" id="navReset" class="hidden">Reset Menu Order</button><label id="devWrap" class="hidden inline" style="display:none;gap:6px;align-items:center;padding:6px 10px;font-weight:400" data-help="Shows the Developer sections, with record identifiers, on contacts and entities. The choice is yours alone: it follows your sign-in and does not change what anyone else sees."><input type="checkbox" id="devChk" style="width:auto"> Show Developer Sections</label><button type="button" id="reqBtn" class="hidden" data-help="For the owner as developer. Write what you want changed in the app. The request is copied with the version and the screen you are on, and the Claude project that maintains the app opens for you to paste it.">Request a Change to the App</button><button type="button" id="pwBtn">Change Password</button><button type="button" id="codeBtn">Sign-In Codes</button><button type="button" id="signOut">Sign Out</button></div>
     </div>
     <nav id="subNav" aria-label="Section">
       <button data-view="accounts" data-g="accounts" class="on">Registers</button>
@@ -3806,7 +3806,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '445';
+  var APP_VERSION = '446';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -5021,7 +5021,7 @@ def convert(text, opts_json='{}'):
   function devRows(rows) { return rows.map(function (x) { var v = x[1] == null ? '' : String(x[1]); return '<tr><td style="white-space:nowrap;padding-right:14px" class="muted">' + esc(x[0]) + '</td><td style="font-family:Consolas,Menlo,monospace;font-size:13px;user-select:all">' + (v ? esc(v) : '<span class="muted" style="font-family:inherit">None</span>') + '</td><td>' + (v ? '<button type="button" data-copy="' + esc(v) + '" style="padding:1px 8px;font-size:13px">Copy</button>' : '') + '</td></tr>'; }).join(''); }
   // Developer sections are off for everyone until an owner turns them on for themself (kept with that person's sign-in in user_pref)
   var dev = { on: false, local: false };
-  function devPaint() { var own = feat.role === 'owner', w = $('devWrap'); document.body.classList.toggle('dev-on', own && dev.on); if (w) { w.classList.toggle('hidden', !own); w.style.display = own ? 'flex' : 'none'; $('devChk').checked = dev.on; } }
+  function devPaint() { var own = feat.role === 'owner', w = $('devWrap'); document.body.classList.toggle('dev-on', own && dev.on); if (w) { w.classList.toggle('hidden', !own); w.style.display = own ? 'flex' : 'none'; $('devChk').checked = dev.on; } if ($('reqBtn')) $('reqBtn').classList.toggle('hidden', !own); }
   async function devLoad() { dev.on = false; dev.local = false;
     try { var r = await sb.from('user_pref').select('key,value').eq('key', 'dev'); if (r.error) throw r.error; dev.on = (r.data || []).some(function (x) { return x.key === 'dev' && x.value === true; }); }
     catch (e) { dev.local = true; dev.on = store.get('fa_dev') === '1'; }   // a database without the personal-choices step: kept on this computer instead
@@ -9120,6 +9120,25 @@ def convert(text, opts_json='{}'):
     ask.busy = false; askStore.saveSoon(); if (ask.open) drawAsk();
   }
   $('askBtn').onclick = function () { ask.open = !ask.open; drawAsk(); };
+
+  // ---------- Request a Change: the owner, as developer, writes what the app should do differently and hands it to the Claude project that maintains the app ----------
+  // Nothing is sent from here. The request is copied, with the version and the screen that is open, and the project opens for the owner to paste it.
+  // Only the names of the menu and tab go with it, never a client, an account or a figure.
+  var REQ_PROJECT = 'https://claude.ai/code/project/chan_01PSjn96uDC1qq1mN5pZyp5U';
+  function reqWhere() { var g = document.querySelector('#navGroups button.on'), t = [].slice.call(document.querySelectorAll('#subNav button.on')).filter(function (x) { return x.offsetParent; })[0], l = [g && g.textContent.trim(), t && t.textContent.trim()].filter(Boolean);
+    return l.filter(function (x, i) { return l.indexOf(x) === i; }).join(', ') || 'Not known'; }
+  function reqText(what) { return 'Change request for 3P Finance & Planning, from the app.\n\n' + what.trim() + '\n\nVersion: ' + APP_VERSION + '\nScreen: ' + reqWhere() + '\nWindow: ' + window.innerWidth + ' by ' + window.innerHeight; }
+  function reqOpen() { if (feat.role !== 'owner' || $('reqDlg')) return; var d = document.createElement('dialog'); d.id = 'reqDlg'; d.setAttribute('aria-label', 'Request a Change to the App'); d.style.cssText = 'border:1px solid #c5ced8;border-radius:10px;padding:18px 20px;width:min(640px,94vw);max-height:90vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.28);font:inherit;color:inherit;background:#fff';
+    d.innerHTML = '<h3 style="margin:0 0 4px">Request a Change to the App</h3><div class="muted" style="margin-bottom:10px">Write what you want changed. Leave out client names and figures: the request is read outside the client\u2019s books.</div><label for="reqWhat">What Should Change</label><textarea id="reqWhat" rows="7" style="width:100%" maxlength="4000"></textarea>' +
+      '<div class="muted" style="font-size:13px;margin-top:6px">Goes with it: Version ' + esc(APP_VERSION) + '; the screen you are on (' + esc(reqWhere()) + '); the size of the window.</div><div id="reqMsg" role="status" style="margin-top:10px"></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="primary" id="reqGo" data-help="Copies the request and opens the project in a new tab. Paste it into the project\u2019s message box and send it.">Copy and Open the Project</button><button type="button" id="reqCopy">Copy Only</button><button type="button" id="reqClose">Close</button></div>';
+    document.body.appendChild(d); var shut = function () { try { d.close(); } catch (e) { } d.remove(); }; d.addEventListener('cancel', function (ev) { ev.preventDefault(); shut(); }); $('reqClose').onclick = shut;
+    var go = async function (open) { var what = $('reqWhat').value, m = $('reqMsg'); m.style.color = ''; if (!what.trim()) { m.style.color = 'var(--neg)'; m.textContent = 'Write what you want changed first.'; $('reqWhat').focus(); return; }
+      var ok = false; try { await navigator.clipboard.writeText(reqText(what)); ok = true; } catch (e) { } if (!$('reqDlg')) return;
+      if (!ok) { m.style.color = 'var(--neg)'; m.textContent = 'The request could not be copied. Select the text above, copy it yourself, and paste it into the project.'; return; }
+      var win = null; if (open) { try { win = window.open(REQ_PROJECT, '_blank', 'noopener'); } catch (e2) { } }
+      m.textContent = 'The request was copied. ' + (open ? 'Paste it into the project\u2019s message box and send it. If the project did not open, allow pop-ups for this app and click again.' : 'Paste it into the project when you are ready.'); };
+    $('reqGo').onclick = function () { go(true); }; $('reqCopy').onclick = function () { go(false); }; d.showModal(); $('reqWhat').focus(); }
+  $('reqBtn').onclick = function () { $('userPop').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); reqOpen(); };
 
   // ---------- search everything ----------
   var srch = { q: '', at: '', run: 0 };   // the last search and the result opened from it, so the Back arrow returns to them

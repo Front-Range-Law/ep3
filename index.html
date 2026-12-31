@@ -452,8 +452,9 @@
     <div id="navGroups" role="navigation" aria-label="Main">
       <button type="button" data-grp="planning">Planning</button>
       <button type="button" data-grp="accounts" class="on">Accounts</button>
-      <button type="button" data-grp="reports">Reports</button>
+      <button type="button" data-grp="deals">Transactions</button>
       <button type="button" data-grp="contacts">Contacts</button>
+      <button type="button" data-grp="reports">Reports</button>
       <button type="button" data-grp="setup">Setup</button>
     </div>
     <button type="button" class="ghost" id="navBack" disabled aria-label="Back" title="Back to where you just were, such as the entity you opened this contact from (Alt + Left Arrow)" style="padding:3px 10px;margin-left:8px">&#9664;</button><button type="button" class="ghost" id="navFwd" disabled aria-label="Forward" title="Forward again (Alt + Right Arrow)" style="padding:3px 10px;margin-left:4px">&#9654;</button>
@@ -482,8 +483,8 @@
       <button data-view="family" data-g="planning" title="The client's family, children first, then everyone else tied to the client by a relationship">Family &amp; Relationships</button>
       <button data-view="entities" data-g="planning">Entities</button>
       <button data-view="inventory" data-g="planning" title="Every asset and obligation with its value, date and source. Add an item or change a value here without keeping a register.">Inventory</button>
-      <button data-view="deals" data-g="planning" title="Each purchase or sale the client makes, kept as its own record: the parties, price, dates, property and terms">Purchases &amp; Sales</button>
       <button data-view="taxplan" data-g="planning" title="The year's transactions as they count on a tax return, what prior returns show, and what to consider before December 31">Year-End Tax</button>
+      <button data-view="deals" data-g="deals" title="Each purchase or sale the client makes, kept as its own record: the parties, price, dates, property and terms">Transactions</button>
       <button data-view="contacts" data-g="contacts">Contacts</button>
       <button data-view="lists" data-g="setup">Lists</button>
       <button data-view="features" data-g="setup" title="Turn parts of the app on or off for everyone who uses this database">Features</button>
@@ -1611,7 +1612,7 @@ def convert(text, opts_json='{}'):
   }
   async function invRefresh() { var r = await sb.from('account_list').select('*').order('name'); if (!r.error && r.data) accounts = r.data; drawSidebar(); await invLoad(); }
 
-  // ---------- Purchases & Sales: a record of each purchase or sale a client makes, apart from the bank and register transactions ----------
+  // ---------- Transactions (the client_deal tables): a record of each purchase or sale a client makes, apart from the bank and register transactions ----------
   // The boxes come from the firm's HotDocs purchase agreements. Each one keeps its HotDocs name (the last item below), so the same answers can go back
   // into HotDocs. A choice is saved as HotDocs saves it (Ag, NoteMort) and shown in words. A percentage is saved as a decimal, as HotDocs does.
   var PAS_TYPES = ['Real Property', 'Business Assets', 'Ownership Interest', 'Personal Property', 'Other'], PAS_SIDES = ['Buyer', 'Seller', 'Both', 'Other'], PAS_STATUS = ['Considering', 'Under Contract', 'Closed', 'Terminated'];
@@ -1708,13 +1709,13 @@ def convert(text, opts_json='{}'):
   function pasOpen(d) { var f = { parties: (d.parties || []).map(function (p) { return Object.assign({}, p); }) }; Object.keys(d).forEach(function (k) { if (k !== 'parties') f[k] = d[k]; });
     Object.keys(PAS_F).forEach(function (k) { var t = PAS_F[k][1], v = d[k]; if (v == null) return; if (t === 'pct') f[k] = String(Math.round(Number(v) * 1e8) / 1e6); else if (t === 'num') f[k] = String(Number(v)); else if (t === 'money') f[k] = Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); else if (t === 'names') f[k] = v.join(', '); else if (t === 'multi') f[k] = v.slice(); });
     f.was = d.updated_at; return f; }
-  async function drawDeals() { var main = $('main'); if (view !== 'deals' || !main) return; if (!deal.form) main.innerHTML = '<h2>Purchases &amp; Sales</h2><div class="empty">Loading...</div>'; else pasPaint(); await pasLoad(); if (view === 'deals' && !deal.form) pasPaint(); }
+  async function drawDeals() { var main = $('main'); if (view !== 'deals' || !main) return; if (!deal.form) main.innerHTML = '<h2>Transactions</h2><div class="empty">Loading...</div>'; else pasPaint(); await pasLoad(); if (view === 'deals' && !deal.form) pasPaint(); }
   async function pasLoad() { var seq = ++deal.seq, rows = [];
     try { if (deal.all && uc.list.length > 1) { var a = await rpc('client_deal_all'); rows = Array.isArray(a) ? a : []; }
       else { var r = await Promise.all([sb.from('client_deal').select('*'), sb.from('client_deal_party').select('*').order('sort_order')]); if (r[0].error) throw r[0].error; if (r[1].error) throw r[1].error;
         rows = (r[0].data || []).map(function (d) { return Object.assign({}, d, { parties: (r[1].data || []).filter(function (p) { return p.deal_id === d.id; }) }); }); }
       if (seq !== deal.seq) return; deal.ok = true; }
-    catch (e) { if (seq !== deal.seq) return; var t = fail(e); deal.ok = false; deal.why = /client_deal/.test(t) && /find|exist|schema/i.test(t) ? 'The Purchases & Sales database step has not reached this database yet.' : t; }
+    catch (e) { if (seq !== deal.seq) return; var t = fail(e); deal.ok = false; deal.why = /client_deal/.test(t) && /find|exist|schema/i.test(t) ? 'The client transactions database step has not reached this database yet.' : t; }
     deal.rows = rows.sort(function (x, y) { var p = pasWhen(x), q = pasWhen(y); if (!p !== !q) return p ? 1 : -1; return p < q ? 1 : p > q ? -1 : x.name.toLowerCase() < y.name.toLowerCase() ? -1 : 1; }); }   // the newest first, and one with no date yet at the top
   function pasShown() { var words = deal.q.toLowerCase().split(/\s+/).filter(Boolean);
     return deal.rows.filter(function (d) { if (deal.type && d.deal_type !== deal.type) return false; if (deal.status && d.status !== deal.status) return false; if (deal.matter && !deal.all && d.matter_id !== deal.matter) return false; if (!words.length) return true;
@@ -1722,7 +1723,7 @@ def convert(text, opts_json='{}'):
       return words.every(function (w) { return t.indexOf(w) >= 0; }); }); }
   function pasPaint() { var main = $('main'); if (view !== 'deals' || !main) return; if (deal.form) { pasForm(); return; }
     var many = uc.list.length > 1, sel = function (id, blank, list, cur) { return '<select id="' + id + '" aria-label="' + blank + '" style="width:auto;max-width:300px"><option value="">' + blank + '</option>' + pasOpts(list).map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; };
-    var h = '<h2>Purchases &amp; Sales' + (!deal.all && ucName() ? ' <span class="muted" style="font-weight:400;font-size:15px">' + esc(ucName()) + '</span>' : '') + '</h2><div class="sub">Each purchase or sale a client makes, kept as its own record so you can look back at it: the parties, price, dates, property and terms. These are not the bank transactions in the registers.</div>';
+    var h = '<h2>Transactions' + (!deal.all && ucName() ? ' <span class="muted" style="font-weight:400;font-size:15px">' + esc(ucName()) + '</span>' : '') + '</h2><div class="sub">Each purchase or sale a client makes, kept as its own record so you can look back at it: the parties, price, dates, property and terms. These are not the bank transactions in the registers.</div>';
     if (deal.msg) { h += '<div class="notice ok" id="pasMsg">' + esc(deal.msg) + '</div>'; deal.msg = ''; }
     if (!deal.ok) { main.innerHTML = h + '<div class="notice">' + esc(deal.why) + '</div>'; return; }
     h += '<div class="toolbar">' + (pasEdit() ? '<button type="button" class="primary" id="pasAdd">Add Purchase Or Sale</button>' : '') + '<input id="pasQ" type="search" placeholder="Search" aria-label="Search" style="width:200px" value="' + esc(deal.q) + '" data-help="Looks in the name, parties, property, county, legal description, matter, terms and notes.">' +
@@ -1815,7 +1816,7 @@ def convert(text, opts_json='{}'):
     o.parties = f.parties.filter(function (p) { return String(p.name || '').trim(); }).map(function (p) { return { id: p.id || null, role: p.role, name: p.name.replace(/\s+/g, ' ').trim(), contact_id: p.contact_id || null }; }); return o; }
   async function pasSave(f) { if (f.busy) return; var o; try { o = pasVals(f); } catch (x) { f.err = x.m || fail(x); $('pasErr').textContent = f.err; if (x.id && $(x.id)) $(x.id).focus(); return; }
     f.busy = true; $('pasSave').disabled = true;
-    try { await rpc('client_deal_save', { p: o }); } catch (e) { f.busy = false; f.err = fail(e); if (deal.form === f && $('pasErr')) { $('pasErr').textContent = f.err; $('pasSave').disabled = false; } return; }
+    try { await rpc('client_deal_save', { p: o }); } catch (e) { f.busy = false; f.err = fail(e).replace('Purchases & Sales', 'Transactions'); /* the database's own wording has the page's first name */ if (deal.form === f && $('pasErr')) { $('pasErr').textContent = f.err; $('pasSave').disabled = false; } return; }
     f.busy = false; if (deal.form === f) deal.form = null; deal.msg = o.name + ' was saved.'; await pasLoad(); if (view === 'deals') pasPaint(); }
 
   // ---------- LEAP lookup: reads LEAP Desktop's own matter and contact lists from this computer. Nothing is sent anywhere
@@ -2574,7 +2575,7 @@ def convert(text, opts_json='{}'):
       '<label for="hhRole" style="margin:0">Role</label><select id="hhRole" style="width:auto">' + HH_ROLES.map(function (r) { return '<option' + (r === uc.hDraft.role ? ' selected' : '') + '>' + r + '</option>'; }).join('') + '</select><button type="submit" class="primary">Add</button><button type="button" id="hhCancel">Cancel</button><span id="hhMsg" class="muted"></span></form>';
     h += '</div><div id="matBox" style="margin-top:14px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Matters</strong><button type="button" id="matAdd" data-help="Adds one of the firm\u2019s matters for this Ultimate Client. The client of a matter is one of its entities, or the Household itself.">Add Matter</button></div>' +
       (uc.matters.length ? '<table id="matTable" style="margin-top:6px"><thead><tr><th>Number</th><th>Client</th><th>Description</th><th>Status</th><th>Opened</th><th></th></tr></thead><tbody>' + uc.matters.map(function (m) {
-        return '<tr' + (m.status === 'Closed' ? ' class="muted"' : '') + ' title="' + esc(matterRef(m)) + '"><td>' + esc(m.number || '') + '</td><td>' + esc(ucClientName(m)) + '</td><td>' + esc(m.description) + '</td><td>' + esc(m.status) + '</td><td>' + (m.opened ? fmtDate(m.opened) : '') + '</td><td style="white-space:nowrap">' + ((uc.dealN || {})[m.id] && !featOff('deals') ? '<button type="button" data-mat-deals="' + esc(m.id) + '" style="padding:1px 8px;font-size:13px" data-help="Lists the purchases and sales recorded under this matter.">Purchases &amp; Sales (' + uc.dealN[m.id] + ')</button> ' : '') + '<button type="button" data-mat-edit="' + esc(m.id) + '" style="padding:1px 8px;font-size:13px">Edit</button> <button type="button" data-mat-del="' + esc(m.id) + '" style="padding:1px 8px;font-size:13px">Delete</button> ' + histBtn('matter', m.id, matterRef(m), 'padding:1px 8px;font-size:13px') + '</td></tr>'; }).join('') + '</tbody></table>'
+        return '<tr' + (m.status === 'Closed' ? ' class="muted"' : '') + ' title="' + esc(matterRef(m)) + '"><td>' + esc(m.number || '') + '</td><td>' + esc(ucClientName(m)) + '</td><td>' + esc(m.description) + '</td><td>' + esc(m.status) + '</td><td>' + (m.opened ? fmtDate(m.opened) : '') + '</td><td style="white-space:nowrap">' + ((uc.dealN || {})[m.id] && !featOff('deals') ? '<button type="button" data-mat-deals="' + esc(m.id) + '" style="padding:1px 8px;font-size:13px" data-help="Lists the purchases and sales recorded under this matter.">Transactions (' + uc.dealN[m.id] + ')</button> ' : '') + '<button type="button" data-mat-edit="' + esc(m.id) + '" style="padding:1px 8px;font-size:13px">Edit</button> <button type="button" data-mat-del="' + esc(m.id) + '" style="padding:1px 8px;font-size:13px">Delete</button> ' + histBtn('matter', m.id, matterRef(m), 'padding:1px 8px;font-size:13px') + '</td></tr>'; }).join('') + '</tbody></table>'
         : '<div class="muted" style="margin-top:4px">No matters yet.</div>');
     if (uc.mForm) { var m = uc.mForm;
       h += '<form id="matForm" class="toolbar" style="margin:8px 0 0;align-items:flex-end"><div><label for="matNum" data-help="The matter\u2019s file number. To find a matter, type parts of the client name, the matter description or the number, in any order, such as eden org or 2100, and pick it from the list. The rest of the boxes are then filled in from LEAP.">Matter</label><input id="matNum" style="width:' + (m.id ? 150 : 300) + 'px" autocomplete="off" placeholder="' + (m.id ? '' : 'Number, or Type to Look Up') + '" value="' + esc(m.number || '') + '"></div>' +
@@ -3137,7 +3138,7 @@ def convert(text, opts_json='{}'):
   $('acctList').onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { if (ev.target.closest('[data-add-acct]')) { ev.preventDefault(); addAccount(ev.target.closest('[data-add-acct]').dataset.addAcct); return; } if (ev.target.closest('[data-arch]')) { ev.preventDefault(); store.set('fa_insarch', store.get('fa_insarch') === '1' ? '0' : '1'); drawSidebar(); return; } if (ev.target.closest('[data-add-policy]')) { ev.preventDefault(); addPolicy(); return; } if (ev.target.closest('[data-organize]')) { ev.preventDefault(); setView('assets'); return; } var hd = ev.target.closest('[data-kind]'); if (hd) { ev.preventDefault(); toggleGroup(hd.dataset.kind); return; } } if (ev.key === 'Enter') { var el = ev.target.closest('.acct[data-id]'); if (el) openAccount(el.dataset.id); } };
 
   // ---------- navigation ----------
-  // Five groups across the top; the row under them holds the pages of the group that is open.
+  // Six groups across the top; the row under them holds the pages of the group that is open.
   var NAV_GRP = { search: 'accounts', assets: 'accounts', memorized: 'setup' }, navLast = {};
   function navGroupOf(v) { var b = document.querySelector('#subNav button[data-view="' + v + '"]'); return (b && b.dataset.g) || NAV_GRP[v] || 'accounts'; }
   function navOpen(b) { return getComputedStyle(b).display !== 'none'; }   // not switched off under Features
@@ -3805,7 +3806,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '441';
+  var APP_VERSION = '442';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7562,7 +7563,7 @@ def convert(text, opts_json='{}'):
       ['planning.inventory', 'Inventory Tab', 'The Inventory tab.'],
       ['planning.tax', 'Year-End Tax Tab', 'The Year-End Tax tab: the year\'s transactions, prior returns and thoughts for the year end. Also off when Individual Transactions is off.'],
       ['planning.details', 'Estate Details on Accounts', 'The Estate Details box on an account: 706 schedule, ownership, beneficiaries.']]],
-    ['deals', 'Purchases & Sales', 'The Purchases & Sales page under Planning, where each purchase or sale a client makes is kept as its own record. Records already entered stay when this is off.', []],
+    ['deals', 'Transactions', 'The Transactions page on the main menu, where each purchase or sale a client makes is kept as its own record. Records already entered stay when this is off.', []],
     ['sync', 'Connections & Sync', 'Everything that brings information in from another system.', [
       ['sync.banks', 'Bank Connections and Downloads', 'The Download and Connections tabs and the download box on each account. Also off when Individual Transactions is off.'],
       ['sync.hotdocs', 'Import From HotDocs', 'The Import From HotDocs button on the Client & Household page.'],

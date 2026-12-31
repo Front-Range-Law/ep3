@@ -400,7 +400,7 @@
   body.off-property-insurance #acctIns, body.off-property-insurance [data-add-policy], body.off-property-organize a[data-organize], body.off-property-organize #acctSub,
   body.off-scheduled-tab header nav button[data-view=scheduled], body.off-txns header nav button[data-view=scheduled], body.off-scheduled-memorized [data-lstab=memorized], body.off-txns [data-lstab=memorized],
   body.off-scheduled-bills header nav button[data-view=bills], body.off-txns header nav button[data-view=bills],
-  body.off-planning-inventory header nav button[data-view=inventory], body.off-planning-tax header nav button[data-view=taxplan], body.off-txns header nav button[data-view=taxplan], body.off-planning-details #estBox, body.off-sync-hotdocs #hdOpen,
+  body.off-planning-inventory header nav button[data-view=inventory], body.off-planning-tax header nav button[data-view=taxplan], body.off-deals header nav button[data-view=deals], body.off-txns header nav button[data-view=taxplan], body.off-planning-details #estBox, body.off-sync-hotdocs #hdOpen,
   body.off-ask #askBtn,
   #main.bal-only #regBar, #main.bal-only #dlBox, #main.bal-only #dlInvBox, #main.bal-only #regTable, #main.bal-only #regMore, #main.bal-only #batchBar, #main.bal-only #entry { display: none !important; }
   #ftTable tr.ft-sub td:nth-child(2) { padding-left: 28px; white-space: nowrap; } #ftTable tr.ft-sub td:nth-child(2) input { margin: 0 8px 0 0; vertical-align: middle; } #ftTable tr.ft-grp td { background: #f6f8fa; } #ftTable tr.ft-grp td:nth-child(2) { white-space: nowrap; } #ftTable .ft-an { margin-left: 14px; font-size: 13px; font-weight: 400; } #ftTable .ft-an button { font-size: 13px; margin-left: 4px; } #ftTable .ft-tw { cursor: pointer; display: inline-block; width: 18px; color: var(--muted); user-select: none; }
@@ -482,6 +482,7 @@
       <button data-view="family" data-g="planning" title="The client's family, children first, then everyone else tied to the client by a relationship">Family &amp; Relationships</button>
       <button data-view="entities" data-g="planning">Entities</button>
       <button data-view="inventory" data-g="planning" title="Every asset and obligation with its value, date and source. Add an item or change a value here without keeping a register.">Inventory</button>
+      <button data-view="deals" data-g="planning" title="Each purchase or sale the client makes, kept as its own record: the parties, price, dates, property and terms">Purchases &amp; Sales</button>
       <button data-view="taxplan" data-g="planning" title="The year's transactions as they count on a tax return, what prior returns show, and what to consider before December 31">Year-End Tax</button>
       <button data-view="contacts" data-g="contacts">Contacts</button>
       <button data-view="lists" data-g="setup">Lists</button>
@@ -1313,7 +1314,7 @@ def convert(text, opts_json='{}'):
       if (!accounts.length) { $('main').innerHTML = uc.list.length > 1 ? '<div class="notice">' + esc(ucName()) + ' has no accounts yet. Use Add Account, Item or Policy in the list at the left to start.</div>' : '<div class="notice">This database has no accounts yet. To add the first one, choose Setup, Lists, Accounts, then Add Account.</div>'; }
       await featLoad();
       if (feat.ready && !feat.role) { noAccess(session); return; }
-      await loadEntities(); drawSidebar(); setView('client'); (function () { var b = document.querySelector('#subNav button[data-view="client"]'); if (!b || !navOpen(b)) setView('accounts'); })(); uc.land = false;   /* the app opens on Planning; Accounts when Planning is switched off */ dlCounts(); recMarksLoad(); askStore.resume(); loadFirms(); loadLists(); loadMemorized(); loadScheduled(); loadBills().then(billFromLink, billFromLink); titleLoad(); linkStart(); devLoad();
+      await loadEntities(); drawSidebar(); setView('client'); (function () { var b = document.querySelector('#subNav button[data-view="client"]'); if (!b || !navOpen(b)) setView('accounts'); })(); uc.land = false; pasPending();   /* the app opens on Planning; Accounts when Planning is switched off */ dlCounts(); recMarksLoad(); askStore.resume(); loadFirms(); loadLists(); loadMemorized(); loadScheduled(); loadBills().then(billFromLink, billFromLink); titleLoad(); linkStart(); devLoad();
     } catch (e) { $('main').innerHTML = '<div class="notice">Could not load accounts: ' + esc(fail(e)) + '</div>'; }
   }
 
@@ -1609,6 +1610,213 @@ def convert(text, opts_json='{}'):
     if (inv.focus) { var nx = main.querySelector('tr[data-inv-add="' + inv.focus + '"] [data-inv-f="name"]'); inv.focus = ''; if (nx) nx.focus(); }
   }
   async function invRefresh() { var r = await sb.from('account_list').select('*').order('name'); if (!r.error && r.data) accounts = r.data; drawSidebar(); await invLoad(); }
+
+  // ---------- Purchases & Sales: a record of each purchase or sale a client makes, apart from the bank and register transactions ----------
+  // The boxes come from the firm's HotDocs purchase agreements. Each one keeps its HotDocs name (the last item below), so the same answers can go back
+  // into HotDocs. A choice is saved as HotDocs saves it (Ag, NoteMort) and shown in words. A percentage is saved as a decimal, as HotDocs does.
+  var PAS_TYPES = ['Real Property', 'Business Assets', 'Ownership Interest', 'Personal Property', 'Other'], PAS_SIDES = ['Buyer', 'Seller', 'Both', 'Other'], PAS_STATUS = ['Considering', 'Under Contract', 'Closed', 'Terminated'];
+  var PAS_ROLES = ['Seller', 'Buyer', 'Company', 'Title Company', 'Closing Agent', 'Lender', 'Broker', 'Attorney', 'Guarantor', 'Other'];
+  var PAS_USES = [['Ag', 'Agricultural'], ['Comm', 'Commercial'], ['Res', 'Residential'], ['Rec', 'Recreational']];
+  // name: [label, kind of box, width, choices, HotDocs name, help]
+  var PAS_F = {
+    agreement_title: ['Agreement', 'pick', 230, ['Purchase & Sale Agreement', 'Buy Sell Agreement', 'Stock Purchase Agreement', 'Asset Purchase Agreement'], 'ClsngAgr_Underlyng Agr_Title_MC'],
+    agreement_date: ['Agreement Date', 'date', 0, null, 'Doc_Date_DT'],
+    price: ['Purchase Price', 'money', 140, null, 'PrchsAgr_Price_NU'],
+    earnest_money: ['Earnest Money', 'money', 130, null, 'PrchsAgr_Earnest Money_NU'],
+    earnest_money_held_by: ['Earnest Money Held By', 'text', 230, null, 'PrchsAgr_Earnest Money_Depository_MC'],
+    acceptance_deadline: ['Acceptance Deadline', 'yn', 0, null, 'Prchs&Sl_Acceptance Deadline_TF'],
+    acceptance_date: ['Accept By', 'date', 0, null, 'Prchs&Sl_Acceptance Deadline_Date_DT'],
+    acceptance_time: ['Time', 'text', 90, null, 'Prchs&Sl_Acceptance Deadline_Time_TE'],
+    title_commitment_due: ['Title Commitment Due', 'date', 0, null, 'PrchsAgr_Date_Deliver Title Commitment_DT'],
+    closing_date: ['Closing Date', 'date', 0, null, 'PrchsAgr_Date_Closing Date_DT', 'The closing date in the agreement.'],
+    closed_on: ['Closed On', 'date', 0, null, '', 'The day it actually closed.'],
+    closing_location: ['Closing Location', 'text', 230, null, 'ClsngAgr_Closing Location_MC'],
+    title_commitment_no: ['Title Commitment No.', 'text', 150, null, 'ClsngAgr_Title Commitment_Order Number_TE'],
+    title_commitment_date: ['Title Commitment Date', 'date', 0, null, 'ClsngAgr_Title Commitment_DT'],
+    price_allocated: ['Price Allocated', 'yn', 0, null, 'Prchs&Sl_Price Allocation_TF', 'Whether the agreement divides the price among the land, buildings and personal property.'],
+    price_land: ['Land', 'money', 130, null, ''], price_buildings: ['Buildings', 'money', 130, null, ''], price_personal: ['Personal Property', 'money', 130, null, ''],
+    property_name: ['Common Description Of Property', 'text', 320, null, 'ReDocs_Property_Description_Common_TE'],
+    property_type: ['Property Type', 'sel', 0, PAS_USES.concat([['Mixed', 'Mixed']]), 'PrchsAgr_Property Type_MC'],
+    property_uses: ['Uses Included', 'multi', 0, PAS_USES, 'PrchsAgr_Property Type_ATA_MC'],
+    acres: ['Acres', 'num', 100, null, ''],
+    state: ['State', 'text', 60, null, 'ReDocs_LglDesc_State_MC', 'The two letters, such as MT.'],
+    counties: ['County', 'names', 220, null, 'ReDocs_County_MC', 'Put a comma between counties when there is more than one.'],
+    legal_description: ['Legal Description', 'area', 5, null, 'ReDocs_Description_Legal_TE'],
+    crp: ['CRP Contract', 'yn', 0, null, 'Prchs&Sl_CRP_TF', 'Whether any of the property is subject to a CRP contract.'],
+    crop_base: ['Allocate Crop Base', 'yn', 0, null, 'Prchs&Sl_Crop Base_TF'],
+    crop_base_barley: ['Barley Base To Buyer (%)', 'pct', 90, null, 'Prchs&Sl_Crop Base_Barley_NU'], crop_base_oat: ['Oat Base To Buyer (%)', 'pct', 90, null, 'Prchs&Sl_Crop Base_Oat_NU'], crop_base_wheat: ['Wheat Base To Buyer (%)', 'pct', 90, null, 'Prchs&Sl_Crop Base_Wheat_NU'],
+    personal_property: ['Personal Property Included', 'yn', 0, null, 'PrchsAgr_Prsnl Prop_Description_TF'],
+    personal_home: ['Household Items', 'multi', 0, [['stove', 'Stove'], ['range', 'Range'], ['refrigerator', 'Refrigerator'], ['dishwasher', 'Dishwasher'], ['water softener', 'Water Softener'], ['well, etc.', 'Well Equipment'], ['septic, etc.', 'Septic Equipment']], 'PrchsAgr_Prsnl Prop_Res_MC'],
+    personal_ag: ['Farm And Ranch Items', 'multi', 0, [['LvstkHndl', 'Livestock Handling Equipment'], ['LvstkWtr', 'Livestock Watering Equipment'], ['Irr', 'Irrigation System'], ['Machinery', 'Machinery & Equipment'], ['Crop', 'Growing Crops'], ['CropStrd', 'Stored Crops'], ['SplyInv', 'Supplies & Inventory']], 'PrchsAgr_Prsnl Prop_Ag_MC'],
+    asset_types: ['Type Of Assets', 'multi', 0, [['Equipment', 'Equipment'], ['Fixtures', 'Fixtures'], ['Furniture', 'Furniture'], ['Inventory', 'Inventory'], ['ExistBus', 'All Assets Of Existing Business']], 'BillSale_Property_MC'],
+    asset_description: ['Description Of What Was Sold', 'area', 3, null, 'BillSale_Prop Description_Input_TE'],
+    shares_transferred: ['Shares Or Units Sold', 'num', 130, null, 'StkPwr_Shares_NU'],
+    percent_transferred: ['Interest Sold (%)', 'pct', 110, null, 'Assgnmnt_LLC_Percent_Total_NU', 'In percent of the whole company.'],
+    shares_issued: ['Shares Issued & Outstanding', 'num', 130, null, 'Busiorg_Corp_Shares Issued_NU'],
+    shares_authorized: ['Authorized Shares', 'num', 130, null, 'Busiorg_Corp_Shares_Authorized_NU'],
+    exchange_1031: ['1031 Exchange', 'sel', 0, [['None', 'None'], ['Seller', 'Seller'], ['Buyer', 'Buyer'], ['Both', 'Both']], 'Prchs&Sl_1031 Exchange_MC'],
+    as_is: ['Sold As Is', 'yn', 0, null, 'Prchs&Sl_As Is_TF'],
+    environmental_rep: ['Seller\u2019s Environmental Representation', 'yn', 0, null, 'Prchs&Sl_Environmental Representation_TF'],
+    buyer_conditions: ['Buyer\u2019s Conditions To Close', 'multi', 0, ['Access', 'Environmental', 'Financing', 'Inspection (Commercial)', 'Inspection (Residential)', 'Sale of Buyer\'s House', 'Survey', 'Water'], 'Prch&Sl_BuyerCond_MC'],
+    financing_approval: ['Preliminary Financing Approval Required', 'yn', 0, null, 'Prchs&Sl_Prelim Financing_TF'],
+    financing_by: ['Approval Due', 'date', 0, null, 'Prchs&Sl_Prelim Financing_DT'],
+    financing_amount: ['Approval Amount', 'money', 130, null, 'Prchs&Sl_Prelim Financing_Amount_NU'],
+    special_terms: ['Special Terms', 'area', 3, null, 'Prchs&Sl_Memo_TE'],
+    seller_financed: ['Seller Financed', 'yn', 0, null, 'PrchsAgr_Seller Financed_TF'],
+    down_payment: ['Total Down Payment', 'money', 140, null, 'PrchsAgr_Seller Financed_Down_NU', 'The whole down payment, including the earnest money.'],
+    interest_rate: ['Interest Rate (%)', 'pct', 90, null, 'PrchsAgr_Seller Financed_Rate_NU', 'For 6.5% type 6.5.'],
+    payment_period: ['Payments', 'sel', 0, [['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['semi-annually', 'Semi-Annually'], ['annually', 'Annually']], 'PrchsAgr_Seller Financed_Payment Period_MC'],
+    interest_compounds: ['Compound Interest', 'yn', 0, null, 'PrmNote_Interest_Compound_TF'],
+    installment_payment: ['Payment Amount', 'money', 130, null, 'PrchsAgr_Seller Financed_Instllmnt_Pymt_NU'],
+    first_payment: ['First Payment', 'date', 0, null, 'PrchsAgr_Seller Financed_Date_First Pymt_DT'],
+    last_payment: ['Last Payment', 'date', 0, null, 'PrchsAgr_Seller Financed_Date_Last Pymt_DT'],
+    security_arrangement: ['Security', 'sel', 0, [['Contract', 'Contract For Deed'], ['NoteMort', 'Note & Mortgage'], ['NoteTrstInd', 'Note & Trust Indenture'], ['Note', 'Note Only']], 'PrchsAgr_Seller Financed_Security Arrangement_MC'],
+    guaranty: ['Guaranty', 'yn', 0, null, 'PrchsAgr_Seller Financed_Include Guaranty_TF'],
+    drafts_attached: ['Drafts Of Financing Documents Attached', 'yn', 0, null, 'Prchs&Sl_Seller Financed_AttachDrfts_TF'],
+    notes: ['Notes', 'area', 3, null, ''] };
+  var pasLand = function (f) { return f.deal_type === 'Real Property'; }, pasGoods = function (f) { return f.deal_type === 'Business Assets' || f.deal_type === 'Personal Property' || f.deal_type === 'Other'; }, pasOwn = function (f) { return f.deal_type === 'Ownership Interest'; };
+  var pasHas = function (f, use) { return f.property_type === use || (f.property_type === 'Mixed' && (f.property_uses || []).indexOf(use) >= 0); };
+  // heading, when it shows, and its rows; an item in a row is a box's name, or [name, when it shows]
+  var PAS_SECS = [
+    ['Price And Closing', null, [['price', 'earnest_money', 'earnest_money_held_by'], ['closing_date', 'closed_on', 'closing_location'], ['title_commitment_due', 'title_commitment_no', 'title_commitment_date'].map(function (k) { return [k, pasLand]; }),
+      [['acceptance_deadline', pasLand], ['acceptance_date', function (f) { return pasLand(f) && f.acceptance_deadline === true; }], ['acceptance_time', function (f) { return pasLand(f) && f.acceptance_deadline === true; }]],
+      [['price_allocated', function (f) { return !pasOwn(f); }]].concat(['price_land', 'price_buildings', 'price_personal'].map(function (k) { return [k, function (f) { return !pasOwn(f) && f.price_allocated === true; }]; }))]],
+    ['Property', pasLand, [['property_name', 'property_type', ['property_uses', function (f) { return f.property_type === 'Mixed'; }]], ['acres', 'state', 'counties'], ['legal_description'],
+      ['personal_property', ['personal_home', function (f) { return f.personal_property === true && !(pasHas(f, 'Ag') && !pasHas(f, 'Res')); }], ['personal_ag', function (f) { return f.personal_property === true && pasHas(f, 'Ag'); }]],
+      [['crp', function (f) { return pasHas(f, 'Ag') || f.crp != null; }], ['crop_base', function (f) { return pasHas(f, 'Ag') || f.crop_base != null; }]].concat(['crop_base_barley', 'crop_base_oat', 'crop_base_wheat'].map(function (k) { return [k, function (f) { return f.crop_base === true; }]; }))]],
+    ['What Was Sold', pasGoods, [['asset_types'], ['asset_description']]],
+    ['Shares Or Interests', pasOwn, [['shares_transferred', 'percent_transferred', 'shares_issued', 'shares_authorized'], ['asset_description']]],
+    ['Terms', null, [[['exchange_1031', pasLand], ['as_is', function (f) { return !pasOwn(f); }], ['environmental_rep', pasLand]], [['buyer_conditions', pasLand]], [['financing_approval', pasLand], ['financing_by', function (f) { return pasLand(f) && f.financing_approval === true; }], ['financing_amount', function (f) { return pasLand(f) && f.financing_approval === true; }]], ['special_terms']]],
+    ['Seller Financing', null, [['seller_financed'].concat(['down_payment', 'interest_rate', 'payment_period', 'interest_compounds'].map(function (k) { return [k, function (f) { return f.seller_financed === true; }]; })), ['installment_payment', 'first_payment', 'last_payment', 'security_arrangement', 'guaranty', 'drafts_attached'].map(function (k) { return [k, function (f) { return f.seller_financed === true; }]; })]],
+    ['Notes', null, [['notes']]]];
+  var PAS_REDRAW = { deal_type: 1, client_side: 1, entity_id: 1, property_type: 1, property_uses: 1, price_allocated: 1, acceptance_deadline: 1, personal_property: 1, crop_base: 1, financing_approval: 1, seller_financed: 1 };
+  var deal = { rows: [], ok: true, why: '', form: null, msg: '', all: false, q: '', type: '', status: '', matter: '', seq: 0 };
+  function pasEdit() { return feat.role === 'owner' || feat.role === 'editor'; }
+  function pasOpts(o) { return (o || []).map(function (x) { return Array.isArray(x) ? x : [x, x]; }); }
+  function pasWhen(d) { return d.closed_on || d.closing_date || d.agreement_date || ''; }
+  function pasMatter(d) { if (d.matter_description != null) return d.matter_description + (d.matter_number ? ' (' + d.matter_number + ')' : ''); var m = (uc.matters || []).filter(function (x) { return x.id === d.matter_id; })[0]; return m ? m.description + (m.number ? ' (' + m.number + ')' : '') : ''; }
+  // Worked out the way the HotDocs template does: the down payment (or, with no seller financing, the price) less the earnest money is due at closing, and the rest is financed.
+  function pasDue(f) { var n = function (k) { return pasRead('money', f[k]); }, p = n('price'), e = n('earnest_money') || 0, dn = n('down_payment'); if (p == null || isNaN(p) || isNaN(e)) return null;
+    if (f.seller_financed !== true) return { due: Math.round((p - e) * 100) / 100, left: 0 }; if (dn == null || isNaN(dn)) return null; return { due: Math.round((dn - e) * 100) / 100, left: Math.round((p - dn) * 100) / 100 }; }
+  // what a box holds, as it is saved: null when empty, NaN when a number cannot be read
+  function pasRead(kind, v) { if (v == null || v === '') return null;
+    if (kind === 'money' || kind === 'num' || kind === 'pct') { var n = Number(String(v).replace(/[$,%\s]/g, '')); if (!isFinite(n)) return NaN; return kind === 'money' ? Math.round(n * 100) / 100 : kind === 'pct' ? Math.round(n * 1e6) / 1e8 : n; }
+    if (kind === 'names') return (Array.isArray(v) ? v : String(v).split(/[,;\n]/)).map(function (x) { return x.replace(/\s+/g, ' ').replace(/\s*county$/i, '').trim(); }).filter(Boolean);
+    return v; }
+  function pasBlank() { return { deal_type: 'Real Property', status: 'Under Contract', client_side: '', matter_id: deal.matter || '', parties: [{ role: 'Seller', name: '' }, { role: 'Buyer', name: '' }] }; }
+  // a saved record as the form holds it: a decimal goes back to a percentage, and counties to one line
+  function pasOpen(d) { var f = { parties: (d.parties || []).map(function (p) { return Object.assign({}, p); }) }; Object.keys(d).forEach(function (k) { if (k !== 'parties') f[k] = d[k]; });
+    Object.keys(PAS_F).forEach(function (k) { var t = PAS_F[k][1], v = d[k]; if (v == null) return; if (t === 'pct') f[k] = String(Math.round(Number(v) * 1e8) / 1e6); else if (t === 'num') f[k] = String(Number(v)); else if (t === 'money') f[k] = Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); else if (t === 'names') f[k] = v.join(', '); else if (t === 'multi') f[k] = v.slice(); });
+    f.was = d.updated_at; return f; }
+  async function drawDeals() { var main = $('main'); if (view !== 'deals' || !main) return; if (!deal.form) main.innerHTML = '<h2>Purchases &amp; Sales</h2><div class="empty">Loading...</div>'; else pasPaint(); await pasLoad(); if (view === 'deals' && !deal.form) pasPaint(); }
+  async function pasLoad() { var seq = ++deal.seq, rows = [];
+    try { if (deal.all && uc.list.length > 1) { var a = await rpc('client_deal_all'); rows = Array.isArray(a) ? a : []; }
+      else { var r = await Promise.all([sb.from('client_deal').select('*'), sb.from('client_deal_party').select('*').order('sort_order')]); if (r[0].error) throw r[0].error; if (r[1].error) throw r[1].error;
+        rows = (r[0].data || []).map(function (d) { return Object.assign({}, d, { parties: (r[1].data || []).filter(function (p) { return p.deal_id === d.id; }) }); }); }
+      if (seq !== deal.seq) return; deal.ok = true; }
+    catch (e) { if (seq !== deal.seq) return; var t = fail(e); deal.ok = false; deal.why = /client_deal/.test(t) && /find|exist|schema/i.test(t) ? 'The Purchases & Sales database step has not reached this database yet.' : t; }
+    deal.rows = rows.sort(function (x, y) { var p = pasWhen(x), q = pasWhen(y); if (!p !== !q) return p ? 1 : -1; return p < q ? 1 : p > q ? -1 : x.name.toLowerCase() < y.name.toLowerCase() ? -1 : 1; }); }   // the newest first, and one with no date yet at the top
+  function pasShown() { var words = deal.q.toLowerCase().split(/\s+/).filter(Boolean);
+    return deal.rows.filter(function (d) { if (deal.type && d.deal_type !== deal.type) return false; if (deal.status && d.status !== deal.status) return false; if (deal.matter && !deal.all && d.matter_id !== deal.matter) return false; if (!words.length) return true;
+      var t = [d.name, d.uc_name, d.deal_type, d.client_side, d.status, pasMatter(d), d.property_name, (d.counties || []).join(' '), d.state, d.legal_description, d.asset_description, d.agreement_title, d.earnest_money_held_by, d.special_terms, d.notes, d.price, pasWhen(d).slice(0, 4)].concat((d.parties || []).map(function (p) { return p.name; })).join(' ').toLowerCase();
+      return words.every(function (w) { return t.indexOf(w) >= 0; }); }); }
+  function pasPaint() { var main = $('main'); if (view !== 'deals' || !main) return; if (deal.form) { pasForm(); return; }
+    var many = uc.list.length > 1, sel = function (id, blank, list, cur) { return '<select id="' + id + '" aria-label="' + blank + '" style="width:auto;max-width:300px"><option value="">' + blank + '</option>' + pasOpts(list).map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; };
+    var h = '<h2>Purchases &amp; Sales' + (!deal.all && ucName() ? ' <span class="muted" style="font-weight:400;font-size:15px">' + esc(ucName()) + '</span>' : '') + '</h2><div class="sub">Each purchase or sale a client makes, kept as its own record so you can look back at it: the parties, price, dates, property and terms. These are not the bank transactions in the registers.</div>';
+    if (deal.msg) { h += '<div class="notice ok" id="pasMsg">' + esc(deal.msg) + '</div>'; deal.msg = ''; }
+    if (!deal.ok) { main.innerHTML = h + '<div class="notice">' + esc(deal.why) + '</div>'; return; }
+    h += '<div class="toolbar">' + (pasEdit() ? '<button type="button" class="primary" id="pasAdd">Add Purchase Or Sale</button>' : '') + '<input id="pasQ" type="search" placeholder="Search" aria-label="Search" style="width:200px" value="' + esc(deal.q) + '" data-help="Looks in the name, parties, property, county, legal description, matter, terms and notes.">' +
+      sel('pasType', 'All Types', PAS_TYPES, deal.type) + sel('pasStat', 'All Statuses', PAS_STATUS, deal.status) + (deal.all || !(uc.matters || []).length ? '' : sel('pasMat', 'All Matters', uc.matters.map(function (m) { return [m.id, m.description + (m.number ? ' (' + m.number + ')' : '')]; }), deal.matter)) +
+      (many ? '<label class="inline" data-help="Lists the purchases and sales of every Ultimate Client together. Opening one that belongs to another client opens that client."><input type="checkbox" id="pasAll" style="width:auto"' + (deal.all ? ' checked' : '') + '> Show Every Ultimate Client</label>' : '') + '</div><div id="pasList"></div>';
+    main.innerHTML = h; pasList();
+    if ($('pasAdd')) $('pasAdd').onclick = function () { if (deal.all) { deal.all = false; pasLoad(); } deal.form = pasBlank(); pasPaint(); $('main').scrollTop = 0; if ($('pas_name')) $('pas_name').focus(); };
+    var t; $('pasQ').oninput = function () { var v = this.value; clearTimeout(t); t = setTimeout(function () { deal.q = v.trim(); if ($('pasList')) pasList(); }, 150); };
+    $('pasType').onchange = function () { deal.type = this.value; pasList(); }; $('pasStat').onchange = function () { deal.status = this.value; pasList(); }; if ($('pasMat')) $('pasMat').onchange = function () { deal.matter = this.value; pasList(); };
+    if ($('pasAll')) $('pasAll').onchange = function () { deal.all = this.checked; drawDeals(); }; }
+  function pasList() { var rows = pasShown(), sum = { Buyer: 0, Seller: 0 }, n = { Buyer: 0, Seller: 0 }, box = $('pasList'); if (!box) return;
+    if (!rows.length) { box.innerHTML = '<div class="empty" id="pasNone">' + (deal.rows.length ? 'Nothing matches. Clear the search or the lists above to see all ' + deal.rows.length + '.' : 'No purchases or sales are recorded here yet.') + '</div>'; return; }
+    var who = function (d, role) { return (d.parties || []).filter(function (p) { return p.role === role; }).map(function (p) { return p.contact_id && !featOff('contacts.tab') ? '<a href="#" data-con-go="' + esc(p.contact_id) + '" data-help="Opens this contact\u2019s record.">' + esc(p.name) + '</a>' : esc(p.name); }).join(', '); };
+    box.innerHTML = '<table id="pasTable"><thead><tr><th>Date</th>' + (deal.all ? '<th>Ultimate Client</th>' : '') + '<th>Purchase Or Sale</th><th>Type</th><th>Client Is</th><th>Seller</th><th>Buyer</th><th class="num">Price</th><th class="num">Per Acre</th><th>Status</th><th>Matter</th></tr></thead><tbody>' + rows.map(function (d) {
+      if (sum[d.client_side] != null && d.status !== 'Terminated' && d.price != null) { sum[d.client_side] += Number(d.price); n[d.client_side]++; }
+      var place = [d.property_name && d.property_name !== d.name ? d.property_name : '', d.acres != null ? Number(d.acres).toLocaleString('en-US') + ' Acres' : '', (d.counties || []).length ? d.counties.join(', ') + (d.counties.length > 1 ? ' Counties' : ' County') + (d.state ? ', ' + d.state : '') : d.state || ''].filter(Boolean).join(' \u00b7 ');
+      return '<tr data-pas="' + esc(d.id) + '"' + (d.status === 'Terminated' ? ' class="muted"' : '') + '><td style="white-space:nowrap">' + fmtDate(pasWhen(d)) + '</td>' + (deal.all ? '<td>' + esc(d.uc_name) + '</td>' : '') + '<td><a href="#" data-pas-open="' + esc(d.id) + '">' + esc(d.name) + '</a>' + (pasLand(d) && place ? '<div class="muted" style="font-size:13px">' + esc(place) + '</div>' : '') + '</td><td>' + esc(d.deal_type) + '</td><td>' + esc(d.client_side || '') + '</td><td>' + who(d, 'Seller') + '</td><td>' + who(d, 'Buyer') + '</td><td class="num">' + (d.price == null ? '' : money(d.price)) + '</td><td class="num">' + (d.price != null && Number(d.acres) > 0 ? money(Number(d.price) / Number(d.acres)) : '') + '</td><td>' + esc(d.status) + '</td><td>' + esc(pasMatter(d)) + '</td></tr>'; }).join('') + '</tbody></table>' +
+      '<div class="muted" id="pasSum" style="margin-top:8px">' + rows.length + (rows.length === 1 ? ' record.' : ' records.') + (n.Buyer ? ' Bought: ' + money(sum.Buyer) + '.' : '') + (n.Seller ? ' Sold: ' + money(sum.Seller) + '.' : '') + (rows.some(function (d) { return d.status === 'Terminated' && d.price != null; }) ? ' Terminated deals are left out of these totals.' : '') + '</div>';
+    box.onclick = function (ev) { var a = ev.target.closest('a[data-pas-open]'); if (!a) return; ev.preventDefault(); pasGo(a.dataset.pasOpen); }; }
+  function pasGo(id) { var d = deal.rows.filter(function (x) { return x.id === id; })[0]; if (!d) return;
+    if (d.uc_id && d.uc_id !== uc.cur) { store.set('fa_dealopen', JSON.stringify({ uc: d.uc_id, id: d.id })); ucOpen(d.uc_id); return; }
+    deal.form = pasOpen(d); pasPaint(); $('main').scrollTop = 0; }
+  // after the switch to another client, the record that was clicked is opened
+  async function pasPending() { var p; try { p = JSON.parse(store.get('fa_dealopen') || 'null'); } catch (e) { p = null; } if (!p) return; store.del('fa_dealopen'); if (p.uc !== uc.cur || featOff('deals')) return;
+    deal.all = false; deal.form = null; view = 'deals'; navPaint(); await pasLoad(); if (view !== 'deals') return; var d = deal.rows.filter(function (x) { return x.id === p.id; })[0]; if (d) deal.form = pasOpen(d); pasPaint(); }
+  function pasBox(f, k) { var d = PAS_F[k], id = 'pas_' + k, v = f[k], t = d[1], w = d[2], lab = '<label for="' + id + '"' + (d[5] ? ' data-help="' + esc(d[5]) + '"' : '') + '>' + esc(d[0]) + '</label>', at = ' id="' + id + '" data-pas-f="' + k + '"', val = esc(v == null ? '' : v);
+    if (t === 'area') return '<div style="flex:1 1 100%;max-width:900px">' + lab + '<textarea' + at + ' rows="' + w + '" style="width:100%">' + val + '</textarea></div>';
+    if (t === 'multi') return '<fieldset style="border:0;margin:0;padding:0;min-width:0"><legend style="padding:0;font-size:13px;color:var(--muted)">' + esc(d[0]) + '</legend><div style="display:flex;flex-wrap:wrap;gap:4px 14px">' + pasOpts(d[3]).map(function (o, i) { return '<label class="inline" style="font-weight:400"><input type="checkbox" id="' + id + '_' + i + '" data-pas-m="' + k + '" value="' + esc(o[0]) + '" style="width:auto"' + ((v || []).indexOf(o[0]) >= 0 ? ' checked' : '') + '> ' + esc(o[1]) + '</label>'; }).join('') + '</div></fieldset>';
+    if (t === 'yn' || t === 'sel') return '<div>' + lab + '<select' + at + ' style="width:auto"><option value=""></option>' + (t === 'yn' ? [['true', 'Yes'], ['false', 'No']] : pasOpts(d[3])).map(function (o) { return '<option value="' + esc(o[0]) + '"' + (v != null && String(v) === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>';
+    if (t === 'date') return '<div>' + lab + '<input type="date"' + at + ' style="width:auto" value="' + val + '"></div>';
+    if (t === 'pick') return '<div>' + lab + '<input' + at + ' list="' + id + 'L" autocomplete="off" style="width:' + w + 'px" value="' + val + '"><datalist id="' + id + 'L">' + d[3].map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist></div>';
+    var n = t === 'money' || t === 'num' || t === 'pct'; return '<div>' + lab + '<input' + at + (n ? ' inputmode="decimal"' + (t === 'money' ? '' : ' class="quantity"') : '') + ' autocomplete="off" style="width:' + w + 'px' + (n ? ';text-align:right' : '') + '" value="' + val + '"></div>'; }
+  function pasFigures(f) { var c = pasDue(f), a = pasRead('num', f.acres), p = pasRead('money', f.price), h = [], parts = ['price_land', 'price_buildings', 'price_personal'].map(function (k) { return pasRead('money', f[k]) || 0; }).reduce(function (x, y) { return x + y; }, 0);
+    if (c) h.push('Due at closing: ' + money(c.due)); if (c && f.seller_financed === true) h.push('Seller financed: ' + money(c.left)); if (pasLand(f) && p != null && a > 0) h.push('Per acre: ' + money(p / a));
+    if (!pasOwn(f) && f.price_allocated === true && p != null && parts > 0 && Math.abs(parts - p) >= 0.005) h.push('The allocation adds up to ' + money(parts) + ', which is ' + money(Math.abs(p - parts)) + (parts < p ? ' less' : ' more') + ' than the price');
+    return h.length ? h.join('. ') + '.' : ''; }
+  function pasForm() { var f = deal.form, main = $('main'), can = pasEdit(), keep = main.scrollTop, on = document.activeElement && main.contains(document.activeElement) ? document.activeElement.id : '';
+    var row = function (x) { return x ? '<div style="display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end;margin-bottom:10px">' + x + '</div>' : ''; }, head = function (t) { return '<h3 style="margin:18px 0 8px;font-size:15px">' + esc(t) + '</h3>'; };
+    var sel = function (k, label, list, blank, help) { return '<div><label for="pas_' + k + '"' + (help ? ' data-help="' + esc(help) + '"' : '') + '>' + label + '</label><select id="pas_' + k + '" data-pas-f="' + k + '" style="width:auto;max-width:380px">' + (blank == null ? '' : '<option value="">' + blank + '</option>') + pasOpts(list).map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === (f[k] || '') ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>'; };
+    var land = accounts.filter(function (a) { return a.id === f.account_id || (a.kind === 'asset' && (a.subtype === 'real_property') === pasLand(f)); }), h = '<h2>' + (f.id ? esc(f.name || 'Purchase Or Sale') : 'Add Purchase Or Sale') + (ucName() ? ' <span class="muted" style="font-weight:400;font-size:15px">' + esc(ucName()) + '</span>' : '') + '</h2>' +
+      '<form id="pasForm" autocomplete="off" class="entry"><fieldset style="border:0;margin:0;padding:0;min-width:0"' + (can ? '' : ' disabled') + '>';
+    h += row('<div><label for="pas_name" data-help="What you would call it when you look for it later, such as the ranch or the buyer.">Name</label><input id="pas_name" data-pas-f="name" maxlength="200" style="width:340px" value="' + esc(f.name || '') + '"></div>' + sel('deal_type', 'Type', PAS_TYPES, null, 'What was bought or sold. The boxes below change to fit.') + sel('client_side', 'Client Is', PAS_SIDES, 'Choose') + sel('status', 'Status', PAS_STATUS)) +
+      row(sel('matter_id', 'Matter', (uc.matters || []).map(function (m) { return [m.id, m.description + (m.number ? ' (' + m.number + ')' : '')]; }), 'None', 'One of this client\u2019s matters. Add a matter on the Client & Household page.') + sel('entity_id', 'Client\u2019s Entity', entities.filter(function (e) { return e.kind !== 'household'; }).map(function (e) { return [e.id, e.name]; }), 'None', 'The client\u2019s own company or trust that is buying or selling, if it is one.') + pasBox(f, 'agreement_title') + pasBox(f, 'agreement_date'));
+    h += head('Parties') + '<div id="pasParties">' + f.parties.map(function (p, i) { return '<div data-pas-p="' + i + '" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px"><select id="pasPR' + i + '" aria-label="Role" style="width:auto">' + PAS_ROLES.map(function (r) { return '<option' + (r === p.role ? ' selected' : '') + '>' + r + '</option>'; }).join('') + '</select><input id="pasPN' + i + '" data-pas-party="' + i + '" aria-label="Name" placeholder="Name" maxlength="200" style="width:300px" autocomplete="off" value="' + esc(p.name || '') + '"><button type="button" data-pas-prm="' + i + '" style="padding:2px 9px;font-size:13px">Remove</button><span class="muted" style="font-size:13px" data-pas-pc="' + i + '">' + pasPartyNote(p) + '</span></div>'; }).join('') + '</div><button type="button" id="pasPAdd">Add Party</button>';
+    PAS_SECS.forEach(function (s) { if (s[1] && !s[1](f)) return; var x = '';
+      if (s[0] === 'Property' || s[0] === 'What Was Sold') x += row(sel('account_id', s[0] === 'Property' ? 'Property Record' : 'Item In These Books', land.map(function (a) { return [a.id, a.name]; }), 'Not In These Books', s[0] === 'Property' ? 'The Real Property account for this land, if the client\u2019s books have one. Choosing it fills in any of the boxes below that are empty.' : 'The account for this item, if the client\u2019s books have one.'));
+      s[2].forEach(function (r) { x += row(r.map(function (c) { var k = Array.isArray(c) ? c[0] : c; return Array.isArray(c) && !c[1](f) ? '' : pasBox(f, k); }).join('')); });
+      if (s[0] === 'Price And Closing') x += '<div class="muted" id="pasFig" style="margin-bottom:8px">' + esc(pasFigures(f)) + '</div>'; h += head(s[0]) + x; });
+    h += '</fieldset><div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">' + (can ? '<button type="submit" class="primary" id="pasSave">Save</button>' : '') + '<button type="button" id="pasBack">' + (can ? 'Cancel' : 'Back To The List') + '</button>' + (f.id && can ? '<button type="button" id="pasDel">Delete</button>' : '') + (f.id ? histBtn('client_deal', f.id, f.name) : '') + '</div><div id="pasErr" role="alert" style="color:var(--neg);margin-top:8px">' + esc(f.err || '') + '</div></form>' +
+      '<details class="dev" data-k="pas-hotdocs" style="margin-top:12px"><summary>Developer: HotDocs Names</summary><table><thead><tr><th>Box</th><th>Column</th><th>HotDocs Name</th></tr></thead><tbody>' + Object.keys(PAS_F).filter(function (k) { return PAS_F[k][4]; }).map(function (k) { return '<tr><td>' + esc(PAS_F[k][0]) + '</td><td>' + k + '</td><td>' + esc(PAS_F[k][4]) + '</td></tr>'; }).join('') + '</tbody></table></details>';
+    main.innerHTML = h; main.scrollTop = keep; if (on && $(on)) $(on).focus(); pasWire(); }
+  function pasPartyNote(p) { return p.contact_id && !featOff('contacts.tab') ? '<a href="#" data-con-go="' + esc(p.contact_id) + '" data-help="Opens this contact\u2019s record. The Back arrow at the top returns here, and what you have typed is kept.">In Contacts</a>' : ''; }
+  // a name typed the same as exactly one contact is that contact
+  function pasContact(n) { var k = String(n || '').replace(/\s+/g, ' ').trim().toLowerCase(); if (!k) return null; var hit = (uc.contacts || []).filter(function (c) { return !c.is_archived && String(c.full_name || '').toLowerCase() === k; }); return hit.length === 1 ? hit[0].id : null; }
+  // the client's own side, filled in while it is still empty: the entity chosen, or the household's clients
+  function pasOwnSide(f) { var side = f.client_side; if (side !== 'Buyer' && side !== 'Seller') return; var mine = f.parties.filter(function (p) { return p.role === side; }), auto = mine.filter(function (p) { return p.auto; }); if (mine.some(function (p) { return p.name && !p.auto; })) return;
+    var e = entities.filter(function (x) { return x.id === f.entity_id; })[0], names = e ? [e.name] : (uc.hh || []).filter(function (m) { return m.role === 'Client' || m.role === 'Spouse'; }).map(function (m) { return ucContactName(m.contact_id); }); if (!e && ucSubject()) names = [ucSubject().name]; if (!names.length && !auto.length) return;
+    var other = side === 'Buyer' ? 'Seller' : 'Buyer', at = mine.length ? f.parties.indexOf(mine[0]) : f.parties.length; f.parties = f.parties.filter(function (p) { return mine.indexOf(p) < 0 && !(p.role === other && p.auto); });
+    if (!f.parties.some(function (p) { return p.role === other; })) f.parties.push({ role: other, name: '' });
+    f.parties.splice.apply(f.parties, [Math.min(at, f.parties.length), 0].concat((names.length ? names : ['']).map(function (n) { return { role: side, name: n, auto: !!n, contact_id: pasContact(n) }; }))); }
+  async function pasFill(f) { var id = f.account_id, a = accounts.filter(function (x) { return x.id === id; })[0]; if (!a) return;
+    var r = await Promise.all([sb.from('account_real_property').select('*').eq('account_id', id), sb.from('account_parcel').select('*').eq('account_id', id).order('sort_order')]); if (deal.form !== f || f.account_id !== id) return;
+    var p = (r[0].data || [])[0] || {}, pc = r[1].data || [], uniq = function (k) { return pc.map(function (x) { return x[k]; }).filter(function (x, i, all) { return x && all.indexOf(x) === i; }); }, tot = pc.reduce(function (t, x) { return t + (Number(x.acres) || 0); }, 0);
+    var got = { property_name: a.name, state: p.state || uniq('state')[0] || '', counties: p.county || uniq('county').join(', '), acres: p.acres != null ? String(Number(p.acres)) : tot ? String(tot) : '', legal_description: p.legal_description || pc.filter(function (x) { return x.legal_description; }).map(function (x) { return pc.length > 1 ? x.name + ': ' + x.legal_description : x.legal_description; }).join('\n') };
+    Object.keys(got).forEach(function (k) { if (got[k] && (f[k] == null || f[k] === '')) f[k] = got[k]; }); if (!f.name) f.name = a.name; if (view === 'deals') pasPaint(); }
+  function pasWire() { var f = deal.form, fm = $('pasForm'); if (!f || !fm) return;
+    if ($('pas_state') && $('pas_counties')) countyWire($('pas_state'), null, $('pas_counties'));
+    var back = async function () { if (pasEdit() && f.dirty && !await uiConfirm('Leave without saving? What you changed on this record will be lost.')) return; deal.form = null; f.dirty = false; pasPaint(); };
+    $('pasBack').onclick = back;
+    var read = function (ev) { var i = ev.target, k; if (!i || deal.form !== f || !pasEdit() || (ev.type === 'input' && (i.tagName === 'SELECT' || i.type === 'checkbox'))) return; var err = function () { f.dirty = true; f.err = ''; if ($('pasErr')) $('pasErr').textContent = ''; };
+      if (i.dataset.pasM) { k = i.dataset.pasM; f[k] = [].slice.call(fm.querySelectorAll('[data-pas-m="' + k + '"]:checked')).map(function (x) { return x.value; }); err(); if (PAS_REDRAW[k]) pasPaint(); return; }
+      var pr = i.closest('[data-pas-p]'); if (pr) { var p = f.parties[Number(pr.dataset.pasP)]; if (!p) return; if (i.tagName === 'SELECT') { if (p.role !== i.value) { p.role = i.value; p.auto = false; err(); } } else if (p.name !== i.value) { p.name = i.value; p.auto = false; p.contact_id = pasContact(i.value); err(); var s = pr.querySelector('[data-pas-pc]'); if (s) s.innerHTML = pasPartyNote(p); } return; }
+      k = i.dataset.pasF; if (!k) return; var v = i.value, yn = PAS_F[k] && PAS_F[k][1] === 'yn'; if (yn) v = v === '' ? null : v === 'true'; if ((f[k] == null ? '' : f[k]) === (v == null ? '' : v)) return; f[k] = v; err();
+      if (k === 'client_side' || k === 'entity_id') pasOwnSide(f);
+      if (k === 'deal_type' && v === 'Ownership Interest' && !f.parties.some(function (q) { return q.role === 'Company'; })) f.parties.push({ role: 'Company', name: '' });
+      if (k === 'closed_on' && v && v > '1900' && f.status !== 'Closed' && $('pas_status')) { f.status = 'Closed'; $('pas_status').value = 'Closed'; }
+      if (k === 'account_id' && v && pasLand(f)) { pasFill(f); return; }
+      if (PAS_REDRAW[k]) { pasPaint(); return; } if ($('pasFig')) $('pasFig').textContent = pasFigures(f); };
+    fm.oninput = read; fm.onchange = read;
+    fm.onclick = function (ev) { var b = ev.target.closest('[data-pas-prm]'); if (!b) return; f.parties.splice(Number(b.dataset.pasPrm), 1); f.dirty = true; pasPaint(); };
+    if ($('pasPAdd')) $('pasPAdd').onclick = function () { f.parties.push({ role: f.parties.some(function (p) { return p.role === 'Title Company'; }) ? 'Other' : 'Title Company', name: '' }); f.dirty = true; pasPaint(); var n = $('pasPN' + (f.parties.length - 1)); if (n) n.focus(); };
+    fm.onsubmit = function (ev) { ev.preventDefault(); pasSave(f); };
+    if ($('pasDel')) $('pasDel').onclick = async function () { if (!await uiConfirm('Delete ' + (f.name || 'this record') + '? The record and its list of parties are removed. This cannot be undone.')) return; var r = await sb.from('client_deal').delete().eq('id', f.id); if (r.error) { f.err = fail(r.error); if ($('pasErr')) $('pasErr').textContent = f.err; return; } deal.form = null; deal.msg = (f.name || 'The record') + ' was deleted.'; await pasLoad(); pasPaint(); }; }
+  // Checks the form and returns what is to be saved, or throws { m: message, id: box }
+  function pasVals(f) { var o = { id: f.id || null, was: f.was || null, name: String(f.name || '').replace(/\s+/g, ' ').trim(), deal_type: f.deal_type, status: f.status, client_side: f.client_side || null, matter_id: f.matter_id || null, entity_id: f.entity_id || null, account_id: f.account_id || null };
+    if (!o.name) throw { m: 'Give it a name, so it can be found later.', id: 'pas_name' };
+    Object.keys(PAS_F).forEach(function (k) { var d = PAS_F[k], v = pasRead(d[1], typeof f[k] === 'string' ? f[k].trim() : f[k]), id = 'pas_' + k; if (typeof v === 'number') { if (isNaN(v)) throw { m: d[0] + ' needs to be a number.', id: id }; if (v < 0) throw { m: d[0] + ' cannot be less than zero.', id: id }; if (d[1] === 'pct' && v > 1) throw { m: d[0].replace(/ \(%\)$/, '') + ' cannot be more than 100%.', id: id }; }
+      o[k] = Array.isArray(v) && !v.length ? null : v === undefined ? null : v; });
+    if (o.state && o.state.length === 2) o.state = o.state.toUpperCase();
+    o.parties = f.parties.filter(function (p) { return String(p.name || '').trim(); }).map(function (p) { return { id: p.id || null, role: p.role, name: p.name.replace(/\s+/g, ' ').trim(), contact_id: p.contact_id || null }; }); return o; }
+  async function pasSave(f) { if (f.busy) return; var o; try { o = pasVals(f); } catch (x) { f.err = x.m || fail(x); $('pasErr').textContent = f.err; if (x.id && $(x.id)) $(x.id).focus(); return; }
+    f.busy = true; $('pasSave').disabled = true;
+    try { await rpc('client_deal_save', { p: o }); } catch (e) { f.busy = false; f.err = fail(e); if (deal.form === f && $('pasErr')) { $('pasErr').textContent = f.err; $('pasSave').disabled = false; } return; }
+    f.busy = false; if (deal.form === f) deal.form = null; deal.msg = o.name + ' was saved.'; await pasLoad(); if (view === 'deals') pasPaint(); }
 
   // ---------- LEAP lookup: reads LEAP Desktop's own matter and contact lists from this computer. Nothing is sent anywhere
   // until the user chooses an Ultimate Client or matters to add; then only those are saved. ----------
@@ -2344,7 +2552,8 @@ def convert(text, opts_json='{}'):
     try { var r = await Promise.all([sb.from('household_member').select('*').order('sort_order'), sb.from('matter').select('*').order('number'), sb.from('contact').select('id,full_name,is_archived').order('full_name')]);
       if (r[0].error) throw r[0].error; if (r[1].error) throw r[1].error;
       uc.hh = r[0].data || []; uc.matters = r[1].data || []; uc.contacts = (!r[2].error && r[2].data) || []; uc.s2 = true;
-      try { var rg = await sb.from('gift').select('*').order('gift_date'); uc.giftOk = !rg.error; uc.gifts = rg.data || []; await gfLinks(); } catch (e8) { uc.giftOk = false; uc.gifts = []; } await leapPending(); }
+      try { var rg = await sb.from('gift').select('*').order('gift_date'); uc.giftOk = !rg.error; uc.gifts = rg.data || []; await gfLinks(); } catch (e8) { uc.giftOk = false; uc.gifts = []; }
+      uc.dealN = {}; try { var rd = await sb.from('client_deal').select('id,matter_id'); (rd.data || []).forEach(function (x) { if (x.matter_id) uc.dealN[x.matter_id] = (uc.dealN[x.matter_id] || 0) + 1; }); } catch (e7) { } await leapPending(); }
     catch (e) { uc.s2 = false; uc.hh = []; uc.matters = []; }   // the Household and Matters database step has not reached this database yet
   }
   function ucContactName(id) { var c = uc.contacts.filter(function (x) { return x.id === id; })[0]; return c ? c.full_name : '(contact removed)'; }
@@ -2365,7 +2574,7 @@ def convert(text, opts_json='{}'):
       '<label for="hhRole" style="margin:0">Role</label><select id="hhRole" style="width:auto">' + HH_ROLES.map(function (r) { return '<option' + (r === uc.hDraft.role ? ' selected' : '') + '>' + r + '</option>'; }).join('') + '</select><button type="submit" class="primary">Add</button><button type="button" id="hhCancel">Cancel</button><span id="hhMsg" class="muted"></span></form>';
     h += '</div><div id="matBox" style="margin-top:14px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>Matters</strong><button type="button" id="matAdd" data-help="Adds one of the firm\u2019s matters for this Ultimate Client. The client of a matter is one of its entities, or the Household itself.">Add Matter</button></div>' +
       (uc.matters.length ? '<table id="matTable" style="margin-top:6px"><thead><tr><th>Number</th><th>Client</th><th>Description</th><th>Status</th><th>Opened</th><th></th></tr></thead><tbody>' + uc.matters.map(function (m) {
-        return '<tr' + (m.status === 'Closed' ? ' class="muted"' : '') + ' title="' + esc(matterRef(m)) + '"><td>' + esc(m.number || '') + '</td><td>' + esc(ucClientName(m)) + '</td><td>' + esc(m.description) + '</td><td>' + esc(m.status) + '</td><td>' + (m.opened ? fmtDate(m.opened) : '') + '</td><td style="white-space:nowrap"><button type="button" data-mat-edit="' + esc(m.id) + '" style="padding:1px 8px;font-size:13px">Edit</button> <button type="button" data-mat-del="' + esc(m.id) + '" style="padding:1px 8px;font-size:13px">Delete</button> ' + histBtn('matter', m.id, matterRef(m), 'padding:1px 8px;font-size:13px') + '</td></tr>'; }).join('') + '</tbody></table>'
+        return '<tr' + (m.status === 'Closed' ? ' class="muted"' : '') + ' title="' + esc(matterRef(m)) + '"><td>' + esc(m.number || '') + '</td><td>' + esc(ucClientName(m)) + '</td><td>' + esc(m.description) + '</td><td>' + esc(m.status) + '</td><td>' + (m.opened ? fmtDate(m.opened) : '') + '</td><td style="white-space:nowrap">' + ((uc.dealN || {})[m.id] && !featOff('deals') ? '<button type="button" data-mat-deals="' + esc(m.id) + '" style="padding:1px 8px;font-size:13px" data-help="Lists the purchases and sales recorded under this matter.">Purchases &amp; Sales (' + uc.dealN[m.id] + ')</button> ' : '') + '<button type="button" data-mat-edit="' + esc(m.id) + '" style="padding:1px 8px;font-size:13px">Edit</button> <button type="button" data-mat-del="' + esc(m.id) + '" style="padding:1px 8px;font-size:13px">Delete</button> ' + histBtn('matter', m.id, matterRef(m), 'padding:1px 8px;font-size:13px') + '</td></tr>'; }).join('') + '</tbody></table>'
         : '<div class="muted" style="margin-top:4px">No matters yet.</div>');
     if (uc.mForm) { var m = uc.mForm;
       h += '<form id="matForm" class="toolbar" style="margin:8px 0 0;align-items:flex-end"><div><label for="matNum" data-help="The matter\u2019s file number. To find a matter, type parts of the client name, the matter description or the number, in any order, such as eden org or 2100, and pick it from the list. The rest of the boxes are then filled in from LEAP.">Matter</label><input id="matNum" style="width:' + (m.id ? 150 : 300) + 'px" autocomplete="off" placeholder="' + (m.id ? '' : 'Number, or Type to Look Up') + '" value="' + esc(m.number || '') + '"></div>' +
@@ -2582,6 +2791,7 @@ def convert(text, opts_json='{}'):
           uc.gForm = null; await again('Gift saved.'); }; } }
     Array.prototype.forEach.call(document.querySelectorAll('[data-hh-role]'), function (el) { el.onchange = async function () { try { var r = await sb.from('household_member').update({ role: this.value }).eq('id', this.dataset.hhRole); if (r.error) throw r.error; await again(); } catch (e) { await again(fail(e)); } }; });
     Array.prototype.forEach.call(document.querySelectorAll('[data-hh-del]'), function (el) { el.onclick = async function () { try { var r = await sb.from('household_member').delete().eq('id', this.dataset.hhDel); if (r.error) throw r.error; await again(); } catch (e) { await again(fail(e)); } }; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-mat-deals]'), function (el) { el.onclick = function () { deal.all = false; deal.q = deal.type = deal.status = ''; deal.matter = this.dataset.matDeals; setView('deals'); }; });
     Array.prototype.forEach.call(document.querySelectorAll('[data-mat-edit]'), function (el) { el.onclick = function () { var id = this.dataset.matEdit; uc.mForm = Object.assign({}, uc.matters.filter(function (m) { return m.id === id; })[0]); drawEntities(); if ($('matDesc')) $('matDesc').focus(); }; });
     Array.prototype.forEach.call(document.querySelectorAll('[data-mat-del]'), function (el) { el.onclick = async function () { if (this.dataset.sure !== '1') { this.dataset.sure = '1'; this.textContent = 'Click Again to Delete'; return; }
       try { var r = await sb.from('matter').delete().eq('id', this.dataset.matDel); if (r.error) throw r.error; await again(); } catch (e) { await again(fail(e)); } }; });
@@ -3011,6 +3221,7 @@ def convert(text, opts_json='{}'):
     if (v === 'assets') drawAssets();
     if (v === 'connections' || v === 'downloads') drawConnections(); else if (conn.timer && !conn.pending) connStop();
     if (v === 'inventory') invLoad();
+    if (v === 'deals') drawDeals();
     if (v === 'family') drawFamily();
     if (v === 'taxplan') drawTaxPlan();
     if (v === 'linked') drawLinked();
@@ -3594,7 +3805,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '440';
+  var APP_VERSION = '441';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -6625,7 +6836,7 @@ def convert(text, opts_json='{}'):
   // names (the owners already in a ledger, the household for a gift) keeps those, offered first under Already Used Here.
   var NAME_LOOK = { ownNew: { single: true }, ppName: { single: true }, olOwner: { single: true, extraLabel: 'Principals and Names in This Ledger' }, gfDonor: {}, gfDonee: {}, eoAtty: { single: true }, edDn: { single: true }, cnCompany: { single: true },
     eoPerson: { single: true, onPick: function (c) { var sal = $('eoSalut'); if (!c || !sal || sal.value.trim()) return; var v = c.salutation || c.preferred_name || c.first_name || ''; if (v) { sal.value = v; sal.dispatchEvent(new Event('change', { bubbles: true })); } } } };
-  var nameLookWire = function (ev) { var el = ev.target, o = el && el.id && NAME_LOOK[el.id]; if (!o || el.dataset.nl) return; el.dataset.nl = '1';
+  var nameLookWire = function (ev) { var el = ev.target, o = el && el.id && (NAME_LOOK[el.id] || (el.dataset.pasParty ? { single: true, onPick: function (c) { var q = deal.form && deal.form.parties[Number(el.dataset.pasParty)]; if (q && c) { q.contact_id = c.id; var s = el.parentNode.querySelector('[data-pas-pc]'); if (s) s.innerHTML = pasPartyNote(q); } } } : null)); if (!o || el.dataset.nl) return; el.dataset.nl = '1';
     var opts = Object.assign({}, o); if (el.dataset.nlSingle) opts.single = true; if (el.list) { opts.extra = [].slice.call(el.list.options).map(function (x) { return x.value; }).filter(Boolean); el.removeAttribute('list'); }
     try { wireNameLookup(el, opts); } catch (e) { return; }
     if (ev.type === 'input') el.dispatchEvent(new Event('input', { bubbles: true })); };   // a box redrawn while it had the focus is wired on its first keystroke, which is then looked up
@@ -6770,7 +6981,7 @@ def convert(text, opts_json='{}'):
   // ---------- Activity log: who added, changed or deleted a record, when, and what it said before and after ----------
   var HIST_T = { account: 'Account', account_estate: 'Estate Details', account_vehicle: 'Vehicle Details', account_real_property: 'Property Details', account_parcel: 'Parcel', account_owner: 'Owned By', account_bank_detail: 'Bank Details', insurance_policy: 'Insurance Details', asset_value: 'Value', txn: 'Transaction', line: 'Transaction Line',
     investment_txn: 'Securities Transaction', reconciliation: 'Reconciliation', scheduled_txn: 'Scheduled Transaction', memorized: 'Memorized Transaction', category: 'Category', tag: 'Tag', contact: 'Contact', contact_address: 'Address',
-    contact_relationship: 'Relationship', contact_alias: 'Other Name', entity: 'Entity', entity_owner: 'Principal', entity_owner_discount: 'Owner Discount', entity_owner_txn: 'Ownership Ledger Entry', household_member: 'Household Member', matter: 'Matter', gift: 'Gift', ultimate_client: 'Ultimate Client',
+    contact_relationship: 'Relationship', contact_alias: 'Other Name', entity: 'Entity', entity_owner: 'Principal', entity_owner_discount: 'Owner Discount', entity_owner_txn: 'Ownership Ledger Entry', household_member: 'Household Member', matter: 'Matter', gift: 'Gift', client_deal: 'Purchase Or Sale', client_deal_party: 'Party To A Purchase Or Sale', ultimate_client: 'Ultimate Client',
     app_member: 'Member', app_setting: 'Setting' };
   var HIST_ACT = { add: 'Added', change: 'Changed', 'delete': 'Deleted' };
   var HIST_SKIP = { id: 1, uc_id: 1, created_at: 1, updated_at: 1, created_date: 1, modified_date: 1, modified_by: 1, created_by: 1, updated_by: 1 };
@@ -7351,13 +7562,14 @@ def convert(text, opts_json='{}'):
       ['planning.inventory', 'Inventory Tab', 'The Inventory tab.'],
       ['planning.tax', 'Year-End Tax Tab', 'The Year-End Tax tab: the year\'s transactions, prior returns and thoughts for the year end. Also off when Individual Transactions is off.'],
       ['planning.details', 'Estate Details on Accounts', 'The Estate Details box on an account: 706 schedule, ownership, beneficiaries.']]],
+    ['deals', 'Purchases & Sales', 'The Purchases & Sales page under Planning, where each purchase or sale a client makes is kept as its own record. Records already entered stay when this is off.', []],
     ['sync', 'Connections & Sync', 'Everything that brings information in from another system.', [
       ['sync.banks', 'Bank Connections and Downloads', 'The Download and Connections tabs and the download box on each account. Also off when Individual Transactions is off.'],
       ['sync.hotdocs', 'Import From HotDocs', 'The Import From HotDocs button on the Client & Household page.'],
       ['sync.leap', 'Sync With LEAP', 'The Add From LEAP button on the Client & Household page.']]],
     ['ask', 'Ask Claude', 'The Ask Claude button.', []]];
   var FEAT_ALL = []; FEATS.forEach(function (g) { FEAT_ALL.push(g[0]); g[3].forEach(function (c) { FEAT_ALL.push(c[0]); }); });
-  var FEAT_VIEWS = { 'entities.tab': ['entities'], 'contacts.tab': ['contacts'], 'scheduled.tab': ['scheduled'], 'scheduled.bills': ['bills'], txns: ['scheduled', 'bills', 'taxplan'], 'txns.income': ['report'], 'txns.review': ['review'], 'sync.banks': ['connections', 'downloads'], 'planning.inventory': ['inventory'], 'planning.tax': ['taxplan'], 'investments.list': ['seclist'] };
+  var FEAT_VIEWS = { 'entities.tab': ['entities'], 'contacts.tab': ['contacts'], 'scheduled.tab': ['scheduled'], 'scheduled.bills': ['bills'], txns: ['scheduled', 'bills', 'taxplan'], 'txns.income': ['report'], 'txns.review': ['review'], 'sync.banks': ['connections', 'downloads'], 'planning.inventory': ['inventory'], 'planning.tax': ['taxplan'], deals: ['deals'], 'investments.list': ['seclist'] };
   var feat = { off: {}, role: null, ready: false, missing: false, shut: {} };
   var FEAT_OLD = { 'txns.connections': 'sync.banks', 'contacts.leap': 'sync.leap', 'planning.hotdocs': 'sync.hotdocs' };   // where a switch saved under an earlier name lives now
   var FEAT_NEEDS = { 'sync.banks': 'txns', 'planning.tax': 'txns' };   // a part that cannot work while another group is off

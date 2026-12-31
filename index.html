@@ -3806,7 +3806,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '442';
+  var APP_VERSION = '443';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -9794,7 +9794,7 @@ def convert(text, opts_json='{}'):
       '<div><label for="edSosStat" data-help="The entity\'s standing as the Secretary of State shows it, such as Active-Good Standing. It is saved when you leave the box.">Secretary of State Status</label><input id="edSosStat" style="width:200px" autocomplete="off" maxlength="60" placeholder="Such as Active-Good Standing"></div>' +
       '<div><label for="edArDue" data-help="The date the next annual report is due at the Secretary of State. It is saved when you leave the box.">Annual Report Due</label><input type="date" id="edArDue" style="width:160px"></div>' +
       '<div><label for="edEin" data-help="The Employer Identification Number the IRS assigned to this entity: nine digits, shown as 12-3456789. It is saved when you leave the box.">EIN (Employer ID Number)</label><input id="edEin" style="width:150px" autocomplete="off" inputmode="numeric" placeholder="12-3456789"></div>' +
-      '<button type="button" class="primary" id="edSave">Save Name</button><span id="edSosMsg" class="muted" style="font-size:13px" role="status"></span><span id="edErr" role="alert" style="color:var(--neg)"></span></div>' +
+      '<div style="display:flex;gap:8px"><button type="button" class="primary" id="edSave" data-help="Saves the name and every other box under Entity Details that has not been saved yet. Most boxes are also saved as you leave them.">Save Details</button><button type="button" id="edSaveClose"' + (ucSubject() === e ? ' class="hidden"' : '') + ' data-help="Saves the same way, then closes this entity. If something cannot be saved, the entity stays open and says why.">Save &amp; Close</button></div><span id="edSosMsg" class="muted" style="font-size:13px" role="status"></span><span id="edErr" role="alert" style="color:var(--neg)"></span></div>' +
       (function () { var c = (con.list || []).filter(function (x) { return x.entity_id === e.id; })[0]; return '<div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap" id="edCon"><span class="muted">Contact</span>' + (c ? '<strong><a href="#" data-con-go="' + esc(c.id) + '">' + esc(conLabel(c)) + '</a></strong><button type="button" data-ed-con="' + esc(c.id) + '" style="padding:3px 10px;font-size:13px">Open Contact</button>' : '<span class="muted">None yet</span><button type="button" id="edConMake" style="padding:3px 10px;font-size:13px" data-help="Uses the contact with this exact name if there is one that is not already tied to an entity. Otherwise a new contact is created.">Create or Link Contact</button>') +
         '<button type="button" id="edSosGo" style="padding:3px 10px;font-size:13px" data-help="Opens the Montana Secretary of State\u2019s Business Search in a narrow window at the right edge of the screen, with this entity\u2019s name copied and ready to paste into the search box.">Search Secretary of State</button><span id="edSosGoMsg" class="muted" role="status" style="font-size:13px">' + esc(sosNote.key === 'e:' + e.id ? sosNote.text : '') + '</span></div>'; })() +
       '<div id="edMore" class="hidden" style="margin-top:12px">' + entOrgHtml(e) +
@@ -9815,6 +9815,8 @@ def convert(text, opts_json='{}'):
   }
   // The balance sheet panel lives inside the open entity when it shows that entity, and below the list otherwise.
   function bsToHome() { if ($('bsHome')) { $('bsPanel').innerHTML = ''; $('bsPanel').id = 'bsSlot'; $('bsHome').id = 'bsPanel'; var d = document.querySelector('#entDetail details[data-sec="bs"]'); if (d) d.open = false; } }
+  // The boxes under Entity Details that are saved one at a time. The name is saved by its button, and the type as it is chosen.
+  function edBoxes() { return [].slice.call(document.querySelectorAll('#entDetail details[data-sec="det"] input, #entDetail details[data-sec="det"] select')).filter(function (b) { return b.id !== 'edName' && b.id !== 'edKind'; }); }
   function entDetailWire(e) {
     olLoad(e);
     $('edPrint').onclick = function () { $('edPrintBox').classList.toggle('hidden'); $('edPrintMsg').textContent = ''; };
@@ -9835,7 +9837,7 @@ def convert(text, opts_json='{}'):
       var conFresh = async function () { if (ent.conLoaded) { try { await loadContacts(); } catch (e9) { /* the contact itself is already in step */ } } };   // the entity's contact changes with it
       if ($('edShort')) { if (rs.error || !('short_name' in srow)) { off($('edShort')); $('edShort').title = 'Needs the Entity Short Name database step.'; } else wire($('edShort'), srow.short_name || '', 'Short Name', null, async function (v) { var u = await sb.from('entity').update({ short_name: v }).eq('id', e.id); if (!u.error) await conFresh(); return u; }); }
       if ($('edMgmt')) { if (rs.error || !('management_type' in srow)) { $('edMgmt').disabled = true; $('edMgmt').title = 'Needs the Entity Short Name database step.'; } else { $('edMgmt').value = srow.management_type || '';
-          $('edMgmt').onchange = async function () { var u = await sb.from('entity').update({ management_type: this.value || null }).eq('id', e.id); if (!$('edSosMsg')) return; if (u.error) { $('edErr').textContent = fail(u.error); this.value = srow.management_type || ''; return; } srow.management_type = this.value || null; $('edErr').textContent = ''; note('Management Type ' + (this.value ? 'saved.' : 'cleared.')); }; } }
+          $('edMgmt').onchange = async function () { if ((this.value || null) === (srow.management_type || null)) return; var u = await sb.from('entity').update({ management_type: this.value || null }).eq('id', e.id); if (!$('edSosMsg')) return; if (u.error) { $('edErr').textContent = fail(u.error); this.value = srow.management_type || ''; return; } srow.management_type = this.value || null; $('edErr').textContent = ''; note('Management Type ' + (this.value ? 'saved.' : 'cleared.')); }; } }
       if ($('edMore') && !rs.error && 'valuation_method' in srow) { $('edMore').classList.remove('hidden');   // each box is saved when you leave it
         if ($('edOrg') && 'tax_status' in srow) $('edOrg').classList.remove('hidden');
         var oc = (con.list || []).filter(function (x) { return x.entity_id === e.id; })[0];
@@ -9862,20 +9864,32 @@ def convert(text, opts_json='{}'):
       if (rt.error) off($('edEin')); else wire($('edEin'), trow.ein || '', 'EIN',
         function (v) { if (!v) return ''; var d = v.replace(/\D/g, ''); if (d.length !== 9) { note(''); $('edErr').textContent = 'An EIN has nine digits, such as 12-3456789.'; return false; } return d.slice(0, 2) + '-' + d.slice(2); },
         async function (v) { var u = hasTax ? await sb.from('entity_tax').update({ ein: v, updated_at: new Date().toISOString() }).eq('entity_id', e.id) : await sb.from('entity_tax').insert({ entity_id: e.id, ein: v }); if (!u.error) { hasTax = true; if (ent.conLoaded) loadContacts(); } return u; });
-      if ($('edSos').disabled || $('edEin').disabled) note(($('edSos').disabled && $('edEin').disabled ? 'These boxes need' : $('edEin').disabled ? 'The EIN needs' : 'The Secretary of State ID needs') + ' the Entity EIN database step.'); })();
+      if ($('edSos').disabled || $('edEin').disabled) note(($('edSos').disabled && $('edEin').disabled ? 'These boxes need' : $('edEin').disabled ? 'The EIN needs' : 'The Secretary of State ID needs') + ' the Entity EIN database step.');
+      edBoxes().forEach(function (b) { var fn = b.onchange; if (!fn) return; b.onchange = function (ev) { var p = Promise.resolve(fn.call(b, ev)).then(function () { if (b.edRun === p) b.edRun = null; return $('edErr') ? $('edErr').textContent : ''; }, function (x) { if (b.edRun === p) b.edRun = null; return fail(x); }); b.edRun = p; return p; }; }); })();   // Save Details waits for a box that is still being saved
     if ($('edSosGo')) $('edSosGo').onclick = function () { $('edErr').textContent = ''; sosShow(($('edName') && $('edName').value) || e.name, 'e:' + e.id, 'edSosGoMsg'); };
     $('edClose').onclick = function () { if (bs.open === e.id) bs.open = null; ent.open = null; own.open = null; drawEntities(); };
-    var save = async function () { var name = $('edName').value.replace(/\s+/g, ' ').trim(); $('edErr').textContent = ''; if (!name) { $('edErr').textContent = 'An entity needs a name.'; return; } if (name === e.name) return;
-      var r = await sb.from('entity').update({ name: name }).eq('id', e.id);
-      if (r.error) { $('edErr').textContent = /duplicate|unique/i.test(fail(r.error)) ? 'There is already an entity with that name.' : fail(r.error); return; }
-      if (ent.conLoaded) await loadContacts(); await reloadEntities(); };
+    var saveName = async function () { var name = $('edName').value.replace(/\s+/g, ' ').trim(); if (!name) { $('edErr').textContent = 'An entity needs a name.'; $('edName').focus(); return false; } if (name === e.name) return true;
+      var r = await sb.from('entity').update({ name: name }).eq('id', e.id); if (!$('edErr') || ent.open !== e.id) return r.error ? false : 'renamed';
+      if (r.error) { $('edErr').textContent = /duplicate|unique/i.test(fail(r.error)) ? 'There is already an entity with that name.' : fail(r.error); return false; }
+      if (ent.conLoaded) await loadContacts(); return 'renamed'; };
+    // Save Details: every box that has not been saved yet, then the name. It stops at the first one that cannot be saved, and says why.
+    var saving = false, save = async function (shut) { if (saving) return; saving = true; var here = function () { return ent.open === e.id && !!$('edSave') && $('entDetail') === form; }, form = $('entDetail');
+      $('edSave').disabled = $('edSaveClose').disabled = true; $('edErr').textContent = ''; $('edSosMsg').textContent = 'Saving...'; if ($('edMoreMsg')) $('edMoreMsg').textContent = '';
+      var ok = true, done = false; try { var l = edBoxes();
+        for (var i = 0; i < l.length && ok; i++) { var bx = l[i], bad = ''; if (bx.disabled || !bx.onchange) continue; if (bx.edRun) bad = await bx.edRun; if (!here()) return; if (!bad) { await bx.onchange(); if (!here()) return; bad = $('edErr').textContent; } if (bad) { ok = false; $('edErr').textContent = bad; bx.focus(); } }
+        if (ok) { done = await saveName(); if (!here()) { if (done === 'renamed') await reloadEntities(); return; } ok = !!done; } }
+      catch (x) { ok = false; if (here()) $('edErr').textContent = fail(x); }
+      finally { saving = false; if (here()) { $('edSave').disabled = $('edSaveClose').disabled = false; if (!ok) $('edSosMsg').textContent = ''; } }
+      if (!ok) return; if (shut) { if (bs.open === e.id) bs.open = null; ent.open = null; own.open = null; }
+      if (done === 'renamed') await reloadEntities(); else if (shut) drawEntities();
+      if (!shut && ent.open === e.id && $('edSosMsg')) $('edSosMsg').textContent = 'Details saved.'; };
     var goCon = function (cid) { setView('contacts'); var n = 0, iv = setInterval(function () { if (view !== 'contacts' || ++n > 80) { clearInterval(iv); return; } if ($('conTable') && $('conEdit') && document.querySelector('#conTable table')) { clearInterval(iv); openContact(cid); $('main').scrollTop = 0; } }, 150); };
     var ob = document.querySelector('#edCon [data-ed-con]'); if (ob) ob.onclick = function () { goCon(ob.dataset.edCon); };
     if ($('edConMake')) $('edConMake').onclick = async function () { this.disabled = true; if (!(con.list || []).length) await loadContacts();
       var c = (con.list || []).filter(function (x) { return !x.entity_id && !x.is_archived && String(x.full_name || '').toLowerCase() === e.name.toLowerCase(); })[0];
       var r = c ? await sb.from('contact').update({ entity_id: e.id, modified_date: new Date().toISOString() }).eq('id', c.id) : await sb.from('contact').insert({ id: newId(), full_name: e.name, contact_nature: kindContactNature(e.kind), entity_id: e.id, is_archived: false });
       if (r.error) { $('edErr').textContent = fail(r.error); this.disabled = false; return; } await loadContacts(); await reloadEntities(); };
-    $('edSave').onclick = save; $('edName').onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); save(); } };
+    $('edSave').onclick = function () { save(false); }; $('edSaveClose').onclick = function () { save(true); }; $('edName').onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); save(); } };
     [].slice.call(document.querySelectorAll('#entDetail details[data-sec]')).forEach(function (d) { d.addEventListener('toggle', function () { var k = d.dataset.sec;
       if (k !== 'bs') { ent.secs[k] = d.open; return; }
       if (d.open && bs.open !== e.id) { if ($('bsSlot')) { $('bsPanel').innerHTML = ''; $('bsPanel').id = 'bsHome'; $('bsSlot').id = 'bsPanel'; } openBalanceSheet(e.id); }

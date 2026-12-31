@@ -463,7 +463,7 @@
     <button class="ghost" id="updBtn" title="Checks for a newer version of the app now and loads it if there is one">Update</button>
     <div class="user-menu">
       <button type="button" id="userBtn" aria-haspopup="true" aria-expanded="false" aria-label="Your sign-in and Sign Out" title="Your sign-in and Sign Out"></button>
-      <div id="userPop" class="hidden"><div class="who" id="who"></div><button type="button" id="navReset" class="hidden">Reset Menu Order</button><label id="devWrap" class="hidden inline" style="display:none;gap:6px;align-items:center;padding:6px 10px;font-weight:400" data-help="Shows the Developer sections, with record identifiers, on contacts and entities. The choice is yours alone: it follows your sign-in and does not change what anyone else sees."><input type="checkbox" id="devChk" style="width:auto"> Show Developer Sections</label><button type="button" id="pwBtn">Change Password</button><button type="button" id="signOut">Sign Out</button></div>
+      <div id="userPop" class="hidden"><div class="who" id="who"></div><button type="button" id="navReset" class="hidden">Reset Menu Order</button><label id="devWrap" class="hidden inline" style="display:none;gap:6px;align-items:center;padding:6px 10px;font-weight:400" data-help="Shows the Developer sections, with record identifiers, on contacts and entities. The choice is yours alone: it follows your sign-in and does not change what anyone else sees."><input type="checkbox" id="devChk" style="width:auto"> Show Developer Sections</label><button type="button" id="pwBtn">Change Password</button><button type="button" id="codeBtn">Sign-In Codes</button><button type="button" id="signOut">Sign Out</button></div>
     </div>
     <nav id="subNav" aria-label="Section">
       <button data-view="accounts" data-g="accounts" class="on">Registers</button>
@@ -1273,7 +1273,8 @@ def convert(text, opts_json='{}'):
     if (!window.supabase) { show('setup'); $('cfgErr').textContent = 'Could not load the connection library. Check your internet connection and reload.'; return; }
     // every database request names the Ultimate Client that is open, so each one's books stay separate
     window.__faUc = '';   // set once the list of Ultimate Clients is known; with only one there is nothing to name
-    sb = window.supabase.createClient(url, key, { global: { fetch: function (u, o) { if (window.__faUc && String(u).indexOf('/rest/v1/') >= 0) { var hd = new Headers((o && o.headers) || {}); hd.set('x-uc', window.__faUc); o = Object.assign({}, o, { headers: hd }); } return fetch(u, o); } } });
+    sb = window.supabase.createClient(url, key, { global: { fetch: function (u, o) { if (window.__faUc && String(u).indexOf('/rest/v1/') >= 0) { var hd = new Headers((o && o.headers) || {}); hd.set('x-uc', window.__faUc); o = Object.assign({}, o, { headers: hd }); } var q = fetch(u, o); if (String(u).indexOf('/rest/v1/') < 0) return q;
+      return q.then(function (r) { if (r.status === 403) r.clone().json().then(function (j) { if (j && j.hint === 'CODE_NEEDED') codeAgain(); }).catch(function () {}); return r; }); } } });
     var s = await sb.auth.getSession();
     if (s.data && s.data.session) { enter(s.data.session); } else { show('login'); }
   }
@@ -1302,6 +1303,7 @@ def convert(text, opts_json='{}'):
     show('login'); $('email').value = (session.user && session.user.email) || ''; $('loginErr').textContent = 'This login does not have access to the ' + n + ' database. Ask the owner to add you, or choose another database.'; sb.auth.signOut({ scope: 'local' }); }
   async function enter(session) {
     if (session.user && session.user.app_metadata && session.user.app_metadata.temp_password) { show('login'); session = await pwForm(true); if (!session) { await sb.auth.signOut({ scope: 'local' }); return; } }
+    if (!await codeGate()) { await codeOut(); return; }
     show('app'); $('who').textContent = (session.user && session.user.email) || '';
     await ucLoad();
     try {
@@ -3592,7 +3594,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '439';
+  var APP_VERSION = '440';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7451,7 +7453,7 @@ def convert(text, opts_json='{}'):
           if (linkWrites()) { var me = accounts.filter(function (a) { return a.id === k.account_id; })[0], was = me ? acctValue(me) : null, now = await rpc('account_link_sync', { p_account: k.account_id, p_balance: acctValue(ra), p_date: today(), p_name: ra.name });
             if (Array.isArray(now)) now = now[0]; if (was == null || Math.abs(Number(now) - was) > 0.004) changed = true; k.synced_at = new Date().toISOString(); k.remote_name = ra.name; }
           lnk.state[k.account_id] = '';
-        } catch (e) { if (!(bk in books)) books[bk] = null; lnk.state[k.account_id] = 'Could not update from ' + n + ': ' + fail(e); } }
+        } catch (e) { if (!(bk in books)) books[bk] = null; lnk.state[k.account_id] = e && e.hint === 'CODE_NEEDED' ? n + ' needs the code from your authenticator app. Choose ' + n + ' in the database list, enter the code, then come back here.' : 'Could not update from ' + n + ': ' + fail(e); } }
       if (changed) { await refreshAccountsOnly(); if (view === 'accounts' && current && linkOf(current.id)) { var sv = document.querySelector('#main .stats .stat .v'); if (sv) sv.textContent = money(acctValue(current)); } }
     } finally { lnk.busy = false; }
     if (view === 'linked') linkPaint();
@@ -7593,7 +7595,97 @@ def convert(text, opts_json='{}'):
       try { var g = await sb.auth.getSession(), em = g.data.session.user.email; await usrCall(store.get('fa_url'), { action: 'my_password', current: a, password: b });
         var r = await sb.auth.signInWithPassword({ email: em, password: b }); if (r.error) { end(null); await sb.auth.signOut({ scope: 'local' }); show('login'); $('email').value = em; $('loginErr').textContent = 'Your password was changed. Sign in with the new one.'; return; } end(r.data.session); }
       catch (e) { err.textContent = /USR_MISSING/.test(fail(e)) ? 'This database does not have the user-accounts server function yet, so the password cannot be changed here.' : usrFail(e); $('pwGo').disabled = false; } }; }); }
-  $('pwBtn').onclick = async function () { $('userPop').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); if (await pwForm(false)) uiAlert('Your password was changed.'); };
+  $('pwBtn').onclick = async function () { $('userPop').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); if (!await pwForm(false)) return; if (!await codeGate()) { await codeOut(); return; } uiAlert('Your password was changed.'); };   // the new password starts a new sign-in, which needs its own code
+  // ---------- Sign-In Codes: a six-digit code from an authenticator app, asked for after the password ----------
+  // Each database has its own switch (Admin Settings, Sign-In Codes), which starts off. With it on, the database itself refuses everything
+  // until the sign-in has passed a code; these screens only collect the code. Supabase's sign-in service keeps the codes and checks them.
+  // A computer is asked once per sign-in, not every time the app is opened.
+  var codeOpen = false, codeRun = null;
+  async function codeStatus(c) { var r = await c.rpc('app_member_code_status'); if (r.error) throw r.error; return (Array.isArray(r.data) ? r.data[0] : r.data) || {}; }
+  function codeDbName(url) { var d = dbList().filter(function (x) { return x.url === (url || store.get('fa_url')); })[0]; return d ? d.name : 'this database'; }
+  async function codeOut() { try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* the sign-in simply runs out */ } show('login'); $('loginErr').textContent = ''; }
+  // true when this sign-in may go on: the switch is off, the code has been entered, or the database does not have this step yet
+  function codeGate() { if (!codeRun) codeRun = codeGate1().finally(function () { codeRun = null; }); return codeRun; }   // one code screen at a time, whoever asks
+  async function codeGate1() { var st; try { st = await codeStatus(sb); } catch (e) { return true; }   // the database still decides; this only chooses the screen
+    if (!st.member || !st.required || st.passed) return true;
+    return st.codes ? codeForm(sb, { must: true }) : codeSetup(sb, { must: true }); }
+  // A request was refused for want of a code while the app was open: the switch was just turned on, or this person's code was removed.
+  async function codeAgain() { if (codeOpen || $('app').classList.contains('hidden')) return; codeOpen = true; var ok = true; try { ok = await codeGate(); } finally { codeOpen = false; } if (!ok) await codeOut(); }
+  function codeFail(e) { var t = fail(e), k = (e && e.code) || '';
+    if (/verification_failed/.test(k) || /invalid totp|invalid code/i.test(t)) return 'That code is not right, or it has just changed. Try the next one. If it keeps happening, check that your phone sets its time automatically.';
+    if (/rate_limit/.test(k) || /rate limit|too many/i.test(t)) return 'Too many tries. Wait a minute, then try again.';
+    if (/session_not_found|no_authorization|bad_jwt/.test(k) || /session.*(missing|not exist|not found)/i.test(t)) return 'This sign-in has ended. Choose Sign Out, then sign in again.';
+    if (/not_enabled|enroll_disabled|verify_disabled/.test(k) || /(enroll|verif).*disabled/i.test(t)) return 'Authenticator codes are turned off in this database\u2019s Supabase project. An owner can turn them on there, under Authentication, Multi-Factor.';
+    return t; }
+  function codeBox(must, label, html) { var o = document.createElement('div'); o.className = 'codeBox'; o.style.cssText = 'position:fixed;inset:0;z-index:9000;overflow:auto;padding:16px;background:' + (must ? 'var(--bg, #f4f5f7)' : 'rgba(0,0,0,.35)') + ';display:flex;align-items:flex-start;justify-content:center';
+    o.innerHTML = '<form class="card" role="dialog" aria-modal="true" aria-label="' + label + '" autocomplete="off" style="margin:6vh 0 0;max-width:420px;width:100%"><h1 style="font-size:20px">' + label + '</h1>' + html + '</form>'; document.body.appendChild(o); return o; }
+  var CODE_INPUT = '<input id="codeIn" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="9" required placeholder="123456" style="font-size:20px;letter-spacing:3px;width:170px">';
+  function codeRead(el) { var v = el.value.replace(/\D/g, ''); if (v.length !== 6) throw new Error('Enter the six digits shown in your authenticator app.'); return v; }
+  // Asks for the code. Any device that has been set up will do. Resolves true once the sign-in service accepts it.
+  function codeForm(c, opt) { return new Promise(function (ok) { var must = opt.must, em = '';
+    var o = codeBox(must, 'Enter Your Code', '<p>' + esc(opt.why || 'Open your authenticator app and type the six-digit code for 3P Finance (' + codeDbName(opt.url) + ').') + '</p><label for="codeIn">Code</label>' + CODE_INPUT + '<div class="row"><button class="primary" type="submit" id="codeGo">Continue</button><button type="button" class="link" id="codeNo">' + (must ? 'Sign Out' : 'Cancel') + '</button></div><div class="error" id="codeErr" role="alert"></div><button type="button" class="link" id="codeLost" style="margin-top:8px" aria-expanded="false">Lost Your Phone?</button><div id="codeLostTxt" class="muted hidden" style="font-size:13px;margin-top:6px"></div>'), q = function (id) { return o.querySelector('#' + id); };
+    q('codeIn').focus(); var end = function (v) { o.remove(); ok(v); }; q('codeNo').onclick = function () { end(false); }; if (!must) o.onkeydown = function (ev) { if (ev.key === 'Escape') end(false); };
+    c.auth.getSession().then(function (g) { em = (g.data && g.data.session && g.data.session.user.email) || ''; }).catch(function () {});
+    q('codeLost').onclick = function () { var t = q('codeLostTxt'), open = t.classList.toggle('hidden'); this.setAttribute('aria-expanded', open ? 'false' : 'true');
+      t.innerHTML = '<ol style="padding-left:18px;margin:0"><li>If you set up a second device, use its code.</li><li>Otherwise ask another owner to open Setup, Admin Settings, Sign-In Codes and choose <strong>Remove Code</strong> beside your name.</li><li>If you are the only owner, sign in at supabase.com, open the ' + esc(codeDbName(opt.url)) + ' project, choose <strong>SQL Editor</strong>, and run this line:<br><code style="user-select:all;word-break:break-all">select app_member_code_clear(\'' + esc((em || 'YOUR SIGN-IN EMAIL').replace(/'/g, "''")) + '\');</code></li></ol><div style="margin-top:6px">After 2 or 3, sign in here with your password and set up the new phone.</div>'; };
+    o.firstChild.onsubmit = async function (ev) { ev.preventDefault(); if (q('codeGo').disabled) return; var err = q('codeErr'), v; try { v = codeRead(q('codeIn')); } catch (e0) { err.textContent = fail(e0); return; } q('codeGo').disabled = true; err.textContent = 'Checking...';
+      try { var l = await c.auth.mfa.listFactors(); if (l.error) throw l.error; var f = l.data.totp || [], last = null; if (!f.length) throw new Error('No authenticator is set up for this login any more. Sign in again to set one up.');
+        for (var i = 0; i < f.length; i++) { var r = await c.auth.mfa.challengeAndVerify({ factorId: f[i].id, code: v }); if (!r.error) { end(true); return; } last = r.error; if (!/verification_failed/.test(r.error.code || '') && !/invalid/i.test(fail(r.error))) break; }
+        throw last; }
+      catch (e) { err.textContent = codeFail(e); q('codeGo').disabled = false; q('codeIn').value = ''; q('codeIn').focus(); } }; }); }
+  // Sets up an authenticator app: shows the picture to scan, then checks one code from it. Nothing counts until that code is right.
+  function codeSetup(c, opt) { return new Promise(function (ok) { var must = opt.must, id = '', done = false, name = codeDbName(opt.url);
+    var o = codeBox(must, 'Set Up Sign-In Codes', '<p>' + (must ? 'The ' + esc(name) + ' database now asks for a code as well as your password. ' : '') + 'You need an authenticator app on your phone, such as Google Authenticator, Microsoft Authenticator or 1Password.</p><ol style="padding-left:18px;margin:0 0 8px"><li>In that app, choose to add an account, then scan this picture.<div id="codeQr" style="margin:8px 0" class="muted">Loading...</div></li><li>Type the six-digit code that the app now shows.</li></ol><label for="codeIn">Code</label>' + CODE_INPUT + '<div class="muted" style="font-size:13px;margin-top:6px">Your other computers and phones signed in to ' + esc(name) + ' will ask you to sign in again.</div><div class="row"><button class="primary" type="submit" id="codeGo" disabled>' + (must ? 'Continue' : 'Save') + '</button><button type="button" class="link" id="codeNo">' + (must ? 'Sign Out' : 'Cancel') + '</button></div><div class="error" id="codeErr" role="alert"></div>'), q = function (id) { return o.querySelector('#' + id); };
+    var end = function (v) { done = true; o.remove(); if (!v && id) { c.auth.mfa.unenroll({ factorId: id }).catch(function () {}); } ok(v); }; q('codeNo').onclick = function () { end(false); }; if (!must) o.onkeydown = function (ev) { if (ev.key === 'Escape') end(false); };
+    (async function () { try { var l = await c.auth.mfa.listFactors(); if (l.error) throw l.error; var all = (l.data.all || []).filter(function (f) { return f.factor_type === 'totp'; }), used = {};
+        for (var i = 0; i < all.length; i++) { if (all[i].status === 'verified') used[all[i].friendly_name] = 1; else await c.auth.mfa.unenroll({ factorId: all[i].id }); }   // clear away one that was started and never finished
+        var n = 1; while (used['Authenticator ' + n]) n++; var r = await c.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Authenticator ' + n, issuer: '3P Finance (' + name + ')' }); if (r.error) throw r.error;
+        id = r.data.id; if (done) { c.auth.mfa.unenroll({ factorId: id }).catch(function () {}); return; }
+        var qr = String(r.data.totp.qr_code || ''), cut = qr.indexOf('<svg') >= 0 ? qr.slice(qr.indexOf('<svg')) : ''; if (cut) qr = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(cut);
+        q('codeQr').className = ''; q('codeQr').innerHTML = '<img id="codeQrImg" alt="Picture to scan with your authenticator app" style="background:#fff;padding:8px;max-width:100%;border:1px solid var(--line);border-radius:6px;display:block"><div style="font-size:13px;margin-top:6px">On the phone itself? <a id="codeUri">Open My Authenticator App</a></div><div style="font-size:13px;margin-top:4px">Or type this key into the app: <code id="codeKey" style="user-select:all;word-break:break-all"></code></div>';
+        q('codeQrImg').src = qr; q('codeKey').textContent = r.data.totp.secret || ''; if (/^otpauth:/.test(r.data.totp.uri || '')) q('codeUri').href = r.data.totp.uri; q('codeGo').disabled = false; q('codeIn').focus(); }
+      catch (e) { if (done) return; q('codeQr').textContent = ''; q('codeErr').textContent = codeFail(e); } })();
+    o.firstChild.onsubmit = async function (ev) { ev.preventDefault(); if (q('codeGo').disabled) return; var err = q('codeErr'), v; try { v = codeRead(q('codeIn')); } catch (e0) { err.textContent = fail(e0); return; } q('codeGo').disabled = true; err.textContent = 'Checking...';
+      try { var r = await c.auth.mfa.challengeAndVerify({ factorId: id, code: v }); if (r.error) throw r.error; end(true); }
+      catch (e) { err.textContent = codeFail(e); q('codeGo').disabled = false; q('codeIn').value = ''; q('codeIn').focus(); } }; }); }
+  // Your own devices, for the database that is open: add a second one while you still have the first, or remove an old one.
+  function codeMine() { return new Promise(function (ok) {
+    var o = codeBox(false, 'Sign-In Codes', '<div id="codeList">Loading...</div><div class="row"><button type="button" class="primary" id="codeAdd" disabled>Add a Device</button><button type="button" class="link" id="codeNo">Close</button></div><div class="error" id="codeErr" role="alert"></div>'), st = {}, l = [], q = function (id) { return o.querySelector('#' + id); };
+    var end = function () { o.remove(); ok(); }; q('codeNo').onclick = end; o.onkeydown = function (ev) { if (ev.key === 'Escape') end(); }; o.firstChild.onsubmit = function (ev) { ev.preventDefault(); }; q('codeNo').focus();
+    var paint = async function () { try { st = await codeStatus(sb); var r = await sb.auth.mfa.listFactors(); if (r.error) throw r.error; l = r.data.totp || []; }
+      catch (e) { if (!o.isConnected) return; q('codeList').textContent = ''; q('codeErr').textContent = /app_member_code_status/.test(fail(e)) ? 'Sign-in codes need their database step, which has not reached this database yet.' : codeFail(e); return; }
+      if (!o.isConnected) return; q('codeList').innerHTML = '<p>' + (st.required ? 'The ' + esc(codeDbName()) + ' database asks everyone for a code at sign-in.' : 'Codes are not being asked for in the ' + esc(codeDbName()) + ' database now. You can set yours up ahead of time.') + '</p>' + (l.length ? '<table style="width:100%"><tbody>' + l.map(function (f) { return '<tr><td>' + esc(f.friendly_name || 'Authenticator') + '</td><td class="muted">Added ' + esc(new Date(f.created_at).toLocaleDateString()) + '</td><td><button type="button" data-code-del="' + esc(f.id) + '">Remove</button></td></tr>'; }).join('') + '</tbody></table>' + (l.length < 2 ? '<p class="muted" style="font-size:13px">A second device, such as a tablet or 1Password, keeps you from being locked out if you lose your phone.</p>' : '') : '<p>No device is set up for your login yet.</p>');
+      q('codeAdd').disabled = false; };
+    var step = async function (go) { o.style.display = 'none'; try { if (l.length && !st.passed && !await codeForm(sb, { why: 'To change your devices, first type a code from the one you have now.' })) return; await go(); } catch (e) { q('codeErr').textContent = codeFail(e); } finally { o.style.display = 'flex'; await paint(); } };
+    q('codeAdd').onclick = function () { q('codeErr').textContent = ''; step(function () { return codeSetup(sb, {}); }); };
+    q('codeList').onclick = async function (ev) { var b = ev.target.closest('[data-code-del]'); if (!b) return; var f = l.filter(function (x) { return x.id === b.dataset.codeDel; })[0]; q('codeErr').textContent = '';
+      if (st.required && l.length < 2) { q('codeErr').textContent = 'This is your only device and codes are being asked for, so add the new one first.'; return; }
+      o.style.display = 'none'; var yes = await uiConfirm('Remove ' + (f.friendly_name || 'this device') + '?\n\nIts codes stop working for your login.'); o.style.display = 'flex'; if (!yes) return;
+      step(async function () { var r = await sb.auth.mfa.unenroll({ factorId: f.id }); if (r.error) throw r.error; }); };
+    paint(); }); }
+  $('codeBtn').onclick = function () { $('userPop').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); codeMine(); };
+  // ---------- the switch for each database, and who has set up a code (Admin Settings) ----------
+  function codeAdmHtml() { var cols = adm.cols.filter(function (c) { return c.codes; }), bad = adm.cols.filter(function (c) { return !c.why && !c.codes; });
+    return '<h3 style="margin:26px 0 4px">Sign-In Codes</h3><div class="sub" style="max-width:820px">Asks for a six-digit code from an authenticator app after the password. Each database has its own switch. While it is on, the database gives out nothing until the code is entered. Only an owner can turn it on or off, and only after typing a code.</div>' +
+      cols.map(function (c) { var on = !!(c.codes[0] && c.codes[0].required), left = c.codes.filter(function (m) { return !m.codes; });
+        return '<div data-code-db="' + esc(c.url) + '" style="margin:10px 0 16px"><div class="toolbar"><strong>' + esc(c.name) + ':</strong> <span' + (on ? ' style="color:var(--pos)"' : ' class="muted"') + '>' + (on ? 'On' : 'Off') + '</span> <button type="button" data-code-set="' + (on ? 'off' : 'on') + '">' + (on ? 'Turn Off' : 'Turn On') + '</button></div><table style="width:auto"><thead><tr><th>Sign-In Email</th><th>Code</th><th></th></tr></thead><tbody>' + c.codes.map(function (m) { return '<tr><td>' + esc(m.email) + (m.is_me ? ' <span class="muted">(You)</span>' : '') + '</td><td>' + (m.codes ? 'Set Up' + (m.codes > 1 ? ' on ' + m.codes + ' Devices' : '') : '<span class="muted">Not Set Up</span>') + '</td><td>' + (m.codes && !m.is_me ? '<button type="button" data-code-reset="' + esc(m.email) + '" title="For a lost phone. They set up a new one at their next sign-in.">Remove Code</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table>' +
+          (on && left.length ? '<div class="muted" style="font-size:13px;max-width:820px">Someone shown as Not Set Up sets up their phone at their next sign-in. Until they do, their password alone is enough to do that, so ask them to sign in soon.</div>' : '') + '</div>'; }).join('') +
+      bad.map(function (c) { return '<div class="notice" style="margin-top:10px"><strong>Sign-in codes for ' + esc(c.name) + ' cannot be shown:</strong> ' + esc(/app_member_code_list/.test(c.cerr || '') ? 'the database step has not reached it yet.' : (c.cerr || '')) + '</div>'; }).join(''); }
+  function codeAdmWire() {
+    [].slice.call(document.querySelectorAll('[data-code-db]')).forEach(function (box) { box.onclick = async function (ev) { var b = ev.target.closest('button'); if (!b || adm.busy) return; var col = adm.cols.filter(function (c) { return c.url === box.dataset.codeDb; })[0], n = col.name;
+      var set = b.dataset.codeSet, who = b.dataset.codeReset, mine = col.codes.filter(function (m) { return m.is_me; })[0] || {}, left = col.codes.filter(function (m) { return !m.codes && !m.is_me; }).map(function (m) { return m.email; }), c = await admCall(col.url); if (!c || (!set && !who)) return;
+      var done = async function (msg, bad) { adm.busy = false; adm.msg = msg; adm.bad = !!bad; await admLoad(); if ($('admMsg')) $('admMsg').scrollIntoView({ block: 'nearest' }); };
+      adm.busy = true;
+      try {
+        if (set === 'on' && !mine.codes) { if (!await codeSetup(c, { url: col.url })) { await done('Nothing was changed. ' + esc(n) + ' does not ask for codes.'); return; } mine.codes = 1; mine.just = true; }
+        var ask = who ? 'Remove the ' + n + ' code for ' + who + '?\n\nUse this when their phone is lost or replaced. They are signed out of ' + n + ' everywhere, and set up a new phone when they next sign in with their password.' :
+          set === 'on' ? 'Turn on sign-in codes for ' + n + '?\n\nEveryone will need a code from their authenticator app as well as their password.' + (left.length ? '\n\nThese people are asked to set one up the next time they use ' + n + ': ' + left.join(', ') + '.' : '') + '\n\nIf you are the only owner, add a second device under Sign-In Codes in the menu at the top right, so a lost phone does not lock you out.' :
+          'Turn off sign-in codes for ' + n + '?\n\nA password alone will be enough to open it.';
+        if (!await uiConfirm(ask)) { await done(mine.just ? 'Your code is set up, but ' + esc(n) + ' does not ask for codes yet.' : 'Nothing was changed.'); return; }
+        if (!mine.just && (set || (col.codes[0] || {}).required) && !await codeForm(c, { url: col.url })) { await done('Nothing was changed.'); return; }
+        if (who) { await admRpc(col.url, 'app_member_code_reset', { p_email: who }); await done('The ' + esc(n) + ' code for ' + esc(who) + ' was removed. They set up a new one when they next sign in.'); return; }
+        await admRpc(col.url, 'app_member_code_set', { p_on: set === 'on' }); await done(set === 'on' ? esc(n) + ' now asks for a code at sign-in.' : esc(n) + ' no longer asks for a code.');
+      } catch (e) { await done('That did not finish. ' + esc(codeFail(e)), true); } }; }); }
   // ---------- the databases this computer knows: name, project address and publishable key ----------
   function dbsHtml() { var l = dbList(), cur = store.get('fa_url'), f = adm.dbf, gone = DB_NAMES.filter(function (n) { return n !== 'Personal' && !l.some(function (d) { return d.name === n; }); });
     var cp = function (v, what) { return ' <button type="button" data-dbcopy="' + esc(v) + '" aria-label="Copy the ' + what + '">Copy</button>'; };
@@ -7628,8 +7720,9 @@ def convert(text, opts_json='{}'):
   async function admLoad() {
     adm.cols = await Promise.all(dbList().map(async function (d) { var col = { name: d.name, url: d.url, rows: [], why: '' };
       try { var c = await admCall(d.url); if (!c) { col.why = 'Not Signed In'; return col; } var r = await admRpc(d.url, 'app_member_list'); col.rows = Array.isArray(r) ? r : (r ? [r] : []);
-        try { col.users = (await usrCall(d.url, { action: 'list' })).users; } catch (e2) { col.uerr = fail(e2); } }
-      catch (e) { var t = fail(e); col.why = /only an owner/i.test(t) ? 'You Are Not an Owner' : /app_member_list/.test(t) && /find|exist|schema/i.test(t) ? 'Needs Its Database Step' : 'Could Not Be Read'; col.err = t; }
+        try { col.users = (await usrCall(d.url, { action: 'list' })).users; } catch (e2) { col.uerr = fail(e2); }
+        try { var k = await admRpc(d.url, 'app_member_code_list'); col.codes = Array.isArray(k) ? k : (k ? [k] : []); } catch (e3) { col.cerr = fail(e3); } }
+      catch (e) { var t = fail(e); col.why = e && e.hint === 'CODE_NEEDED' ? 'Needs Your Code' : /only an owner/i.test(t) ? 'You Are Not an Owner' : /app_member_list/.test(t) && /find|exist|schema/i.test(t) ? 'Needs Its Database Step' : 'Could Not Be Read'; col.err = t; }
       return col; }));
     if (view === 'admin') admPaint();
   }
@@ -7644,16 +7737,16 @@ def convert(text, opts_json='{}'):
     adm.cols.forEach(function (c) { (c.users || []).forEach(function (u) { var k = u.email.toLowerCase(), p = people[k] = people[k] || { email: u.email, at: {}, fresh: true }; if (u.off) (p.off = p.off || {})[c.url] = true; }); });
     adm.extra.forEach(function (e) { var k = e.toLowerCase(); if (!people[k]) people[k] = { email: e, at: {}, fresh: true }; });
     var keys = Object.keys(people).sort(), off = adm.cols.filter(function (c) { return c.why; });
-    var why = { 'Not Signed In': 'choose it in the database list and sign in, then come back here.', 'You Are Not an Owner': 'only an owner of that database can see or change its list.', 'Needs Its Database Step': 'the Admin Settings database step has not reached it yet.' };
+    var why = { 'Needs Your Code': 'choose it in the database list and enter the code from your authenticator app, then come back here.', 'Not Signed In': 'choose it in the database list and sign in, then come back here.', 'You Are Not an Owner': 'only an owner of that database can see or change its list.', 'Needs Its Database Step': 'the Admin Settings database step has not reached it yet.' };
     $('main').innerHTML = '<h2>Admin Settings</h2><div id="admMsg" role="status">' + (adm.msg ? '<div class="notice' + (adm.bad ? '' : ' ok') + '">' + adm.msg + '</div>' : '') + '</div>' + dbsHtml() + '<h3 style="margin:26px 0 4px">Who Can Open Each Database</h3><div class="sub">Someone with No Access cannot see or change anything in that database. A change takes effect right away.</div>' +
       (adm.cols.some(function (c) { return !c.why && !c.users; }) || !adm.cols.some(function (c) { return c.users; }) ? '<form id="admAdd" class="toolbar" autocomplete="off"><label for="admEmail" style="margin:0">Add a Person</label><input id="admEmail" type="email" required placeholder="Sign-In Email" style="width:280px"><button type="submit">Add to List</button></form>' : '') +
       '<table id="admTable" style="width:auto"><thead><tr><th>Sign-In Email</th>' + adm.cols.map(function (c) { return '<th>' + esc(c.name) + '</th>'; }).join('') + '<th data-help="Opens a Teams chat with this person, with the web address and the Database Name, Project Address and Publishable Key of each database they can open already typed in. Nothing is sent until you press Send in Teams. Their password is never included.">Connection</th></tr></thead><tbody>' + (keys.length ? '' : '<tr><td colspan="' + (adm.cols.length + 2) + '" class="muted">No list could be read.</td></tr>') + keys.map(function (k) { var p = people[k];
         return '<tr data-em="' + esc(p.email) + '"><td>' + esc(p.email) + (p.me ? ' <span class="muted">(You)</span>' : p.fresh ? ' <span class="muted">(No Access Yet)</span>' : '') + '</td>' + adm.cols.map(function (c) { if (c.why) return '<td class="muted" title="' + esc(c.why) + '">Not Shown</td>'; var m = p.at[c.url], v = m ? m.role : ''; if (p.off && p.off[c.url]) return '<td class="muted" title="This login is turned off. Turn it on under User Accounts.">Off</td>';
           return '<td><select data-adm="' + esc(c.url) + '" data-was="' + v + '" aria-label="' + esc(p.email + ' in ' + c.name) + '" style="width:130px"' + (m && m.last_sign_in ? ' title="Last signed in ' + esc(new Date(m.last_sign_in).toLocaleDateString()) + '"' : '') + '>' + ADM_ROLES.map(function (r) { return '<option value="' + r[0] + '"' + (r[0] === v ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select></td>'; }).join('') + '<td>' + (p.me ? '' : admSendDbs(p).length ? '<button type="button" data-adm-send>Send by Teams</button> <button type="button" class="link" data-adm-copy title="Copies the same message, to paste anywhere">Copy</button>' : '<span class="muted">No Access Yet</span>') + '</td></tr>'; }).join('') + '</tbody></table>' +
       off.map(function (c) { return '<div class="notice" style="margin-top:10px"><strong>' + esc(c.name) + ' is not shown:</strong> ' + esc(why[c.why] || c.err || '') + '</div>'; }).join('') +
-      '<div class="muted" style="margin-top:14px;max-width:820px"><strong>Viewer</strong> sees everything in that database and changes nothing. <strong>Editor</strong> can also add, change and delete records. <strong>Owner</strong> can do all of that, and can change this list, the logins and the Features settings.</div>' + usrHtml() +
+      '<div class="muted" style="margin-top:14px;max-width:820px"><strong>Viewer</strong> sees everything in that database and changes nothing. <strong>Editor</strong> can also add, change and delete records. <strong>Owner</strong> can do all of that, and can change this list, the logins and the Features settings.</div>' + usrHtml() + codeAdmHtml() +
       '<h3 style="margin:26px 0 4px">Sample Client</h3><div class="sub" style="max-width:820px">Adds a made-up Ultimate Client to the database that is open now, for screenshots, training and testing: a couple and a daughter, an LLC, a ranch with two parcels, a house, a pickup, a loan, two life insurance policies and a few register entries. Every name starts with Zz and nothing in it is real. Remove it with Delete Ultimate Client on the Client &amp; Household screen, which also offers to remove its three contacts.</div><div class="toolbar"><button type="button" id="admSample">Add Sample Client</button><span id="admSampleMsg" class="muted" role="status"></span></div>';
-    usrWire(); dbsWire();
+    usrWire(); dbsWire(); codeAdmWire();
     if ($('admSample')) $('admSample').onclick = async function () { var b = this, m = $('admSampleMsg'); if (!(await uiConfirm('Add a made-up sample client to this database? Every name in it starts with Zz, and you can delete it whenever you like.'))) return; b.disabled = true; m.textContent = 'Adding the sample client.';
       try { var q = await sb.rpc('sample_client_add'); if (q.error) throw q.error; var r = q.data || {}; if (await uiConfirm((r.name || 'The sample client') + ' was added. Open it now?')) { ucOpen(r.id); return; } try { await ucLoad(); } catch (e2) { } m.textContent = (r.name || 'The sample client') + ' was added. Choose it in the client list at the top to open it.'; }
       catch (e) { var t = fail(e); m.textContent = /sample_client_add/.test(t) && /find|exist|schema/i.test(t) ? 'This needs the Sample Client database step, which has not been run yet.' : t; }

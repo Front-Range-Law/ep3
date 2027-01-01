@@ -483,7 +483,7 @@
       <button data-view="family" data-g="planning" title="The client's family, children first, then everyone else tied to the client by a relationship">Family &amp; Relationships</button>
       <button data-view="entities" data-g="planning">Entities</button>
       <button data-view="inventory" data-g="planning" title="Every asset and obligation with its value, date and source. Add an item or change a value here without keeping a register.">Inventory</button>
-      <button data-view="taxplan" data-g="planning" title="The year's transactions as they count on a tax return, what prior returns show, and what to consider before December 31">Year-End Tax</button>
+      <button data-view="taxplan" data-g="planning" title="The year's transactions as they count on a tax return, what prior returns show, and what to consider before December 31">Tax Planning</button>
       <button data-view="deals" data-g="deals" title="Each purchase or sale the client makes, kept as its own record: the parties, price, dates, property and terms">Transactions</button>
       <button data-view="contacts" data-g="contacts">Contacts</button>
       <button data-view="colonies" data-g="contacts" id="navCol" title="Each Hutterite congregation: its mother colony, any second entities, and each one's leaders and members">Colonies</button>
@@ -1321,7 +1321,7 @@ def convert(text, opts_json='{}'):
     } catch (e) { $('main').innerHTML = '<div class="notice">Could not load accounts: ' + esc(fail(e)) + '</div>'; }
   }
 
-  // ---------- Year-End Tax: a review of the year's transactions, what prior returns show, and what to consider before December 31 ----------
+  // ---------- Tax Planning (was Tax Planning): a review of the year's transactions, what prior returns show, and what to consider before December 31 ----------
   // The books supply the totals; the figures from prior returns are typed in; the assumptions are the person's own. Nothing here changes the books.
   // Every figure is read for the Ultimate Client that is open. This page is a planning aid, not a tax return.
   var TP = { year: 0, rows: null, plans: {}, counts: {}, open: {}, drill: {}, edit: {}, msg: '', bad: false, missing: false, scope: false, seq: 0 };
@@ -1451,10 +1451,10 @@ def convert(text, opts_json='{}'):
     if (R) add('hsa', 'Health Savings Account', 'For ' + y + ' the limit is ' + tpUSD(R.hsaSelf) + ' for self-only coverage and ' + tpUSD(R.hsaFam) + ' for family coverage, plus ' + tpUSD(R.hsaC) + ' at age 55 or older. A high-deductible health plan is needed, and months enrolled in Medicare do not count.', 'April 15, ' + (y + 1));
     return out.concat(tpPlan(y).own_ideas.map(function (i) { return { key: i.id, title: i.title, why: i.why || '', by: i.by || '', own: true }; }));
   }
-  function tpFail(e) { var t = fail(e); return /tax_(year|category)|schema cache|Could not find/i.test(t) && /exist|find|schema/i.test(t) ? 'This page needs the Year-End Tax database step, which has not reached this database yet.' : t; }
+  function tpFail(e) { var t = fail(e); return /tax_(year|category)|schema cache|Could not find/i.test(t) && /exist|find|schema/i.test(t) ? 'This page needs the Tax Planning database step, which has not reached this database yet.' : t; }
   async function drawTaxPlan() {
     if (!TP.year) TP.year = Number(tpNow().slice(0, 4)) - (Number(tpNow().slice(5, 7)) < 5 ? 1 : 0);   // in the first months the year being finished is the last one
-    var my = ++TP.seq, y = TP.year; $('main').innerHTML = '<h2>Year-End Tax</h2><div class="empty">Adding up the year...</div>'; TP.open = {}; TP.drill = {};
+    var my = ++TP.seq, y = TP.year; $('main').innerHTML = '<h2>Tax Planning</h2><div class="empty">Adding up the year...</div>'; TP.open = {}; TP.drill = {};
     try {
       var got = await Promise.all([rpc('tax_year_totals', { p_from: y + '-01-01', p_to: tpLast() }), rpc('tax_year_totals', { p_from: (y - 1) + '-01-01', p_to: (y - 1) + '-12-31' }),
         sb.from('tax_year').select('year,figures,assumptions,answers,own_ideas,left_out').in('year', [y, y - 1, y - 2]), sb.from('tax_category').select('category_id,counts_as')]);
@@ -1462,7 +1462,7 @@ def convert(text, opts_json='{}'):
       if (my !== TP.seq || view !== 'taxplan') return;
       TP.rows = {}; TP.rows[y] = got[0]; TP.rows[y - 1] = got[1]; TP.plans = {}; (got[2].data || []).forEach(function (p) { TP.plans[p.year] = p; });
       TP.counts = {}; (got[3].data || []).forEach(function (c) { TP.counts[c.category_id] = c.counts_as; }); tpPaint();
-    } catch (e) { if (my === TP.seq && view === 'taxplan') $('main').innerHTML = '<h2>Year-End Tax</h2><div class="notice">' + esc(tpFail(e)) + '</div>'; }
+    } catch (e) { if (my === TP.seq && view === 'taxplan') $('main').innerHTML = '<h2>Tax Planning</h2><div class="notice">' + esc(tpFail(e)) + '</div>'; }
   }
   function tpSay(t, bad) { TP.msg = t || ''; TP.bad = !!bad; var b = $('tpMsg'); if (b) { b.textContent = TP.msg; b.style.color = bad ? 'var(--neg)' : 'var(--muted)'; } }
   // saves one or more parts of a year's plan; the page keeps what was typed if the save fails
@@ -1476,7 +1476,7 @@ def convert(text, opts_json='{}'):
     var main = $('main'); if (view !== 'taxplan' || !main || !TP.rows) return;
     var top = main.scrollTop, y = TP.year, P = tpPlan(y), w = tpWork(), s = w.s, was = w.was, can = tpCan(), dis = can ? '' : ' disabled', now = tpNow(), cur = Number(now.slice(0, 4)) === y, h = '';
     var left = cur ? Math.round((new Date(y, 11, 31) - new Date(Number(now.slice(0, 4)), Number(now.slice(5, 7)) - 1, Number(now.slice(8)))) / 86400000) : null, yrs = [], ty = Number(now.slice(0, 4)); for (var i = ty + 1; i >= ty - 5; i--) yrs.push(i);
-    h += '<h2>Year-End Tax' + (ucName() ? ' <span class="muted" style="font-weight:400;font-size:15px">' + esc(ucName()) + '</span>' : '') + '</h2>' +
+    h += '<h2>Tax Planning' + (ucName() ? ' <span class="muted" style="font-weight:400;font-size:15px">' + esc(ucName()) + '</span>' : '') + '</h2>' +
       '<div class="sub" style="max-width:900px">What the year\u2019s transactions and the prior returns show, and what to consider before December 31. These are thoughts to weigh with the accountant. This is not a tax return or tax advice.</div>' +
       '<div class="toolbar noprint"><label for="tpYear" style="margin:0">Tax Year</label><select id="tpYear" style="width:auto">' + yrs.map(function (x) { return '<option' + (x === y ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' +
       '<span class="muted">' + (cur ? 'Books through ' + fmtDate(now) + (left === 0 ? '. Today is the last day of the year.' : '. ' + left + (left === 1 ? ' day' : ' days') + ' left in the year.') : 'Books for the whole year.') + '</span>' +
@@ -4036,7 +4036,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '452';
+  var APP_VERSION = '453';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7794,7 +7794,7 @@ def convert(text, opts_json='{}'):
       ['scheduled.bills', 'Bills To Pay Tab', 'The Bills To Pay tab and its Pay At bank buttons.']]],
     ['planning', 'Estate Planning', '', [
       ['planning.inventory', 'Inventory Tab', 'The Inventory tab.'],
-      ['planning.tax', 'Year-End Tax Tab', 'The Year-End Tax tab: the year\'s transactions, prior returns and thoughts for the year end. Also off when Individual Transactions is off.'],
+      ['planning.tax', 'Tax Planning Tab', 'The Tax Planning tab: the year\'s transactions, prior returns and thoughts for the year end. Also off when Individual Transactions is off.'],
       ['planning.details', 'Estate Details on Accounts', 'The Estate Details box on an account: 706 schedule, ownership, beneficiaries.']]],
     ['deals', 'Transactions', 'The Transactions page on the main menu, where each purchase or sale a client makes is kept as its own record. Records already entered stay when this is off.', []],
     ['sync', 'Connections & Sync', 'Everything that brings information in from another system.', [

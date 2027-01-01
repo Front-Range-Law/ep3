@@ -1321,7 +1321,7 @@ def convert(text, opts_json='{}'):
     } catch (e) { $('main').innerHTML = '<div class="notice">Could not load accounts: ' + esc(fail(e)) + '</div>'; }
   }
 
-  // ---------- Tax Planning (was Tax Planning): a review of the year's transactions, what prior returns show, and what to consider before December 31 ----------
+  // ---------- Tax Planning (first called Year-End Tax): a review of the year's transactions, what prior returns show, and what to consider before December 31 ----------
   // The books supply the totals; the figures from prior returns are typed in; the assumptions are the person's own. Nothing here changes the books.
   // Every figure is read for the Ultimate Client that is open. This page is a planning aid, not a tax return.
   var TP = { year: 0, rows: null, plans: {}, counts: {}, open: {}, drill: {}, edit: {}, msg: '', bad: false, missing: false, scope: false, seq: 0 };
@@ -1338,7 +1338,12 @@ def convert(text, opts_json='{}'):
   var TP_STATUS = [['', ''], ['joint', 'Married Filing Jointly'], ['single', 'Single'], ['hoh', 'Head Of Household'], ['mfs', 'Married Filing Separately']];
   // Limits by tax year, checked against irs.gov on the date shown. A year that is not listed leaves out the thoughts that depend on a limit.
   var TP_RULES = {
-    2026: { checked: '2026-12-28', std: { joint: 32200, single: 16100, hoh: 24150, mfs: 16100 }, aged: { joint: 1650, mfs: 1650, single: 2050, hoh: 2050 }, salt: 40400, saltTop: 505000, saltMin: 10000, charity: 0.005, medical: 0.075,
+    2026: { checked: '2026-12-31', std: { joint: 32200, single: 16100, hoh: 24150, mfs: 16100 }, aged: { joint: 1650, mfs: 1650, single: 2050, hoh: 2050 }, salt: 40400, saltTop: 505000, saltMin: 10000, charity: 0.005, medical: 0.075,
+      senior: 6000, seniorAt: 75000, seniorRate: 0.06, lossCap: 3000,
+      // federal rates: each pair is the top of a bracket and its rate; gains: the top of the 0% and of the 15% rate for long-term gains and qualified dividends
+      br: { joint: [[24800, .10], [100800, .12], [211400, .22], [403550, .24], [512450, .32], [768700, .35], [Infinity, .37]], single: [[12400, .10], [50400, .12], [105700, .22], [201775, .24], [256225, .32], [640600, .35], [Infinity, .37]],
+        hoh: [[17700, .10], [67450, .12], [105700, .22], [201750, .24], [256200, .32], [640600, .35], [Infinity, .37]], mfs: [[12400, .10], [50400, .12], [105700, .22], [201775, .24], [256225, .32], [384350, .35], [Infinity, .37]] },
+      gains: { joint: [98900, 613700], single: [49450, 545500], hoh: [66200, 579600], mfs: [49450, 306850] },
       k401: 24500, k401c: 8000, k401s: 11250, roth: 150000, hsaSelf: 4400, hsaFam: 8750, hsaC: 1000, gift: 19000,
       src: 'IRS Revenue Procedures 2025-19 And 2025-32, Notice 2025-67, Publication 505, And The Draft Schedule A Instructions' } };
   // the figures typed in from a return: key, label, and the kinds in the books that it can be compared with
@@ -1402,23 +1407,43 @@ def convert(text, opts_json='{}'):
   function tpNow() { return today(); }
   function tpLast() { var t = tpNow(); return Number(t.slice(0, 4)) === TP.year ? t : TP.year + '-12-31'; }   // the books are read through today, or through the end of a past year
   // everything the page works out, kept apart from how it is drawn
-  function tpWork() {
+  // flip: the number of one adjustment to count the other way (in if it is out, out if it is in), which is how its tax effect is worked out
+  function tpWork(flip) {
     var y = TP.year, s = tpSum(TP.rows && TP.rows[y]), was = tpSum(TP.rows && TP.rows[y - 1]), P = tpPlan(y), R = TP_RULES[y] || null, st = tpStatus(), w = { s: s, was: was, R: R, st: st };
-    var asm = { income: 0, deduct: 0, paid: 0 }; P.assumptions.forEach(function (a) { if (a.on !== false && asm[a.adds] != null) asm[a.adds] += Number(a.amount) || 0; }); w.asm = asm;
+    var asm = { income: 0, deduct: 0, paid: 0 }, asm0 = 0; P.assumptions.forEach(function (a, i) { var on = a.on !== false, v = Number(a.amount) || 0; if (on && a.adds === 'income') asm0 += v; if (i === flip) on = !on; if (on && asm[a.adds] != null) asm[a.adds] += v; }); w.asm = asm;
     w.income = 0; TP_KINDS.forEach(function (k) { if (k[2] === 'income') w.income += s[k[0]].t; }); w.costs = s.rentalx.t + s.farmx.t + s.bizx.t;
-    w.planned = w.income - w.costs + asm.income; w.typed = tpFig(y, 'agi'); w.agi = w.typed != null ? w.typed : w.planned;
+    w.planned = w.income - w.costs + asm.income; w.typed = tpFig(y, 'agi'); w.agi = w.typed != null ? w.typed + asm.income - asm0 : w.planned;   // a typed figure is taken to include the adjustments in use
     // the prior-year test for the federal underpayment penalty: 100% of last year's total tax, or 110% when last year's income was over $150,000 ($75,000 filing separately)
     var tax = tpFig(y - 1, 'tax'), agi = tpFig(y - 1, 'agi'), lim = tpPlan(y - 1).figures.status === 'mfs' ? 75000 : 150000;
     w.est = tpFig(y, 'estimated') || 0; w.withheld = s.fedtax.pay; w.otherFed = s.fedtax.t - s.fedtax.pay; w.paid = w.withheld + w.est + asm.paid;
     if (tax != null && agi != null) { w.rate = agi > lim ? 1.1 : 1; w.safe = tax * w.rate; w.gap = Math.max(0, w.safe - w.paid); }
     if (R && w.agi > 0) {
       w.medTotal = s.medical.t + s.health.t; w.medFloor = R.medical * w.agi; w.medOver = Math.max(0, w.medTotal - w.medFloor);
-      w.saltPaid = s.sttax.t + s.proptax.t; w.saltCap = st === 'mfs' ? R.salt / 2 : R.salt; w.saltTop = st === 'mfs' ? R.saltTop / 2 : R.saltTop; w.saltRoom = Math.max(0, w.saltCap - w.saltPaid);
+      w.saltPaid = s.sttax.t + s.proptax.t; w.saltCap = st === 'mfs' ? R.salt / 2 : R.salt; w.saltTop = st === 'mfs' ? R.saltTop / 2 : R.saltTop;
+      w.saltCap = Math.max((st === 'mfs' ? R.saltMin / 2 : R.saltMin), w.saltCap - 0.3 * Math.max(0, w.agi - w.saltTop));   // the cap shrinks by 30% of income over the top amount, but not below the old limit
+      w.saltRoom = Math.max(0, w.saltCap - w.saltPaid);
       w.charFloor = R.charity * w.agi; w.charOver = Math.max(0, s.charity.t - w.charFloor);
       w.itemized = w.medOver + Math.min(w.saltPaid, w.saltCap) + s.mortgage.t + w.charOver + asm.deduct;
       if (R.std[st]) w.std = R.std[st] + (tpFig(y, 'aged') || 0) * R.aged[st]; }
+    if (R && R.br && R.br[st] && w.std != null) tpTax(w);
     return w;
   }
+  // A rough federal income tax for the year from the figures above. Capital gains and dividends in the books are taken as long-term and qualified.
+  // It leaves out what the books cannot show: see the list under the estimate on the page.
+  function tpTax(w) {
+    var y = TP.year, R = w.R, st = w.st, s = w.s, aged = tpFig(y, 'aged') || 0, lossCap = st === 'mfs' ? R.lossCap / 2 : R.lossCap;
+    w.lossHeld = w.typed == null && s.capgain.t < -lossCap ? -lossCap - s.capgain.t : 0;   // a net capital loss over the yearly limit carries to later years
+    var agi = w.agiTax = w.agi + w.lossHeld;
+    w.senior = st === 'mfs' ? 0 : aged * Math.max(0, R.senior - R.seniorRate * Math.max(0, agi - (st === 'joint' ? 2 : 1) * R.seniorAt));
+    w.itemizes = w.itemized > w.std; w.ded = Math.max(w.itemized, w.std); w.taxable = Math.max(0, agi - w.ded - w.senior);
+    w.pref = Math.min(w.taxable, Math.max(0, s.dividends.t) + Math.max(0, s.capgain.t)); w.ord = w.taxable - w.pref;
+    var t = 0, lo = 0, br = R.br[st]; w.top = br[0][1]; for (var i = 0; i < br.length && w.ord > lo; i++) { t += (Math.min(w.ord, br[i][0]) - lo) * br[i][1]; w.top = br[i][1]; lo = br[i][0]; } w.ordTax = t;
+    var g = R.gains[st], at0 = Math.max(0, Math.min(w.pref, g[0] - w.ord)), at15 = Math.max(0, Math.min(w.pref - at0, g[1] - Math.max(w.ord, g[0]))); w.prefTax = 0.15 * at15 + 0.20 * (w.pref - at0 - at15);
+    w.credits = Math.max(0, tpFig(y, 'credits_exp') || 0); w.otherTax = Math.max(0, tpFig(y, 'other_tax') || 0);
+    w.tax = Math.max(0, w.ordTax + w.prefTax - w.credits) + w.otherTax; w.due = w.tax - w.paid;
+  }
+  // what one adjustment does to the estimated tax: the tax with it counted less the tax without it
+  function tpEffect(w, i) { var a = tpPlan(TP.year).assumptions[i]; if (!a || w.tax == null || !(Number(a.amount) || 0) || a.adds === 'note') return null; if (a.adds === 'paid') return 0; var o = tpWork(i); if (o.tax == null) return null; return a.on === false ? o.tax - w.tax : w.tax - o.tax; }
   // what to look at in the books before relying on the totals
   function tpChecks(w) {
     var out = [], s = w.s, y = TP.year, cur = Number(tpNow().slice(0, 4)) === y, last = cur ? Number(tpNow().slice(5, 7)) - 1 : 12, gaps = [], paid = 0;
@@ -1486,7 +1511,34 @@ def convert(text, opts_json='{}'):
       (TP.scope ? '<div class="ins-panel" style="max-width:900px"><div class="muted" style="margin:0 0 6px">Leave out an entity that files its own return, or that does not belong on this one, such as a company or a retirement plan.</div>' + ents.map(function (e) { return '<label class="inline" style="font-weight:400;margin:0 18px 4px 0"><input type="checkbox" data-tp-ent="' + esc(e.id) + '" style="width:auto"' + (out.indexOf(e.id) < 0 ? ' checked' : '') + dis + '> ' + esc(e.name) + '</label>'; }).join('') + '</div>' : '') + '</div>';
     if (!w.R) h += '<div class="notice" style="margin-top:8px">The limits for ' + y + ' are not in the app yet. Thoughts that depend on a limit are left out.</div>';
 
-    // thoughts first: this is what the page is for
+    // the estimate first, then the adjustments that change it
+    var eline = function (l, v, note, bold) { return '<tr' + (bold ? ' style="font-weight:700"' : '') + '><td>' + l + '</td><td class="num">' + v + '</td><td class="muted" style="font-weight:400">' + (note || '') + '</td></tr>'; };
+    var stSel = '<select data-tp-fig="status" data-y="' + y + '" aria-label="Filing status ' + y + '" style="width:210px"' + dis + '>' + TP_STATUS.map(function (o) { return '<option value="' + o[0] + '"' + ((P.figures.status || '') === o[0] ? ' selected' : '') + '>' + (o[0] ? o[1] : w.st ? 'Same As The Last Return' : 'Choose') + '</option>'; }).join('') + '</select>';
+    var agedSel = '<select data-tp-fig="aged" data-y="' + y + '" aria-label="People age 65 or older" style="width:auto"' + dis + '>' + [0, 1, 2].map(function (n) { return '<option' + ((tpFig(y, 'aged') || 0) === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select>';
+    var pick = '<div class="toolbar noprint" style="margin:0 0 8px"><label style="margin:0;font-weight:400">Filing Status ' + stSel + '</label><label style="margin:0;font-weight:400">People Age 65 Or Older ' + agedSel + '</label></div>';
+    if (w.tax != null) h += tpBox('tpEst', 'Federal Tax Estimate For ' + y, 'Worked out from the books ' + (cur ? 'through ' + fmtDate(now) : 'for the whole year') + ' and the adjustments ticked Use below. It is a rough figure to plan with, not a return.',
+      pick + '<table id="tpEstT" style="max-width:900px"><tbody>' +
+      eline('Adjusted Gross Income', tpUSD(w.agiTax), w.typed != null ? 'The Expected Adjusted Gross Income typed under Where The Year Is Heading' + (Math.abs(w.asm.income) > 0.5 ? ', which is taken to include the income adjustments in use.' : '.') : 'Income in the books, less rental, farm and business expenses' + (Math.abs(w.asm.income) > 0.5 ? ', with ' + tpUSD(w.asm.income) + ' of income adjustments' : '') + (w.lossHeld > 0.5 ? '. ' + tpUSD(w.lossHeld) + ' of capital loss over the yearly limit is held for later years' : '') + '.') +
+      eline(w.itemizes ? 'Less Itemized Deductions' : 'Less Standard Deduction', tpUSD(-w.ded), w.itemizes ? 'More than the standard deduction of ' + tpUSD(w.std) + '.' : 'More than the rough itemized deductions of ' + tpUSD(w.itemized) + '.') +
+      (w.senior > 0.5 ? eline('Less Deduction For Age 65 Or Older', tpUSD(-w.senior), 'Up to ' + tpUSD(w.R.senior) + ' for each person, less as income rises.') : '') +
+      eline('Taxable Income', tpUSD(w.taxable), w.pref > 0.5 ? tpUSD(w.pref) + ' of it is capital gains and dividends, taken as long-term and qualified.' : '', true) +
+      eline('Tax On Ordinary Income', tpUSD(w.ordTax), 'The top rate reached is ' + Math.round(w.top * 100) + '%.') + (w.pref > 0.5 ? eline('Tax On Capital Gains And Dividends', tpUSD(w.prefTax), 'At 0%, 15% and 20%.') : '') +
+      eline('Less Credits Expected', tpInput('data-tp-fig="credits_exp" data-y="' + y + '" aria-label="Credits expected"', tpFig(y, 'credits_exp')), 'Optional. Child, education, energy and other credits, which the books cannot show.') +
+      eline('Plus Other Taxes Expected', tpInput('data-tp-fig="other_tax" data-y="' + y + '" aria-label="Other taxes expected"', tpFig(y, 'other_tax')), 'Optional. Self-employment tax, the 3.8% tax on investment income, and the like.') +
+      eline('Estimated Federal Tax', tpUSD(w.tax), '', true) +
+      eline('Less Tax Paid', tpUSD(-w.paid), tpUSD(w.withheld) + ' withheld from pay' + (w.est ? ', ' + tpUSD(w.est) + ' of estimated payments' : '') + (w.asm.paid ? ', ' + tpUSD(w.asm.paid) + ' of payments from the adjustments' : '') + '.') +
+      eline(w.due >= 0 ? 'Estimated Balance Due' : 'Estimated Refund', tpUSD(Math.abs(w.due)), '', true) + '</tbody></table>' +
+      '<div class="muted" style="margin:6px 0 0;font-size:13px;max-width:900px">Not in this estimate: depreciation, the deduction for business income, self-employment and investment income taxes unless typed above, the alternative minimum tax, the limit on deductions at the top rate, the part of Social Security that is not taxed, income that never passed through the books, and state tax.</div>');
+    else h += tpBox('tpEst', 'Federal Tax Estimate For ' + y, '', pick + '<div class="muted">' + (!w.R || !w.R.br ? 'The tax rates for ' + y + ' are not in the app yet, so no estimate is worked out for this year.' : !w.st ? 'Choose the filing status to see the estimate.' : 'The books show no income for ' + y + ' yet, so there is nothing to estimate.') + '</div>');
+
+    // adjustments: the person's own variables and contingencies, blank until they add one
+    var fx = function (a, i) { var e = tpEffect(w, i); if (e == null) return ''; if (a.adds === 'paid') return '<span class="muted" title="A payment changes the balance due, not the tax">No Change In Tax</span>'; var t = (e > 0.5 ? '+' : '') + tpUSD(e); return a.on === false ? '<span class="muted" title="What it would do if Use were ticked">' + t + ' If Used</span>' : t; };
+    h += tpBox('tpAsm', 'Adjustments', 'What the books do not show yet, or what might still happen: a bonus, a sale, a gift, a payment. Change an amount, or untick Use, and the estimate is worked out again. Tax Effect is what that one adjustment adds to or takes off the estimated federal tax.',
+      '<table id="tpAsmT"><thead><tr><th style="width:50px">Use</th><th>Adjustment</th><th class="num" style="width:150px">Amount</th><th style="width:240px">Adds To</th><th class="num" style="width:150px">Tax Effect</th><th>Note</th><th class="noprint" style="width:80px"></th></tr></thead><tbody>' +
+      P.assumptions.map(function (a, i) { return '<tr data-tp-asm="' + i + '"><td><input type="checkbox" data-f="on" style="width:auto" aria-label="Use this adjustment"' + (a.on === false ? '' : ' checked') + dis + '></td><td><input data-f="name" aria-label="Adjustment" style="width:100%" value="' + esc(a.name) + '"' + dis + '></td><td class="num">' + tpInput('data-f="amount" aria-label="Amount"', a.amount, 130) + '</td><td><select data-f="adds" aria-label="Adds to" style="width:225px"' + dis + '>' + TP_ADDS.map(function (o) { return '<option value="' + o[0] + '"' + (a.adds === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td><td class="num" data-tp-fx>' + fx(a, i) + '</td><td><input data-f="note" aria-label="Note" style="width:100%" value="' + esc(a.note || '') + '"' + dis + '></td><td class="noprint">' + (can ? '<button type="button" class="link" data-tp-adel="' + i + '">Delete</button>' : '') + '</td></tr>'; }).join('') +
+      (P.assumptions.length ? '' : '<tr><td colspan="7" class="muted">No adjustments yet.</td></tr>') + '</tbody></table>' + (can ? '<div class="noprint" style="margin-top:8px"><button type="button" id="tpAadd">Add An Adjustment</button></div>' : ''));
+
+    // thoughts: what to weigh before the year ends
     var ideas = tpIdeas(w), live = ideas.filter(function (i) { return (P.answers[i.key] || {}).status !== 'skip'; }), hid = ideas.length - live.length;
     h += tpBox('tpIdeas', 'Thoughts For The Year End', (now > y + '-12-31' ? 'December 31, ' + y + ' has passed, so anything due by then is shown for the record. ' : '') + (w.safe == null ? 'Enter last year\u2019s Total Tax and Adjusted Gross Income under What Prior Returns Show to check tax payments. ' : '') + (hid ? hid + ' marked Not This Year ' + (hid === 1 ? 'is' : 'are') + ' at the end.' : ''),
       '<table id="tpIdeaT"><thead><tr><th style="width:24%">What To Consider</th><th>Why</th><th style="width:140px">By</th><th style="width:140px">Status</th><th style="width:210px">Note</th></tr></thead><tbody>' +
@@ -1494,19 +1546,13 @@ def convert(text, opts_json='{}'):
         '<td><select data-tp-ans aria-label="Status of ' + esc(i.title) + '" style="width:130px"' + dis + '>' + TP_ANS.map(function (o) { return '<option value="' + o[0] + '"' + ((a.status || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td><td><input data-tp-note aria-label="Note on ' + esc(i.title) + '" value="' + esc(a.note || '') + '" style="width:195px"' + dis + '></td></tr>'; }).join('') +
       (can ? '<tr class="noprint" id="tpIdeaAdd"><td><input id="tpIt" placeholder="Add Your Own" aria-label="What to consider" style="width:100%"></td><td><input id="tpIw" placeholder="Why" aria-label="Why" style="width:100%"></td><td><input id="tpIb" placeholder="By" aria-label="By" style="width:125px"></td><td colspan="2"><button type="button" class="primary" id="tpIgo">Add</button></td></tr>' : '') + '</tbody></table>');
 
-    // assumptions: the person's own variables and contingencies, blank until they add one
-    h += tpBox('tpAsm', 'Assumptions', 'The variables and contingencies this plan should allow for. Change an amount, or untick Use, and everything on the page is worked out again.',
-      '<table id="tpAsmT"><thead><tr><th style="width:50px">Use</th><th>Assumption</th><th class="num" style="width:150px">Amount</th><th style="width:240px">Adds To</th><th>Note</th><th class="noprint" style="width:80px"></th></tr></thead><tbody>' +
-      P.assumptions.map(function (a, i) { return '<tr data-tp-asm="' + i + '"><td><input type="checkbox" data-f="on" style="width:auto" aria-label="Use this assumption"' + (a.on === false ? '' : ' checked') + dis + '></td><td><input data-f="name" aria-label="Assumption" style="width:100%" value="' + esc(a.name) + '"' + dis + '></td><td class="num">' + tpInput('data-f="amount" aria-label="Amount"', a.amount, 130) + '</td><td><select data-f="adds" aria-label="Adds to" style="width:225px"' + dis + '>' + TP_ADDS.map(function (o) { return '<option value="' + o[0] + '"' + (a.adds === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td><td><input data-f="note" aria-label="Note" style="width:100%" value="' + esc(a.note || '') + '"' + dis + '></td><td class="noprint">' + (can ? '<button type="button" class="link" data-tp-adel="' + i + '">Delete</button>' : '') + '</td></tr>'; }).join('') +
-      (P.assumptions.length ? '' : '<tr><td colspan="6" class="muted">No assumptions yet.</td></tr>') + '</tbody></table>' + (can ? '<div class="noprint" style="margin-top:8px"><button type="button" id="tpAadd">Add An Assumption</button></div>' : ''));
-
     var line = function (l, v, note, bold) { return '<tr' + (bold ? ' style="font-weight:700"' : '') + '><td>' + l + '</td><td class="num">' + v + '</td><td class="muted" style="font-weight:400">' + (note || '') + '</td></tr>'; };
-    h += tpBox('tpHead', 'Where The Year Is Heading', 'A rough picture from the books and the assumptions. It leaves out depreciation and anything that never passed through the books, such as a company\u2019s profit that was not paid out.',
-      '<table style="max-width:900px"><tbody>' + line('Income In The Books', tpUSD(w.income)) + line('Less Rental, Farm And Business Expenses', tpUSD(-w.costs)) + line('Plus Assumed Income', tpUSD(w.asm.income)) + line('Rough Income For Planning', tpUSD(w.planned), '', true) +
+    h += tpBox('tpHead', 'Where The Year Is Heading', 'A rough picture from the books and the adjustments. It leaves out depreciation and anything that never passed through the books, such as a company\u2019s profit that was not paid out.',
+      '<table style="max-width:900px"><tbody>' + line('Income In The Books', tpUSD(w.income)) + line('Less Rental, Farm And Business Expenses', tpUSD(-w.costs)) + line('Plus Income Adjustments', tpUSD(w.asm.income)) + line('Rough Income For Planning', tpUSD(w.planned), '', true) +
       line('Expected Adjusted Gross Income', tpInput('data-tp-fig="agi" data-y="' + y + '" aria-label="Expected adjusted gross income"', w.typed), 'Optional. The accountant\u2019s projection, if there is one, is used in place of the rough income.') +
-      line('Federal Tax Withheld From Pay', tpUSD(w.withheld), 'From paychecks in the books.') + line('Estimated Tax Paid For ' + y, tpInput('data-tp-fig="estimated" data-y="' + y + '" aria-label="Estimated tax paid"', tpFig(y, 'estimated')), 'Only payments for this tax year.') + (w.asm.paid ? line('Plus Assumed Tax Payments', tpUSD(w.asm.paid)) : '') +
+      line('Federal Tax Withheld From Pay', tpUSD(w.withheld), 'From paychecks in the books.') + line('Estimated Tax Paid For ' + y, tpInput('data-tp-fig="estimated" data-y="' + y + '" aria-label="Estimated tax paid"', tpFig(y, 'estimated')), 'Only payments for this tax year.') + (w.asm.paid ? line('Plus Tax Payment Adjustments', tpUSD(w.asm.paid)) : '') +
       (w.safe != null ? line(Math.round(w.rate * 100) + '% Of The ' + (y - 1) + ' Total Tax', tpUSD(w.safe), 'Paying this much generally avoids a federal underpayment penalty. So does paying 90% of this year\u2019s tax.') + line(w.gap > 0.5 ? 'Still Needed' : 'Covered By', tpUSD(w.gap > 0.5 ? w.gap : w.paid - w.safe), '', true) : '') +
-      (w.itemized != null ? line('Rough Itemized Deductions', tpUSD(w.itemized), 'Medical and charity over their floors, taxes up to the cap, mortgage interest and assumed deductions.') + (w.std != null ? line('Standard Deduction', tpUSD(w.std), '<label class="noprint" style="font-weight:400;margin:0">People Age 65 Or Older <select data-tp-fig="aged" data-y="' + y + '" style="width:auto"' + dis + '>' + [0, 1, 2].map(function (n) { return '<option' + ((tpFig(y, 'aged') || 0) === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></label>') : '') : '') + '</tbody></table>');
+      (w.itemized != null ? line('Rough Itemized Deductions', tpUSD(w.itemized), 'Medical and charity over their floors, taxes up to the cap, mortgage interest and deduction adjustments.') + (w.std != null ? line('Standard Deduction', tpUSD(w.std), 'With the extra amount for each person age 65 or older chosen at the top.') : '') : '') + '</tbody></table>');
 
     var ch = tpChecks(w); if (ch.length) h += tpBox('tpChecks', 'Check In The Books First', '', '<ul style="margin:0 0 0 18px;padding:0;max-width:900px">' + ch.map(function (c) { return '<li style="margin:0 0 4px">' + esc(c) + '</li>'; }).join('') + '</ul>');
 
@@ -1544,7 +1590,7 @@ def convert(text, opts_json='{}'):
     all('[data-tp-idel]').forEach(function (b) { b.onclick = function () { if (!window.confirm('Delete this item from the plan?')) return; tpSave(y, { own_ideas: tpPlan(y).own_ideas.filter(function (i) { return i.id !== b.dataset.tpIdel; }) }); tpPaint(); }; });
     if ($('tpIgo')) { var go = function () { var t = $('tpIt').value.trim(); if (!t) { $('tpIt').focus(); return; } tpSave(y, { own_ideas: tpPlan(y).own_ideas.concat([{ id: 'own-' + Date.now().toString(36), title: t, why: $('tpIw').value.trim(), by: $('tpIb').value.trim() }]) }); tpPaint(); }; $('tpIgo').onclick = go; $('tpIdeaAdd').onkeydown = function (ev) { if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') { ev.preventDefault(); go(); } }; }
     all('tr[data-tp-asm]').forEach(function (tr) { [].slice.call(tr.querySelectorAll('[data-f]')).forEach(function (el) { el.onchange = function () { var l = tpPlan(y).assumptions.map(function (a) { return Object.assign({}, a); }), a = l[Number(tr.dataset.tpAsm)], f = el.dataset.f, v = f === 'on' ? el.checked : f === 'amount' ? num(el) : el.value.trim(); if (v === undefined || !a) return; a[f] = v; tpSave(y, { assumptions: l }); again(); }; }); });
-    all('[data-tp-adel]').forEach(function (b) { b.onclick = function () { if (!window.confirm('Delete this assumption?')) return; tpSave(y, { assumptions: tpPlan(y).assumptions.filter(function (a, i) { return i !== Number(b.dataset.tpAdel); }) }); tpPaint(); }; });
+    all('[data-tp-adel]').forEach(function (b) { b.onclick = function () { if (!window.confirm('Delete this adjustment?')) return; tpSave(y, { assumptions: tpPlan(y).assumptions.filter(function (a, i) { return i !== Number(b.dataset.tpAdel); }) }); tpPaint(); }; });
     if ($('tpAadd')) $('tpAadd').onclick = function () { tpSave(y, { assumptions: tpPlan(y).assumptions.concat([{ name: '', amount: null, adds: 'income', note: '', on: true }]) }); tpPaint(); var r = document.querySelectorAll('#tpAsmT [data-f=name]'); if (r.length) r[r.length - 1].focus(); };
     all('[data-tp-fig]').forEach(function (el) { el.onchange = function () { var yr = Number(el.dataset.y), k = el.dataset.tpFig, f = Object.assign({}, tpPlan(yr).figures), v = k === 'status' ? el.value : k === 'aged' ? Number(el.value) : num(el); if (v === undefined) return; if (v === null || v === '') delete f[k]; else f[k] = v; tpSave(yr, { figures: f }); again(); }; });
     var flip = function (tr) { var k = tr.dataset.tpKind; if (TP.open[k]) delete TP.open[k]; else TP.open[k] = 1; tpPaint(); var n = document.querySelector('[data-tp-kind="' + k + '"]'); if (n) n.focus({ preventScroll: true }); };
@@ -4036,7 +4082,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '453';
+  var APP_VERSION = '454';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

@@ -486,6 +486,7 @@
       <button data-view="reports" data-g="reports" data-rw="own">Balance Sheet by Owner</button>
       <button data-view="reports" data-g="reports" data-rw="pl">Profit and Loss</button>
       <button data-view="report" data-g="reports">Income and Spending</button>
+      <button data-view="qborep" data-g="reports" id="navQbr" class="hidden" title="The Profit and Loss, Balance Sheet and Trial Balance as QuickBooks worked them out">QuickBooks Reports</button>
       <button data-view="txreport" data-g="reports" title="A report of transactions you build yourself: choose the accounts, categories, payees, tags, securities, columns and layout">Custom Report</button>
       <button data-view="client" data-g="planning" title="The Ultimate Client whose books are open, its household members and its matters">Client &amp; Household</button>
       <button data-view="family" data-g="planning" title="The client's family, children first, then everyone else tied to the client by a relationship">Family &amp; Relationships</button>
@@ -499,6 +500,7 @@
       <button data-view="lists" data-g="setup">Lists</button>
       <button data-view="features" data-g="setup" title="Turn parts of the app on or off for everyone who uses this database">Features</button>
       <button data-view="connections" data-g="setup" title="Connect your banks and download transactions automatically, and bring information in from HotDocs and LEAP">Connections &amp; Sync</button>
+      <button data-view="qbo" data-g="setup" id="navQbo" class="hidden" title="Copy the firm's books from QuickBooks Online into this database">QuickBooks</button>
       <button data-view="admin" data-g="setup" class="hidden" title="Who can open each database: Client, Firm, LGM and Personal">Admin Settings</button>
       <button data-view="activity" data-g="setup" title="Who added, changed or deleted what, and when">Activity</button>
       <button data-view="ideas" data-g="setup" title="Ideas, questions and problems saved for later">Updates &amp; Enhancements</button>
@@ -1235,7 +1237,9 @@ def convert(text, opts_json='{}'):
   var canRetire = function (a) { return a.kind === 'investment' || a.kind === 'bank' || a.kind === 'cash' || a.kind === 'asset'; };
   var sideKids = {};
   var collapsed = {}; try { collapsed = JSON.parse(store.get('fa_collapsed') || '{}') || {}; } catch (e) { collapsed = {}; }
-  var KINDS = [['bank', 'Bank'], ['cash', 'Cash'], ['credit_card', 'Credit Cards'], ['investment', 'Investments'], ['asset', 'Property & Other Assets'], ['liability', 'Loans & Other Obligations'], ['insurance', 'Insurance']];
+  var KINDS = [['bank', 'Bank'], ['cash', 'Cash'], ['credit_card', 'Credit Cards'], ['investment', 'Investments'], ['asset', 'Property & Other Assets'], ['liability', 'Loans & Other Obligations'], ['insurance', 'Insurance'], ['equity', 'Equity']];
+  // Equity (member capital, draws, retained earnings) comes only from QuickBooks. It is neither an asset nor a debt, so it is left out of net worth, the account list and Inventory, and is shown on the balance sheet.
+  var KINDS_HELD = KINDS.filter(function (k) { return k[0] !== 'equity'; });
   // The account list starts with every section folded each time the app opens. Sections you open stay open until you reload.
   KINDS.forEach(function (k) { collapsed[k[0]] = true; });
   var acctValue = function (a) { return a.kind === 'insurance' && a.is_closed ? 0 : a.kind === 'investment' ? Number(a.balance) + Number(a.market_value) : Number(a.balance); };
@@ -1613,6 +1617,100 @@ def convert(text, opts_json='{}'):
       tpPaint(); }; });
   }
 
+  // ---------- QuickBooks: the firm's books, copied one way from QuickBooks Online into the Firm database ----------
+  // Only an owner sees the QuickBooks page under Setup. Everyone who can open the database sees the reports once the books have been copied.
+  var qbo = { st: null, fn: null, err: '', msg: '', bad: false, busy: '', list: null, ch: null, wait: 0, timer: null, rows: null, rep: null, per: 'This Year To Date', basis: '', name: 'Profit and Loss' };
+  async function qboStatus() { var r = await sb.rpc('qbo_status'); if (r.error) throw r.error; qbo.st = r.data; return qbo.st; }
+  async function qboMenu() { var firm = false, has = false; try { await qboStatus(); firm = qbo.st.database === 'firm'; has = firm && !!qbo.st.copied; } catch (e) { qbo.st = null; }
+    $('navQbo').classList.toggle('hidden', !(firm && qbo.st.role === 'owner')); $('navQbr').classList.toggle('hidden', !has); try { navPaint(); } catch (e2) { } }
+  async function qboCall(body) {
+    var r = await sb.functions.invoke('quickbooks', { body: body }), msg = '';
+    if (r.error) { var st = r.error.context && r.error.context.status; msg = r.error.message || String(r.error); try { if (r.error.context && r.error.context.json) { var j = await r.error.context.json(); msg = (j && (j.error || j.message)) || msg; } } catch (e) { /* keep msg */ }
+      if (st === 404 || /not found|failed to send a request/i.test(msg)) { var x = new Error('The quickbooks function is not in this project yet.'); x.none = true; throw x; }
+      if (/jwt/i.test(msg)) msg = 'Turn off Verify JWT in the quickbooks function\u2019s settings in Supabase.'; throw new Error(msg); }
+    var d = r.data || {}; if (d.error) throw new Error(d.error); return d; }
+  function qboWhen(t) { return t ? new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; }
+  async function drawQbo() { var main = $('main'); if (view !== 'qbo' || !main) return; if (!qbo.st) main.innerHTML = '<h2>QuickBooks</h2><div class="empty">Loading...</div>'; qbo.err = '';
+    try { await qboStatus(); } catch (e) { qbo.err = /qbo_status/.test(fail(e)) ? 'This page needs the QuickBooks Link database step, which has not been run yet.' : fail(e); }
+    if (!qbo.err) { try { qbo.fn = await qboCall({ action: 'status' }); } catch (e) { qbo.fn = { none: !!e.none, why: fail(e) }; } }
+    qboPaint(); if (qbo.fn && qbo.fn.configured && qbo.st && qbo.st.status === 'on' && !qbo.st.copied && !qbo.list && !qbo.busy) qboList(); }
+  function qboPaint() { var main = $('main'), s = qbo.st; if (view !== 'qbo' || !main) return;
+    var h = '<h2>QuickBooks</h2><div class="sub" style="max-width:820px">Copies the firm\u2019s books from QuickBooks Online into this database. QuickBooks stays the real books: nothing here is ever sent to it, and what is copied can only be changed there.</div>';
+    if (qbo.msg) h += '<div class="notice' + (qbo.bad ? '' : ' ok') + '" id="qboMsg" role="status">' + esc(qbo.msg) + '</div>';
+    if (qbo.err || !s) { main.innerHTML = h + '<div class="notice" id="qboWhy">' + esc(qbo.err || 'The link could not be read.') + '</div>'; return; }
+    if (s.database !== 'firm' || s.role !== 'owner') { main.innerHTML = h + '<div class="notice" id="qboWhy">' + (s.database !== 'firm' ? 'The link works only in the Firm database.' : 'Only an owner can use this page.') + '</div>'; return; }
+    var f = qbo.fn || {}, addr = f.redirect || String(store.get('fa_url') || '').replace(/\/+$/, '') + '/functions/v1/quickbooks';
+    if (qbo.busy) h += '<div class="notice" id="qboBusy" role="status">' + esc(qbo.busy) + '</div>';
+    if (!f.configured) { main.innerHTML = h + '<h3 style="margin:18px 0 6px">Before You Connect</h3><div class="sub">' + esc(f.none || !f.why ? '' : f.why) + '</div><ol id="qboSteps" style="max-width:820px;padding-left:22px"><li>' + (f.none ? '' : '<strong>Done.</strong> ') + 'In Supabase, add the <strong>quickbooks</strong> function to this project and turn off Verify JWT for it.</li><li>At developer.intuit.com, create an app that uses QuickBooks Online Accounting. Under Redirect URIs, for Production, add this address:<div style="display:flex;gap:8px;margin:6px 0;flex-wrap:wrap"><input id="qboAddr" readonly value="' + esc(addr) + '" aria-label="Redirect address" style="width:min(560px,100%)"><button type="button" id="qboCopyA">Copy</button></div></li><li>Save the app\u2019s two production keys in Supabase, under Edge Functions, Secrets, as <strong>QBO_CLIENT_ID</strong> and <strong>QBO_CLIENT_SECRET</strong>. Never put them in a file, a chat or an email.</li><li>Come back to this page.</li></ol><button type="button" id="qboAgain">Check Again</button>';
+      qboWire(); return; }
+    if (f.practice) h += '<div class="notice" id="qboPractice">This link is set to Intuit\u2019s practice company, not the firm\u2019s books.</div>';
+    if (s.status !== 'on') { h += '<div class="stats" style="margin:10px 0">' + (s.status === 'renew' ? '<div class="notice" id="qboRenew" style="flex:1">' + esc(s.last_error || 'QuickBooks has to be approved again.') + '</div>' : '') + '</div>' + (s.copied && s.status === 'off' ? '<p class="muted">The books copied earlier are still here, as they were on ' + esc(qboWhen(s.last_ok)) + '.</p>' : '') +
+        '<p style="max-width:820px">Connect QuickBooks opens Intuit\u2019s own page. Sign in there as an administrator of the firm\u2019s QuickBooks, choose the company and approve. Intuit\u2019s approval covers changing the books as well as reading them, because Intuit has no read-only choice. This link only reads.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="primary" id="qboGo"' + (qbo.busy ? ' disabled' : '') + '>Connect QuickBooks</button>' + (s.copied || s.status === 'renew' ? '<button type="button" id="qboOff" class="danger"' + (qbo.busy ? ' disabled' : '') + '>' + (s.status === 'off' ? 'Remove The Copied Books' : 'Disconnect') + '</button>' : '') + '</div>';
+      main.innerHTML = h; qboWire(); return; }
+    var st = function (l, v) { return '<div class="stat"><div class="k">' + l + '</div><div class="v" style="font-size:16px">' + v + '</div></div>'; };
+    h += '<div class="stats" id="qboStats" style="margin:10px 0">' + st('Company', esc(s.company || '')) + st('Last Copied', s.last_ok ? esc(qboWhen(s.last_ok)) : 'Not Yet') + (s.last_ok ? st('Figures', s.basis_used === 'Cash' ? 'Cash' : 'Accrual') : '') + '</div>';
+    if (s.last_error) h += '<div class="notice" id="qboLastErr"><strong>The last copy did not finish.</strong> ' + esc(s.last_error) + (s.last_ok ? ' The books here are as they were on ' + esc(qboWhen(s.last_ok)) + '.' : '') + '</div>';
+    if (s.copied) h += '<div class="toolbar"><button type="button" class="primary" id="qboNow"' + (qbo.busy || s.running ? ' disabled' : '') + '>Copy Now</button><button type="button" id="qboAccts"' + (qbo.busy ? ' disabled' : '') + '>' + (qbo.list ? 'Close Choices' : 'Change What Is Copied') + '</button><button type="button" id="qboOff" class="danger"' + (qbo.busy ? ' disabled' : '') + '>Disconnect</button></div>';
+    if (qbo.list) h += qboForm(s); else if (!s.copied && !qbo.busy) h += '<button type="button" id="qboAccts" class="primary">Show The Accounts</button>';
+    main.innerHTML = h; qboWire(); }
+  function qboForm(s) { var c = qbo.ch, first = !s.copied;
+    return '<form id="qboForm" autocomplete="off"><h3 style="margin:18px 0 4px">' + (first ? 'Before The First Copy' : 'What Is Copied') + '</h3><div class="sub" style="max-width:820px">' + (first ? 'This is the firm\u2019s list of accounts, read from QuickBooks just now. Nothing has been saved here yet. ' : '') + 'Only totals for each account and month are copied, never a customer, an invoice or a single transaction. An account\u2019s name is copied, so check the list for any account named for a client: leave its sub-accounts combined, or type another name to use here.</div>' +
+      '<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin:8px 0 12px"><div><label for="qboFrom" data-help="Balances before this month are brought in as one opening balance. QuickBooks keeps everything earlier.">First Month</label><input type="month" id="qboFrom" required value="' + esc(String(c.start_date).slice(0, 7)) + '"></div><div><label for="qboBasis" data-help="Accrual counts income when it is billed. Cash counts it when it is paid. QuickBooks Reports shows both, whichever you choose here.">Income And Expenses</label><select id="qboBasis" style="width:auto">' + [['', 'As QuickBooks Is Set'], ['Accrual', 'Accrual'], ['Cash', 'Cash']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === (c.basis || '') ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div><label class="inline" style="margin:0 0 8px"><input type="checkbox" id="qboNight" style="width:auto"' + (c.nightly ? ' checked' : '') + '> Copy Every Night</label></div>' +
+      '<table id="qboTable"><thead><tr><th>Account In QuickBooks</th><th>Type</th><th data-help="Unticked, its sub-accounts are added together under the one name.">Show Its Sub-Accounts</th><th>Name To Use Here</th></tr></thead><tbody>' + qbo.list.map(function (a) { var x = c.choices[a.id] || {}, away = qboAway(a), on = qboSubs(a);
+        return '<tr data-qbo="' + esc(a.id) + '"' + (away ? ' class="muted"' : '') + '><td style="padding-left:' + (10 + a.depth * 22) + 'px">' + esc(a.name) + '</td><td>' + esc(a.type) + '</td><td>' + (a.has_subs && !away ? '<input type="checkbox" data-qbo-subs style="width:auto" aria-label="Show the sub-accounts of ' + esc(a.name) + '"' + (on ? ' checked' : '') + '>' : '') + '</td><td>' + (away ? 'Combined' : '<input data-qbo-name maxlength="100" aria-label="Name to use here for ' + esc(a.name) + '" placeholder="Same As QuickBooks" value="' + esc(x.name || '') + '" style="width:260px">') + '</td></tr>'; }).join('') + '</tbody></table>' +
+      '<div class="err" id="qboErr" role="alert" style="color:var(--neg)"></div><div style="margin-top:12px"><button type="submit" class="primary" id="qboSave"' + (qbo.busy ? ' disabled' : '') + '>' + (first ? 'Copy The Books' : 'Save And Copy Again') + '</button></div></form>'; }
+  function qboSubs(a) { var x = (qbo.ch.choices || {})[a.id]; return x && typeof x.subs === 'boolean' ? x.subs : !/^(Bank|Accounts|Credit|Other Current|Fixed|Other Asset|Long|Equity)/.test(a.type); }
+  function qboAway(a) { for (var p = a.parent; p;) { var o = qbo.list.filter(function (x) { return x.id === p; })[0]; if (!o) return false; if (!qboSubs(o)) return true; p = o.parent; } return false; }   // it is combined into an account above it
+  function qboSay(t, bad) { qbo.msg = t || ''; qbo.bad = !!bad; }
+  async function qboList() { qbo.busy = 'Reading the list of accounts from QuickBooks.'; qboPaint(); var s = qbo.st;
+    try { var r = await qboCall({ action: 'accounts' }); qbo.list = r.accounts; qbo.ch = { start_date: s.start_date, basis: s.basis, nightly: s.nightly, choices: JSON.parse(JSON.stringify(s.choices || {})) }; } catch (e) { qboSay(fail(e), true); try { await qboStatus(); } catch (e2) { } }
+    qbo.busy = ''; qboPaint(); }
+  async function qboCopy() { qboSay(''); qbo.busy = 'Copying the books from QuickBooks. This can take a minute or two.'; qboPaint();
+    try { var r = await qboCall({ action: 'copy' }); await qboStatus();
+      if (r.copied) { var n = r.counts || {}; qbo.list = null; qboSay('The books are copied: ' + n.months + (n.months === 1 ? ' month, ' : ' months, ') + (Number(n.accounts) + Number(n.categories)) + ' accounts and ' + n.reports + ' QuickBooks reports.' + (r.nightly ? ' ' + r.nightly : ''), !!r.nightly); await refreshAccountsOnly(); await qboMenu(); }
+      else qboSay(r.why, true); }
+    catch (e) { qboSay(fail(e), true); try { await qboStatus(); } catch (e2) { } }
+    if (qbo.st && qbo.st.last_error && qbo.bad) qbo.msg = ''; qbo.rows = null; qbo.busy = ''; qboPaint(); }
+  function qboStopWait() { if (qbo.timer) { clearInterval(qbo.timer); qbo.timer = null; } }
+  function qboWire() {
+    if ($('qboAgain')) $('qboAgain').onclick = function () { qboSay(''); drawQbo(); };
+    if ($('qboCopyA')) $('qboCopyA').onclick = function () { var b = this, i = $('qboAddr'); i.select(); var ok = function () { b.textContent = 'Copied'; }; try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(i.value).then(ok, function () { }); else if (document.execCommand('copy')) ok(); } catch (e) { } };
+    if ($('qboGo')) $('qboGo').onclick = async function () { var w = window.open('', '_blank'), was = qbo.st.connected_at; qboSay(''); qbo.busy = 'Opening Intuit\u2019s page.'; qboPaint();   // opened at once, so the browser does not block it
+      try { var r = await qboCall({ action: 'connect' }); if (!/^https:\/\/appcenter\.intuit\.com\//.test(r.url)) throw new Error('The approval page is not Intuit\u2019s, so it was not opened.'); if (w) { try { w.opener = null; } catch (e1) { } w.location.href = r.url; } else { location.href = r.url; return; } }
+      catch (e) { if (w) w.close(); qbo.busy = ''; qboSay(fail(e), true); qboPaint(); return; }
+      qbo.busy = 'Waiting for your approval in the Intuit tab. This page carries on by itself.'; qboPaint(); qboStopWait(); var n = 0;
+      qbo.timer = setInterval(async function () { if (++n > 400) { qboStopWait(); qbo.busy = ''; qboSay('No approval has come back yet. Press Connect QuickBooks to start again.', true); qboPaint(); return; }
+        try { await qboStatus(); } catch (e) { return; } if (qbo.st.status === 'on' && qbo.st.connected_at !== was && qbo.timer) { qboStopWait(); qbo.busy = ''; qboSay((qbo.st.company || 'The company') + ' is connected.'); if (qbo.st.copied) qboPaint(); else if (view === 'qbo') qboList(); } }, 3000); };
+    if ($('qboAccts')) $('qboAccts').onclick = function () { qboSay(''); if (qbo.list) { qbo.list = null; qboPaint(); } else qboList(); };
+    if ($('qboNow')) $('qboNow').onclick = qboCopy;
+    if ($('qboOff')) $('qboOff').onclick = async function () { var only = qbo.st.status === 'off';
+      if (!await uiConfirm(only ? 'Remove the books that were copied from QuickBooks?\n\nEvery copied account, total and report is taken out of this database. QuickBooks is not changed.' : 'Disconnect QuickBooks?\n\nThe app loses its way in, and the nightly copy stops. The books already copied stay here, as they were on the last copy. QuickBooks is not changed.')) return;
+      qboSay(''); qbo.busy = only ? 'Removing the copied books.' : 'Disconnecting.'; qboPaint();
+      try { var r = await qboCall({ action: 'disconnect', remove: only }); qbo.list = null; qboSay(only ? 'The copied books are removed.' : 'QuickBooks is disconnected.' + (r.intuit ? '' : ' Intuit did not answer, so also remove the app under My Apps in QuickBooks.')); await qboStatus(); await refreshAccountsOnly(); await qboMenu(); } catch (e) { qboSay(fail(e), true); }
+      qbo.busy = ''; qboPaint(); };
+    var f = $('qboForm'); if (!f) return;
+    var gather = function () { var c = qbo.ch; if ($('qboFrom').value) c.start_date = $('qboFrom').value + '-01'; c.basis = $('qboBasis').value; c.nightly = $('qboNight').checked;
+      [].slice.call(f.querySelectorAll('tr[data-qbo]')).forEach(function (t) { var id = t.dataset.qbo, x = c.choices[id] || {}, n = t.querySelector('[data-qbo-name]'), b = t.querySelector('[data-qbo-subs]'); if (n) { if (n.value.trim()) x.name = n.value.trim(); else delete x.name; } if (b) x.subs = b.checked; if (Object.keys(x).length) c.choices[id] = x; else delete c.choices[id]; }); return c; };
+    f.onchange = function (ev) { if (ev.target.hasAttribute('data-qbo-subs')) { var id = ev.target.closest('tr').dataset.qbo, top = $('main').scrollTop; gather(); qboPaint(); $('main').scrollTop = top; var b = document.querySelector('tr[data-qbo="' + id + '"] [data-qbo-subs]'); if (b) b.focus(); } };
+    f.onsubmit = async function (ev) { ev.preventDefault(); var c = gather(); $('qboErr').textContent = ''; var r = await sb.rpc('qbo_choose', { p: c }); if (r.error) { $('qboErr').textContent = fail(r.error); return; } qbo.st = r.data; qboCopy(); }; }
+  // QuickBooks' own reports, as it worked them out
+  async function drawQboRep() { var main = $('main'); if (view !== 'qborep' || !main) return; if (!qbo.rows) main.innerHTML = '<h2>QuickBooks Reports</h2><div class="empty">Loading...</div>';
+    try { var r = await sb.from('qbo_report').select('*').order('sort'); if (r.error) throw r.error; qbo.rows = r.data || []; if (!qbo.basis) { try { await qboStatus(); } catch (e) { } qbo.basis = (qbo.st && qbo.st.basis_used) || 'Accrual'; } } catch (e) { if (view === 'qborep') main.innerHTML = '<h2>QuickBooks Reports</h2><div class="notice">' + esc(fail(e)) + '</div>'; return; }
+    qboRepPaint(); }
+  function qboRepPaint() { var main = $('main'); if (view !== 'qborep' || !main) return; var uniq = function (k) { return qbo.rows.map(function (x) { return x[k]; }).filter(function (v, i, a) { return a.indexOf(v) === i; }); };
+    var pick = function (id, lab, k, cur) { return '<label for="' + id + '" class="muted" style="margin:0">' + lab + '</label><select id="' + id + '" style="width:auto">' + uniq(k).map(function (v) { return '<option' + (v === cur ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select>'; };
+    var x = qbo.rows.filter(function (q) { return q.name === qbo.name && q.period === qbo.per && q.basis === qbo.basis; })[0], tb = qbo.name === 'Trial Balance';
+    var h = '<h2 class="noprint">QuickBooks Reports</h2><div class="sub noprint">As QuickBooks worked them out. The reports beside this one are worked out here, from the totals copied.</div>';
+    if (!qbo.rows.length) { main.innerHTML = h + '<div class="empty">Nothing has been copied from QuickBooks yet.</div>'; return; }
+    h += '<div class="toolbar noprint">' + pick('qbrName', 'Report', 'name', qbo.name) + pick('qbrPer', 'Period', 'period', qbo.per) + pick('qbrBasis', 'Basis', 'basis', qbo.basis) + '<span style="flex:1"></span><button type="button" id="qbrPrint">Print</button></div><div id="bsPanel">';
+    if (!x) h += '<div class="empty">That report was not copied.</div>'; else { var b = x.body || { cols: [], rows: [] };
+      h += '<div class="entry" id="qbrSheet"><h4 style="font-size:17px;margin-bottom:2px">' + esc(x.name) + (qbo.st && qbo.st.company ? ': ' + esc(qbo.st.company) : '') + '</h4><div class="muted">' + (x.name === 'Profit and Loss' ? longDate(x.from_date) + ' through ' + longDate(x.to_date) : 'As of ' + longDate(x.to_date)) + '. ' + esc(x.basis) + ' basis. Copied from QuickBooks ' + esc(qboWhen(x.copied_at)) + '.</div>' +
+        '<table id="qbrTable" style="margin-top:8px"><thead><tr><th>Account</th>' + b.cols.map(function (c) { return '<th class="num">' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' + b.rows.map(function (r) { var t = r.b === 't', hd = r.b === 'h', w = t || hd ? 'font-weight:600' : '';
+          return '<tr><td style="padding-left:' + (10 + r.d * 20) + 'px;' + w + '">' + esc(r.t) + '</td>' + b.cols.map(function (_c, i) { var v = (r.v || [])[i]; return v == null || (hd && !v) ? '<td></td>' : '<td class="num' + (v < -0.004 ? ' neg' : '') + '" style="' + w + (t ? ';border-top:1px solid var(--ink)' : '') + '">' + money(v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>'; }
+    main.innerHTML = h + '</div>';
+    $('qbrName').onchange = function () { qbo.name = this.value; qboRepPaint(); }; $('qbrPer').onchange = function () { qbo.per = this.value; qboRepPaint(); }; $('qbrBasis').onchange = function () { qbo.basis = this.value; qboRepPaint(); };
+    $('qbrPrint').onclick = function () { document.body.classList.add('print-bs'); window.print(); setTimeout(function () { document.body.classList.remove('print-bs'); }, 500); }; }
+
   // ---------- Inventory: every asset and obligation with its value, date and source; no register needed ----------
   var inv = { vals: {}, ok: true, msg: '', add: {}, busy: false };
   var INV_DEBT = { credit_card: 1, liability: 1 };
@@ -1630,7 +1728,7 @@ def convert(text, opts_json='{}'):
     var assets = 0, debts = 0;
     var h = '<h2>Inventory' + (ucName() ? ' <span class="muted" style="font-weight:400;font-size:15px">' + esc(ucName()) + '</span>' : '') + '</h2><div class="sub">Every asset and obligation with what it is worth, as of when, and where the figure came from. Add an item or change a value right here; no register is needed. Click a name for its details, ownership and Estate Details.</div>' +
       (inv.msg ? '<div class="notice" id="invMsg">' + inv.msg + '</div>' : '') + '<table id="invTable"><thead><tr><th>Item</th><th>Owner</th><th class="num">Value</th><th>As Of</th><th>Source</th><th></th></tr></thead>';
-    KINDS.forEach(function (k) {
+    KINDS_HELD.forEach(function (k) {
       var debt = !!INV_DEBT[k[0]], list = accounts.filter(function (a) { return a.kind === k[0] && !a.is_closed; }).sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; }), tot = 0;
       h += '<tbody data-inv-kind="' + k[0] + '"><tr class="inv-head"><td colspan="6" style="background:var(--head,#eef2f6);font-weight:700">' + esc(k[1]) + '</td></tr>';
       list.forEach(function (a) { var v = acctValue(a), shown = debt ? -v : v, m = inv.vals[a.id], fixed = a.kind === 'insurance' || Number(a.market_value || 0) !== 0 || Number(a.securities_cost || 0) !== 0; tot += v;
@@ -3132,7 +3230,7 @@ def convert(text, opts_json='{}'):
     var py = await window.loadPyodide({ indexURL: QIF_PY }); py.runPython($('qifPy').textContent); qif.py = py; return py;
   }
   async function qifRun(fn, opts) { var py = await qifEngine(); py.globals.set('qif_text', qif.text); py.globals.set('qif_opts', JSON.stringify(opts || {})); var out = py.runPython(fn + '(qif_text, qif_opts)'); return JSON.parse(out); }
-  function qifMine() { return accounts.filter(function (a) { return a.kind !== 'insurance'; }); }
+  function qifMine() { return accounts.filter(function (a) { return a.kind !== 'insurance' && a.kind !== 'equity'; }); }
   function qifDefaults() { var mine = qifMine(); qif.goes = {};
     qif.scan.accounts.forEach(function (a) { var m = mine.filter(function (x) { return x.name.toLowerCase() === a.name.toLowerCase(); })[0]; qif.goes[a.name] = m ? m.id : 'new'; }); }
   function qifPanel() {
@@ -3347,11 +3445,11 @@ def convert(text, opts_json='{}'):
     var q = $('acctFilter').value.trim().toLowerCase(), hide = $('hideZero').checked, unrec = $('onlyUnrec').checked, html = '', assets = 0, debts = 0;
     var mine = accounts.filter(inEntity);
     var dlB = function (list) { var n = 0, c = (dl && dl.counts) || {}; list.forEach(function (a) { n += Number(c[a.id] || 0); }); return n ? '<span class="dlb" title="' + n + (n === 1 ? ' downloaded transaction is' : ' downloaded transactions are') + ' waiting for review. Click to open Download." role="button">' + n + '</span>' : ''; };
-    var secs = KINDS.filter(function (k) { return mine.some(function (a) { return a.kind === k[0]; }); }); $('foldAll').checked = secs.length > 0 && secs.every(function (k) { return collapsed[k[0]]; }); sideFiltSum();
-    mine.forEach(function (a) { var v = acctValue(a); if (a.kind === 'credit_card' || a.kind === 'liability') debts += v; else assets += v; });
+    var secs = KINDS_HELD.filter(function (k) { return mine.some(function (a) { return a.kind === k[0]; }); }); $('foldAll').checked = secs.length > 0 && secs.every(function (k) { return collapsed[k[0]]; }); sideFiltSum();
+    mine.forEach(function (a) { var v = acctValue(a); if (a.kind === 'equity') return; if (a.kind === 'credit_card' || a.kind === 'liability') debts += v; else assets += v; });
     $('netWorth').textContent = money(assets + debts); $('nwAssets').textContent = money(assets); $('nwDebts').textContent = money(Math.abs(debts));
     var retSum = 0, retN = 0; mine.forEach(function (a) { if (a.retirement_type) { retSum += acctValue(a); retN++; } }); $('nwRetRow').classList.toggle('hidden', !retN); $('nwRet').textContent = money(retSum);
-    KINDS.forEach(function (k) {
+    KINDS_HELD.forEach(function (k) {
       var every = mine.filter(function (a) { return a.kind === k[0]; }), all = every.filter(function (a) { return ((!a.is_closed || $('showClosed').checked) && (!a.is_hidden || $('showHid').checked)) || (current && current.id === a.id); });
       var list = all.filter(function (a) {
         if (q && a.name.toLowerCase().indexOf(q) < 0) return false;
@@ -3536,6 +3634,8 @@ def convert(text, opts_json='{}'):
     if (v === 'inventory') invLoad();
     if (v === 'deals') drawDeals();
     if (v === 'colonies') drawColonies();
+    if (v === 'qbo') drawQbo();
+    if (v === 'qborep') drawQboRep();
     if (v === 'actors') drawActors();
     if (v === 'family') drawFamily();
     if (v === 'taxplan') drawTaxPlan();
@@ -4120,7 +4220,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '457';
+  var APP_VERSION = '458';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -4996,7 +5096,7 @@ def convert(text, opts_json='{}'):
   function changeKindForm() {
     var a = current, box = $('acctKind'); if (!a || !box) return;
     var hasSec = Math.abs(Number(a.market_value || 0)) > 0.004 || Math.abs(Number(a.securities_cost || 0)) > 0.004;
-    box.innerHTML = '<label for="kindSel" class="muted" style="margin:0 6px 0 0">List Under</label><select id="kindSel" style="width:auto">' + KINDS.filter(function (k) { return k[0] !== 'insurance'; }).map(function (k) { return '<option value="' + k[0] + '"' + (k[0] === a.kind ? ' selected' : '') + '>' + esc(k[1]) + '</option>'; }).join('') + '</select> <button type="button" class="primary" id="kindSave" style="padding:3px 10px;font-size:13px">Save</button> <button type="button" id="kindNo" style="padding:3px 10px;font-size:13px">Cancel</button> <span id="kindErr" style="color:var(--neg)"></span>';
+    box.innerHTML = '<label for="kindSel" class="muted" style="margin:0 6px 0 0">List Under</label><select id="kindSel" style="width:auto">' + KINDS_HELD.filter(function (k) { return k[0] !== 'insurance'; }).map(function (k) { return '<option value="' + k[0] + '"' + (k[0] === a.kind ? ' selected' : '') + '>' + esc(k[1]) + '</option>'; }).join('') + '</select> <button type="button" class="primary" id="kindSave" style="padding:3px 10px;font-size:13px">Save</button> <button type="button" id="kindNo" style="padding:3px 10px;font-size:13px">Cancel</button> <span id="kindErr" style="color:var(--neg)"></span>';
     $('kindSel').focus();
     $('kindNo').onclick = function () { box.innerHTML = '<button type="button" id="kindBtn" style="padding:3px 10px;font-size:13px">Change Account Type</button>'; $('kindBtn').onclick = changeKindForm; };
     $('kindSave').onclick = async function () {
@@ -7509,7 +7609,7 @@ def convert(text, opts_json='{}'):
   var TR_GROUPS = [['', 'Don\u2019t Subtotal'], ['category', 'Category'], ['tag', 'Tag'], ['payee', 'Payee'], ['account', 'Account'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']];
   var TR_SORTS = [['date', 'Date/Account'], ['account', 'Account/Date'], ['payee', 'Payee'], ['category', 'Category'], ['amount', 'Amount']];
   var TR_TABS = [['display', 'Display', ''], ['accounts', 'Accounts', 'accts'], ['categories', 'Categories', 'cats'], ['payees', 'Payees', 'payees'], ['tags', 'Tags', 'tags'], ['securities', 'Securities', 'secs'], ['advanced', 'Advanced', '']];
-  var TR_KIND = { bank: 'Bank', cash: 'Cash', credit_card: 'Credit Card', investment: 'Investment', asset: 'Asset', liability: 'Liability', insurance: 'Insurance' };
+  var TR_KIND = { bank: 'Bank', cash: 'Cash', credit_card: 'Credit Card', investment: 'Investment', asset: 'Asset', liability: 'Liability', insurance: 'Insurance', equity: 'Equity' };
   var TR_SHOW = 5000, TR_LIST = 400;   // the most lines listed on the page, and the most rows drawn in one of the Customize lists
   var tr = { o: null, d: null, open: false, tab: 'display', lists: null, res: null, err: '', seq: 0, side: 'all', find: {}, hid: {}, shown: [] };
   function trDefaults() { var d = rptRange('ytd'), c = {}; TR_COLS_ON.forEach(function (k) { c[k] = 1; });
@@ -7914,7 +8014,7 @@ def convert(text, opts_json='{}'):
     return gone;
   }
   async function featLoad() {
-    try { var r = await rpc('app_features'); if (Array.isArray(r)) r = r[0]; feat.off = featMoved(r && r.off); feat.role = r && r.role; feat.ready = true; feat.missing = false; try { dbPaint(); } catch (e0) {} try { hutMenu(); } catch (e3) {} try { devPaint(); } catch (e1) {} }
+    try { var r = await rpc('app_features'); if (Array.isArray(r)) r = r[0]; feat.off = featMoved(r && r.off); feat.role = r && r.role; feat.ready = true; feat.missing = false; try { dbPaint(); } catch (e0) {} try { hutMenu(); } catch (e3) {} try { qboMenu(); } catch (e4) {} try { devPaint(); } catch (e1) {} }
     catch (e) { feat.off = {}; feat.ready = false; feat.missing = /schema cache|Could not find the function/i.test(fail(e)); }
     featApply();
   }
@@ -8454,7 +8554,7 @@ def convert(text, opts_json='{}'):
     var tm; $('lsQ').oninput = function () { clearTimeout(tm); var v = this.value.trim().toLowerCase(); tm = setTimeout(function () { lst.q = v; paintAcctList(); var el = $('lsQ'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 200); };
     var form = function (a) { var isNew = !a; a = a || { name: '', kind: 'bank' }; lstMsg(''); if ($('lsMsg')) $('lsMsg').remove();
       $('lsEdit').innerHTML = '<form class="entry" id="acF"><h4>' + (isNew ? 'Add an Account' : 'Edit ' + esc(a.name)) + '</h4><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end"><div><label for="acName">Account Label</label><input id="acName" value="' + esc(a.name) + '" required maxlength="80" style="width:280px"></div>' +
-        (isNew ? '<div><label for="acKind">Type</label><select id="acKind" style="width:auto">' + KINDS.filter(function (k) { return k[0] !== 'insurance'; }).map(function (k) { return '<option value="' + k[0] + '">' + esc(k[1]) + '</option>'; }).join('') + '</select></div>' : '<div><label>Type</label><div style="padding:7px 0">' + esc(labelFor(a.kind)) + ' <span class="muted" style="font-size:13px">(change it with Change Account Type on the account)</span></div></div>') +
+        (isNew ? '<div><label for="acKind">Type</label><select id="acKind" style="width:auto">' + KINDS_HELD.filter(function (k) { return k[0] !== 'insurance'; }).map(function (k) { return '<option value="' + k[0] + '">' + esc(k[1]) + '</option>'; }).join('') + '</select></div>' : '<div><label>Type</label><div style="padding:7px 0">' + esc(labelFor(a.kind)) + ' <span class="muted" style="font-size:13px">(change it with Change Account Type on the account)</span></div></div>') +
         '<div id="acSubWrap"' + ((isNew ? 'bank' : a.kind) === 'asset' ? '' : ' style="display:none"') + '><label for="acSub" data-help="The kind of property this is. The account list on the left and the balance sheets group Property & Other Assets by it.">Subcategory</label><select id="acSub" style="width:auto">' + SUBTYPES.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === (a.subtype || '') ? ' selected' : '') + '>' + esc(t[1]) + '</option>'; }).join('') + '</select></div>' +
         '<div style="flex:1;min-width:260px"><label for="acDesc">Description</label><input id="acDesc" value="' + esc(a.description || '') + '" maxlength="200"></div></div>' +
         (isNew ? '<div class="muted" style="font-size:13px;margin:8px 0">Insurance policies are added with Add Policy in the account list. After adding the account, open it to enter its first transaction or opening balance.</div>' :
@@ -10150,7 +10250,7 @@ def convert(text, opts_json='{}'):
       var args = function (dt) { return { p_as_of: dt, p_entity: (id !== 'none' && id !== 'all' && id !== 'assigned' && id !== 'owners') ? id : null, p_unassigned: id === 'none' }; };
       var cd = id === 'owners' ? null : bsCmpDate(), asked = bs.asOf + '|' + cd;
       var got = await Promise.all([rpc('balance_sheet', args(bs.asOf)), cd ? rpc('balance_sheet', args(cd)) : null]), rows = got[0], prev = got[1];
-      if (id === 'owners') await ownReload();
+      if (id === 'owners') { await ownReload(); rows = rows.filter(function (r) { return r.kind !== 'equity'; }); }   // each owner's share of what is held and owed; equity is the same amount seen from the other side
       if (id === 'assigned') { var asg = {}; accounts.forEach(function (a) { if (a.entity_id) asg[a.id] = 1; }); var only = function (r) { return asg[r.account_id]; }; rows = rows.filter(only); if (prev) prev = prev.filter(only); }
       if (bs.open !== id || !$('bsPanel') || asked !== bs.asOf + '|' + (id === 'owners' ? null : bsCmpDate())) return; bs.rows = rows; bs.cmpRows = prev; paintBalanceSheet();
     } catch (e) { if ($('bsPanel')) $('bsPanel').innerHTML = '<div class="notice">Could not build the balance sheet: ' + esc(fail(e)) + '</div>'; }
@@ -10214,6 +10314,11 @@ def convert(text, opts_json='{}'):
     h += rootHead('data-bs-tog', 's:Equity', 'Equity', eqShut, nCols, eqShut ? '<td class="num' + (equity < -0.004 ? ' neg' : '') + '" style="' + ROOT_CSS + ';font-size:14px;text-transform:none;letter-spacing:0">' + money(equity) + '</td>' + tail(equity, equityP, ROOT_CSS + ';font-size:14px;text-transform:none;letter-spacing:0') : '');
     var owners = (bs.open !== 'none' && bs.open !== 'all' && bs.open !== 'assigned' && bs.open !== 'owners') ? ownersOf(bs.open).filter(function (o) { return o.interest_percent != null; }) : [];
     if (!eqShut) owners.forEach(function (o) { h += '<tr><td style="padding-left:36px">' + nameLink(o, ownRowDisp(o)) + ' <span class="muted">' + pct(Math.round(Number(o.interest_percent) * 10000) / 10000) + '</span></td>' + moneyCell(Math.round(equity * Number(o.interest_percent)) / 100) + tail(Math.round(equity * Number(o.interest_percent)) / 100, Math.round(equityP * Number(o.interest_percent)) / 100) + '</tr>'; });
+    // Books copied from QuickBooks carry equity accounts. What they do not explain is what the income and expenses entered here have added since the opening balances.
+    var eqAcc = rows.filter(function (a) { return a.kind === 'equity' && (bs.zero || Math.abs(val(a)) >= 0.005 || Math.abs(pv(a)) >= 0.005); });
+    if (!eqShut && eqAcc.length) { var eqHeld = 0, eqHeldP = 0; rows.forEach(function (a) { if (a.kind === 'equity') { eqHeld -= val(a); eqHeldP -= pv(a); } });
+      eqAcc.forEach(function (a) { h += '<tr data-bs-eq="1"><td style="padding-left:36px">' + bsAcctLink(a) + '</td>' + moneyCell(-val(a)) + tail(-val(a), -pv(a)) + '</tr>'; });
+      h += '<tr data-bs-eq="net"><td style="padding-left:36px">Net Income Since The Opening Balances</td>' + moneyCell(equity - eqHeld) + tail(equity - eqHeld, equityP - eqHeldP) + '</tr>'; }
     if (!eqShut) h += '<tr><td style="font-weight:700">Total equity (assets less liabilities)</td><td class="num' + (equity < -0.004 ? ' neg' : '') + '" style="font-weight:700;border-top:2px solid var(--ink);border-bottom:3px double var(--ink)">' + money(equity) + '</td>' + tail(equity, equityP, 'font-weight:700;border-top:2px solid var(--ink);border-bottom:3px double var(--ink)') + '</tr>';
     // value of one unit of ownership: per share or unit when the entity is held in shares or units, per one percent otherwise
     var bsEnt = entities.filter(function (x) { return x.id === bs.open; })[0];

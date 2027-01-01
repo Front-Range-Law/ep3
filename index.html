@@ -69,7 +69,15 @@
   #ctxBar { flex: none; width: calc(100% + 32px); box-sizing: border-box; margin: 2px -16px -8px; padding: 6px 16px; background: #174a6d; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   #ctxBar.hidden { display: none; }
   #ctxBar .ctx-label { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #cfe2ef; }
-  #ctxBar #ucSel { font-size: 15px; max-width: 340px; }
+  #ctxBar #ucBox { position: relative; display: inline-block; }
+  #ctxBar #ucBox.hidden { display: none; }
+  #ctxBar #ucSel { font-size: 15px; width: 340px; max-width: 70vw; font-weight: 600; padding: 5px 9px; color: #1c2733; background: #fff; }
+  #ucList { position: absolute; z-index: 60; left: 0; top: calc(100% + 3px); min-width: 100%; max-width: 90vw; max-height: 60vh; overflow: auto; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.25); white-space: nowrap; }
+  #ucList.hidden { display: none; }
+  #ucList div[role=option] { padding: 6px 10px; cursor: pointer; }
+  #ucList div[role=option].on { background: #dcebf7; }
+  #ucList div[role=option][aria-selected=true] { font-weight: 700; }
+  #ucList .more { padding: 6px 10px; color: var(--muted); font-size: 13px; }
   header #subNav { flex: none; width: calc(100% + 32px); box-sizing: border-box; margin: 0 -16px -8px; padding: 0 16px; background: var(--ink2); gap: 2px; align-items: center; }
   header #subNav button { color: #e3eaf1; border-radius: 0; padding: 10px 13px 7px; border-bottom: 3px solid transparent; }
   header #subNav button:hover { background: rgba(255,255,255,.08); }
@@ -496,7 +504,7 @@
       <button data-view="ideas" data-g="setup" title="Ideas, questions and problems saved for later">Updates &amp; Enhancements</button>
       <span class="spacer"></span><span id="subEnt"><select id="entSel" aria-label="Show one entity" title="Show one entity" class="hidden"></select></span>
     </nav>
-    <div id="ctxBar" class="hidden"><span class="ctx-label" id="ctxLabel">Client</span><select id="ucSel" aria-label="Ultimate Client" title="The Ultimate Client whose books are open" class="hidden"></select><span class="spacer"></span><span id="ctxEnt"></span></div>
+    <div id="ctxBar" class="hidden"><span class="ctx-label" id="ctxLabel">Client</span><span id="ucBox" class="hidden"><input id="ucSel" role="combobox" aria-label="Ultimate Client" aria-autocomplete="list" aria-expanded="false" aria-controls="ucList" autocomplete="off" spellcheck="false" placeholder="Type a Client Name or Matter" title="The Ultimate Client whose books are open. Click and type part of a client’s name, or of one of its matters (client, description or number), to open another."><div id="ucList" role="listbox" aria-label="Ultimate Clients" class="hidden"></div></span><span class="spacer"></span><span id="ctxEnt"></span></div>
   </header>
   <aside id="askPanel" class="hidden noprint" aria-label="Ask Claude"></aside>
   <div class="body">
@@ -2349,10 +2357,7 @@ def convert(text, opts_json='{}'):
     if (uc.cur !== saved) store.set('fa_uc', uc.cur);
     window.__faUc = uc.list.length > 1 ? uc.cur : '';
     try { var dl = dbList(), dn = dl.length > 1 ? (dl.filter(function (d) { return d.url === store.get('fa_url'); })[0] || {}).name : ''; document.title = [uc.list.length > 1 ? ucName() : '', dn, '3P Finance & Planning'].filter(Boolean).join(' - '); } catch (eT) {}
-    var sel = $('ucSel'); if (!sel) return;
-    sel.classList.toggle('hidden', uc.list.length < 2);
-    sel.innerHTML = uc.list.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === uc.cur ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
-    sel.onchange = function () { ucOpen(this.value); };
+    ucPickWire(); ucPickLoad();
     await ucLoad2();
   }
   // Household Members and Matters for the Ultimate Client that is open
@@ -3205,6 +3210,39 @@ def convert(text, opts_json='{}'):
       qif.scan.accounts.forEach(function (a) { if (how === 'new' || how === 'skip') qif.goes[a.name] = how; else if (how === 'empty' ? !a.entries : (Math.abs(Number(a.balance)) < 0.005 && Math.abs(Number(a.holdings)) < 0.005)) qif.goes[a.name] = 'skip'; }); drawEntities(); }; });
     [].slice.call(document.querySelectorAll('input[name=qifCat]')).forEach(function (el) { el.onchange = function () { qif.cat = el.value; }; });
     if ($('qifAdd')) $('qifAdd').onclick = qifSave;
+  }
+  // The client box in the blue bar: it shows the client that is open; click it and type part of a name to find another.
+  // Every word typed has to be in the client's name or in one of its matters (the matter's client, description and number), in any order.
+  // Up and Down move through the list, Enter opens, Escape puts the name back. The matters of every client come from client_pick_matters;
+  // until that database step has reached this database the box finds by name alone.
+  async function ucPickLoad() { if (uc.list.length < 2) return; try { var r = await rpc('client_pick_matters'), m = {}; (Array.isArray(r) ? r : []).forEach(function (x) { if (x && x.uc && x.ref) (m[x.uc] || (m[x.uc] = [])).push(String(x.ref)); }); uc.pickRefs = m; } catch (e) { uc.pickRefs = uc.pickRefs || {}; } }
+  var UC_PICK_MAX = 40;
+  function ucPickWire() {
+    var box = $('ucBox'), inp = $('ucSel'), list = $('ucList'); if (!box || !inp || !list) return;
+    box.classList.toggle('hidden', uc.list.length < 2); inp.value = ucName();
+    var hits = [], at = -1, open = false;
+    var close = function () { open = false; list.classList.add('hidden'); inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); };
+    var mark = function () { [].slice.call(list.querySelectorAll('[role=option]')).forEach(function (d, i) { d.classList.toggle('on', i === at); if (i === at) { inp.setAttribute('aria-activedescendant', d.id); d.scrollIntoView({ block: 'nearest' }); } }); if (at < 0) inp.removeAttribute('aria-activedescendant'); };
+    var show = function (all) { var words = all ? [] : inp.value.toLowerCase().split(/\s+/).filter(Boolean);
+      var has = function (t) { return words.every(function (w) { return t.indexOf(w) >= 0; }); }, byName = [], byMat = [];
+      uc.list.forEach(function (x) { var n = String(x.name || '').toLowerCase(); if (has(n)) { byName.push({ id: x.id, name: x.name, sub: '' }); return; }
+        var ref = ((uc.pickRefs || {})[x.id] || []).filter(function (r) { return has(n + ' ' + r.toLowerCase()); })[0]; if (ref) byMat.push({ id: x.id, name: x.name, sub: ref }); });
+      hits = byName.concat(byMat);
+      var shown = hits.slice(0, UC_PICK_MAX); at = words.length && shown.length ? 0 : -1;
+      list.innerHTML = shown.map(function (x, i) { return '<div role="option" id="ucOpt' + i + '" data-i="' + i + '" aria-selected="' + (x.id === uc.cur) + '">' + esc(x.name) + (x.id === uc.cur ? ' <span class="muted" style="font-weight:400">(Open Now)</span>' : '') + (x.sub ? '<div class="muted" style="font-size:13px;font-weight:400">Matter: ' + esc(x.sub) + '</div>' : '') + '</div>'; }).join('') +
+        (hits.length > shown.length ? '<div class="more">' + (hits.length - shown.length) + ' more. Keep typing to narrow the list.</div>' : '') + (hits.length ? '' : '<div class="more">No client has that in its name or its matters.</div>');
+      hits = shown; open = true; list.classList.remove('hidden'); inp.setAttribute('aria-expanded', 'true'); mark(); };
+    var go = function (x) { if (!x) return; close(); if (x.id === uc.cur) { inp.value = ucName(); inp.blur(); return; } inp.value = x.name; ucOpen(x.id); };
+    inp.onfocus = function () { inp.select(); show(true); };
+    inp.onclick = function () { if (!open) show(true); };
+    inp.oninput = function () { show(false); };
+    inp.onkeydown = function (ev) {
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); if (!open) { show(true); } if (!hits.length) return; at = ev.key === 'ArrowDown' ? (at + 1) % hits.length : (at <= 0 ? hits.length - 1 : at - 1); mark(); }
+      else if (ev.key === 'Enter') { ev.preventDefault(); if (open && at >= 0) go(hits[at]); else if (open && hits.length === 1) go(hits[0]); }
+      else if (ev.key === 'Escape') { if (open) ev.stopPropagation(); close(); inp.value = ucName(); inp.select(); } };
+    inp.onblur = function () { close(); inp.value = ucName(); };
+    list.onmousedown = function (ev) { ev.preventDefault(); var d = ev.target.closest('[role=option]'); if (d) go(hits[Number(d.dataset.i)]); };   // before the box loses focus
+    list.onmousemove = function (ev) { var d = ev.target.closest('[role=option]'); if (d && Number(d.dataset.i) !== at) { at = Number(d.dataset.i); [].slice.call(list.querySelectorAll('[role=option]')).forEach(function (o, i) { o.classList.toggle('on', i === at); }); } };
   }
   function ucOpen(id) { store.set('fa_uc', id); store.set('fa_entity', ''); location.reload(); }   // a clean start, so nothing from the other client's books stays on screen
   function ucPanel() {
@@ -4082,7 +4120,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '454';
+  var APP_VERSION = '455';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');

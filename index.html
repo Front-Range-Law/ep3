@@ -400,7 +400,7 @@
   body.off-property-insurance #acctIns, body.off-property-insurance [data-add-policy], body.off-property-organize a[data-organize], body.off-property-organize #acctSub,
   body.off-scheduled-tab header nav button[data-view=scheduled], body.off-txns header nav button[data-view=scheduled], body.off-scheduled-memorized [data-lstab=memorized], body.off-txns [data-lstab=memorized],
   body.off-scheduled-bills header nav button[data-view=bills], body.off-txns header nav button[data-view=bills],
-  body.off-planning-inventory header nav button[data-view=inventory], body.off-planning-tax header nav button[data-view=taxplan], body.off-deals header nav button[data-view=deals], body.off-txns header nav button[data-view=taxplan], body.off-planning-details #estBox, body.off-sync-hotdocs #hdOpen,
+  body.off-planning-inventory header nav button[data-view=inventory], body.off-planning-tax header nav button[data-view=taxplan], body.off-deals header nav button[data-view=deals], body.off-colonies header nav button[data-view=colonies], body.off-colonies header nav button[data-view=actors], body.off-txns header nav button[data-view=taxplan], body.off-planning-details #estBox, body.off-sync-hotdocs #hdOpen,
   body.off-ask #askBtn,
   #main.bal-only #regBar, #main.bal-only #dlBox, #main.bal-only #dlInvBox, #main.bal-only #regTable, #main.bal-only #regMore, #main.bal-only #batchBar, #main.bal-only #entry { display: none !important; }
   #ftTable tr.ft-sub td:nth-child(2) { padding-left: 28px; white-space: nowrap; } #ftTable tr.ft-sub td:nth-child(2) input { margin: 0 8px 0 0; vertical-align: middle; } #ftTable tr.ft-grp td { background: #f6f8fa; } #ftTable tr.ft-grp td:nth-child(2) { white-space: nowrap; } #ftTable .ft-an { margin-left: 14px; font-size: 13px; font-weight: 400; } #ftTable .ft-an button { font-size: 13px; margin-left: 4px; } #ftTable .ft-tw { cursor: pointer; display: inline-block; width: 18px; color: var(--muted); user-select: none; }
@@ -486,6 +486,8 @@
       <button data-view="taxplan" data-g="planning" title="The year's transactions as they count on a tax return, what prior returns show, and what to consider before December 31">Year-End Tax</button>
       <button data-view="deals" data-g="deals" title="Each purchase or sale the client makes, kept as its own record: the parties, price, dates, property and terms">Transactions</button>
       <button data-view="contacts" data-g="contacts">Contacts</button>
+      <button data-view="colonies" data-g="contacts" id="navCol" title="Each Hutterite congregation: its mother colony, any second entities, and each one's leaders and members">Colonies</button>
+      <button data-view="actors" data-g="contacts" id="navAct" title="People tied to a matter who are not kept in Contacts, such as colony members">Actors</button>
       <button data-view="lists" data-g="setup">Lists</button>
       <button data-view="features" data-g="setup" title="Turn parts of the app on or off for everyone who uses this database">Features</button>
       <button data-view="connections" data-g="setup" title="Connect your banks and download transactions automatically, and bring information in from HotDocs and LEAP">Connections &amp; Sync</button>
@@ -1818,6 +1820,231 @@ def convert(text, opts_json='{}'):
     f.busy = true; $('pasSave').disabled = true;
     try { await rpc('client_deal_save', { p: o }); } catch (e) { f.busy = false; f.err = fail(e).replace('Purchases & Sales', 'Transactions'); /* the database's own wording has the page's first name */ if (deal.form === f && $('pasErr')) { $('pasErr').textContent = f.err; $('pasSave').disabled = false; } return; }
     f.busy = false; if (deal.form === f) deal.form = null; deal.msg = o.name + ' was saved.'; await pasLoad(); if (view === 'deals') pasPaint(); }
+
+  // ---------- Colonies and Actors (step 0068): the Actors list from Time Matters, kept apart from Contacts ----------
+  // A Hutterite member is an actor with class code HTRM, on the roll of one colony corporation at a time: a mother colony or a
+  // second entity on the same grounds. Other actors (a realtor on a real estate matter, and so on) use the same list with other codes.
+  // Only owners and people an owner gives the Colony role can see any of it, and only in the Client database. No Social Security
+  // number or EIN is kept here, and the database turns away a save that holds one.
+  var COL_STATUS = ['On Colony', 'On Colony - Reinstatement Pending', 'Off Colony', 'Deceased', 'Unconfirmed'];
+  var COL_TYPES = [['1', '1 Male Head Of Household'], ['2', '2 Female Spouse Or Female Head'], ['3', '3 Other Household Member']];
+  var COL_ACKN = ['Requested', 'Returned', 'Not Returned', 'Declined', 'Other'];
+  var ACT_CODES = [['HTRM', 'Hutterite Member'], ['RLTR', 'Realtor'], ['BENF', 'Beneficiary'], ['SPOU', 'Spouse'], ['TEMP', 'TEMP'], ['PLPR', 'PLPR']];
+  // name: [label, kind of box, width, choices]
+  var ACT_F = {
+    name_first: ['First', 'text', 160], name_middle: ['Mid', 'text', 70], name_last: ['Last', 'text', 180], title: ['Title / Pos', 'text', 180], prefix: ['Prefix', 'text', 70], suffix: ['Suffix', 'text', 70],
+    salutation: ['Sal', 'text', 160], description: ['Description', 'text', 260], nature: ['Nature', 'text', 140], staff: ['Staff', 'text', 100],
+    member_type: ['Type', 'sel', 0, COL_TYPES], family_number: ['Family', 'num', 80], dob: ['DOB', 'date'], dod: ['DOD', 'date'], gender: ['Gender', 'sel', 0, [['M', 'Male'], ['F', 'Female']]],
+    baptized: ['Baptized', 'yn'], status: ['Status', 'sel', 0, COL_STATUS], poa_date: ['POA', 'date'],
+    phone_cell: ['Cell', 'text', 140], phone_home: ['Home', 'text', 140], phone_work: ['Work', 'text', 140], phone_fax: ['Fax', 'text', 140],
+    email: ['Email', 'text', 240], email2: ['Email 2', 'text', 240], website: ['Website', 'text', 240], assistant: ['Assistant', 'text', 180], asst_phone: ['Assistant Phone', 'text', 140], asst_email: ['Assistant Email', 'text', 220],
+    addr_desc: ['Address Description', 'text', 160], org_rep: ['Org / Rep', 'text', 220], addr_line1: ['Address 1', 'text', 260], addr_line2: ['Address 2', 'text', 260], addr_city: ['City', 'text', 150], addr_state: ['St', 'text', 50], addr_zip: ['Zip', 'text', 90],
+    addr2_desc: ['Description', 'text', 160], addr2_company: ['Company / Org', 'text', 220], addr2_line1: ['Address 1', 'text', 260], addr2_line2: ['Address 2', 'text', 260], addr2_city: ['City', 'text', 150], addr2_state: ['St', 'text', 50], addr2_zip: ['Zip', 'text', 90], addr2_phone: ['Phone', 'text', 140], addr2_fax: ['Fax', 'text', 140],
+    spouse_name: ['Full Name', 'text', 240], spouse_company: ['Company / Org', 'text', 220], spouse_line1: ['Address 1', 'text', 260], spouse_line2: ['Address 2', 'text', 260], spouse_city: ['City', 'text', 150], spouse_state: ['St', 'text', 50], spouse_zip: ['Zip', 'text', 90], spouse_phone: ['Phone', 'text', 140], spouse_fax: ['Fax', 'text', 140],
+    is_done: ['Done', 'chk'], notify: ['Notify', 'chk'], review: ['Review', 'chk'], is_private: ['Private', 'chk'], trigger_code: ['Trigger', 'text', 60], memo: ['Memo & Notes', 'area', 5] };
+  // the two screens, laid out as Time Matters lays them out: heading and rows of boxes
+  var ACT_MEMBER = [['Name', [['name_first', 'name_middle', 'name_last'], ['member_type', 'family_number', 'gender'], ['dob', 'dod']]],
+    ['Phones And Email', [['phone_cell', 'phone_home'], ['email', 'email2']]], ['Records', [['baptized', 'status', 'poa_date', 'staff']]]];
+  var ACT_OTHER = [['Name', [['name_last', 'name_middle', 'name_first'], ['title', 'prefix', 'suffix'], ['salutation', 'phone_work', 'phone_fax']]],
+    ['Internet And Assistant', [['email', 'email2', 'website'], ['assistant', 'asst_phone', 'asst_email']]],
+    ['Primary Address', [['addr_desc', 'org_rep'], ['addr_line1', 'addr_line2'], ['addr_city', 'addr_state', 'addr_zip'], ['phone_home', 'phone_cell']]],
+    ['Secondary Address', [['addr2_desc', 'addr2_company'], ['addr2_line1', 'addr2_line2'], ['addr2_city', 'addr2_state', 'addr2_zip'], ['addr2_phone', 'addr2_fax']]],
+    ['Spouse', [['spouse_name', 'spouse_company'], ['spouse_line1', 'spouse_line2'], ['spouse_city', 'spouse_state', 'spouse_zip'], ['spouse_phone', 'spouse_fax']]]];
+  var hut = { ok: null, why: '', ents: [], actors: [], mem: [], names: {}, rels: [], relLab: {}, sel: '', whole: false, stat: '', sort: 'family', who: '', whoCon: [], efm: null, form: null, aq: '', acode: '', msg: '', seq: 0, staff: null, from: '' };
+  function hutDb() { var u = store.get('fa_url'), d = dbList().filter(function (x) { return x.url === u; })[0]; return d ? dbName(d.name) : ''; }
+  // the two pages show only in the Client database, to owners and people with the Colony role
+  async function hutMenu() { var off = hutDb() === 'Personal' || hutDb() === 'LGM';
+    if (!off) { try { var r = await sb.rpc('colony_ok'); off = !!r.error || r.data !== true; } catch (e) { off = true; } }
+    ['navCol', 'navAct'].forEach(function (id) { if ($(id)) $(id).classList.toggle('hidden', off); }); try { navPaint(); } catch (e2) { } }
+  function hutEdit() { return feat.role === 'owner' || feat.role === 'editor'; }
+  function hutEnt(id) { return hut.ents.filter(function (e) { return e.id === id; })[0] || null; }
+  function hutEntName(e) { return e ? hut.names[e.contact_id] || e.short_name : ''; }
+  function hutNow(aid) { return hut.mem.filter(function (m) { return m.actor_id === aid && !m.left_on; })[0] || null; }
+  function hutAge(a) { if (!a.dob) return ''; var d = String(a.dob), end = a.dod ? String(a.dod) : new Date().toISOString().slice(0, 10), y = Number(end.slice(0, 4)) - Number(d.slice(0, 4)); if (end.slice(5) < d.slice(5)) y--; return y >= 0 ? y : ''; }
+  function hutVoting(a) { return a.baptized === true && a.gender === 'M'; }
+  function hutFamRef(a, entId) { var e = hutEnt(entId || (hutNow(a.id) || {}).entity_id); return e && a.family_number != null && a.family_number !== '' ? e.short_name + '_' + String(a.family_number).padStart(3, '0') : ''; }
+  function hutName(a) { return a.full_name || [a.name_first, a.name_middle, a.name_last].filter(Boolean).join(' '); }
+  async function hutAll(t) { var out = [], i = 0; for (;;) { var r = await sb.from(t).select('*').range(i, i + 999); if (r.error) throw r.error; out = out.concat(r.data || []); if (!r.data || r.data.length < 1000) return out; i += 1000; } }
+  async function hutIn(t, sel, key, ids) { var out = []; for (var i = 0; i < ids.length; i += 150) { var r = await sb.from(t).select(sel).in(key, ids.slice(i, i + 150)); if (r.error) throw r.error; out = out.concat(r.data || []); } return out; }
+  async function hutLoad() { var seq = ++hut.seq;
+    try {
+      var okr = await sb.rpc('colony_ok'); if (okr.error) throw okr.error;
+      if (okr.data !== true) { if (seq === hut.seq) { hut.ok = false; hut.why = 'Colonies and Actors are open only to owners and to people an owner has given the Colony role.'; } return; }
+      var r = await Promise.all([hutAll('colony_entity'), hutAll('actor'), hutAll('colony_membership')]); if (seq !== hut.seq) return;
+      var ents = r[0], cids = ents.map(function (e) { return e.contact_id; }), rels = cids.length ? await hutIn('contact_relationship', '*', 'contact_id_b', cids) : [];
+      rels = rels.filter(function (x) { return x.is_current !== false && x.rel_type_code !== 'EMPL'; });
+      var want = cids.concat(r[1].map(function (a) { return a.contact_id; }), rels.map(function (x) { return x.contact_id_a; })).filter(function (v, i, all) { return v && all.indexOf(v) === i; });
+      var cons = want.length ? await hutIn('contact', 'id,full_name', 'id', want) : [], labs = await sb.from('contact_code').select('code,label').eq('code_list', 'RelTypeCode'); if (seq !== hut.seq) return;
+      hut.names = {}; cons.forEach(function (c) { hut.names[c.id] = c.full_name; }); hut.relLab = {}; (labs.data || []).forEach(function (x) { hut.relLab[x.code] = x.label; });
+      hut.ents = ents; hut.actors = r[1]; hut.mem = r[2]; hut.rels = rels; hut.ok = true; hut.why = '';
+    } catch (e) { if (seq !== hut.seq) return; var t = fail(e); hut.ok = false;
+      hut.why = /colony_ok|actor|colony_/.test(t) && /find|exist|schema|could not/i.test(t) ? (hutDb() === 'Personal' || hutDb() === 'LGM' ? 'Colonies and Actors are kept only in the Client database.' : 'The Colonies and Actors database step has not reached this database yet.') : t; } }
+  function hutMothers() { return hut.ents.filter(function (e) { return e.role === 'Mother Colony'; }).sort(function (x, y) { return hutEntName(x).toLowerCase() < hutEntName(y).toLowerCase() ? -1 : 1; }); }
+  function hutKids(m) { return hut.ents.filter(function (e) { return e.mother_id === m.id; }).sort(function (x, y) { return hutEntName(x).toLowerCase() < hutEntName(y).toLowerCase() ? -1 : 1; }); }
+  function hutRoll(entId) { var ids = {}; hut.mem.forEach(function (m) { if (m.entity_id === entId && !m.left_on) ids[m.actor_id] = 1; }); return hut.actors.filter(function (a) { return ids[a.id]; }); }
+  function hutLinked(cid) { return hut.actors.filter(function (a) { return a.contact_id === cid; })[0] || null; }
+  function hutSorted(list) { var k = hut.sort, fam = function (a) { return [hutFamRef(a), a.member_type || 9, a.dob || '9999'].join('|'); };
+    return list.slice().sort(function (x, y) { var p = k === 'name' ? [x.name_last, x.name_first].join(' ').toLowerCase() : k === 'age' ? (x.dob || '9999') : k === 'status' ? (x.status || '~') + fam(x) : fam(x),
+      q = k === 'name' ? [y.name_last, y.name_first].join(' ').toLowerCase() : k === 'age' ? (y.dob || '9999') : k === 'status' ? (y.status || '~') + fam(y) : fam(y); return p < q ? -1 : p > q ? 1 : 0; }); }
+  function hutMemberRows(list, showEnt) { list = hutSorted(list.filter(function (a) { return !hut.stat || a.status === hut.stat; }));
+    if (!list.length) return '<div class="empty" style="margin:4px 0 10px">' + (hut.stat ? 'No members with that status.' : 'No members on this roll yet.') + '</div>';
+    return '<table class="hutRoll"><thead><tr><th>Name</th>' + (showEnt ? '<th>Entity</th>' : '') + '<th>Family Ref</th><th>DOB</th><th class="num">Age</th><th>Type</th><th>Baptized</th><th>Voting</th><th>Status</th><th>In Contacts</th></tr></thead><tbody>' +
+      list.map(function (a) { var e = hutEnt((hutNow(a.id) || {}).entity_id); return '<tr data-hut-a="' + esc(a.id) + '"' + (a.status && a.status !== 'On Colony' ? ' class="muted"' : '') + '><td><a href="#" data-act-open="' + esc(a.id) + '">' + esc(hutName(a)) + '</a></td>' + (showEnt ? '<td>' + esc(e ? e.short_name : '') + '</td>' : '') +
+        '<td>' + esc(hutFamRef(a)) + '</td><td style="white-space:nowrap">' + fmtDate(a.dob) + '</td><td class="num">' + hutAge(a) + '</td><td>' + esc(a.member_type || '') + '</td><td>' + (a.baptized === true ? 'Yes' : a.baptized === false ? 'No' : '') + '</td><td>' + (hutVoting(a) ? 'Yes' : '') + '</td><td>' + esc(a.status || '') + '</td><td>' +
+        (a.contact_id ? '<a href="#" data-con-go="' + esc(a.contact_id) + '" title="Opens this person\u2019s Contact record">\u{1F517} ' + esc(hut.names[a.contact_id] || 'Contact') + '</a>' : '') + '</td></tr>'; }).join('') + '</tbody></table><div class="muted" style="margin:2px 0 10px">' + list.length + (list.length === 1 ? ' member.' : ' members.') + '</div>'; }
+  function hutLeaders(e) { var l = hut.rels.filter(function (x) { return x.contact_id_b === e.contact_id; }); if (!l.length) return '<div class="muted" style="margin:0 0 8px">No officers or directors are recorded in Contacts for this corporation.</div>';
+    return '<ul style="margin:0 0 10px;padding-left:18px">' + l.map(function (x) { var a = hutLinked(x.contact_id_a); return '<li><a href="#" data-con-go="' + esc(x.contact_id_a) + '">' + esc(hut.names[x.contact_id_a] || 'Contact') + '</a> <span class="muted">' + esc(hut.relLab[x.rel_type_code] || x.rel_type_code) + '</span>' +
+      (a ? ' <a href="#" data-act-open="' + esc(a.id) + '" title="Also on the Actors list">\u{1F517} Member Record</a>' : '') + '</li>'; }).join('') + '</ul>'; }
+  async function drawColonies() { var main = $('main'); if (view !== 'colonies' || !main) return; if (!hut.efm) main.innerHTML = '<h2>Colonies</h2><div class="empty">Loading...</div>'; await hutLoad(); hutPaint(); }
+  function hutPaint() { var main = $('main'); if (view !== 'colonies' || !main) return; if (hut.efm) { hutEntForm(); return; }
+    var h = '<h2>Colonies</h2><div class="sub">Each congregation with its mother colony and any second entities, and each one\u2019s leaders and members. Members are kept on the Actors list, not in Contacts.</div>';
+    if (hut.msg) { h += '<div class="notice ok" id="hutMsg">' + esc(hut.msg) + '</div>'; hut.msg = ''; }
+    if (hut.ok === false) { main.innerHTML = h + '<div class="notice" id="hutWhy">' + esc(hut.why) + '</div>'; return; }
+    var moms = hutMothers(), names = hut.ents.map(function (e) { return hutEntName(e); });
+    h += '<div class="toolbar"><input id="hutGo" list="hutGoL" placeholder="Go To Colony" aria-label="Go To Colony" style="width:220px" autocomplete="off"><datalist id="hutGoL">' + names.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>' +
+      '<input id="hutWho" type="search" placeholder="Find A Person" aria-label="Find A Person in every colony" style="width:200px" value="' + esc(hut.who) + '">' + (hutEdit() ? '<button type="button" id="hutAdd">Add Colony Or Entity</button>' : '') + (feat.role === 'owner' ? '<button type="button" id="hutRole">Colony Role</button>' : '') + '</div>';
+    if (hut.staff) h += '<div id="hutStaff" class="notice" style="margin:8px 0">' + (hut.staff.err ? esc(hut.staff.err) : '<b>Colony Role.</b> Owners always have it. Tick who else may see colonies and actors.<table style="margin-top:6px"><tbody>' + hut.staff.rows.map(function (s) { return '<tr><td><label class="inline" style="font-weight:400"><input type="checkbox" style="width:auto" data-hut-staff="' + esc(s.user_id) + '"' + (s.colony ? ' checked' : '') + (s.role === 'owner' ? ' disabled' : '') + '> ' + esc(s.email || s.user_id) + '</label></td><td class="muted">' + esc(s.role) + '</td></tr>'; }).join('') + '</tbody></table>') + '</div>';
+    if (hut.who) h += '<div id="hutFound">' + hutFound() + '</div>';
+    if (!moms.length) { main.innerHTML = h + '<div class="empty" id="hutNone">No colonies are set up yet.' + (hutEdit() ? ' Add each colony corporation from Contacts with Add Colony Or Entity.' : '') + '</div>'; hutWire(); return; }
+    if (!hutEnt(hut.sel)) hut.sel = moms[0].id; var sel = hutEnt(hut.sel), mom = sel.role === 'Mother Colony' ? sel : hutEnt(sel.mother_id) || sel, fam = [mom].concat(hutKids(mom));
+    h += '<div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap"><div id="hutList" style="flex:0 0 240px;max-height:70vh;overflow:auto;border-right:1px solid var(--line);padding-right:10px">' + moms.map(function (m) { var kids = hutKids(m), n = [m].concat(kids).reduce(function (t, e) { return t + hutRoll(e.id).length; }, 0);
+      return '<div><a href="#" data-hut-sel="' + esc(m.id) + '"' + (m.id === mom.id ? ' style="font-weight:600"' : '') + '>' + esc(hutEntName(m)) + '</a> <span class="muted">' + n + '</span></div>' + kids.map(function (k) { return '<div style="padding-left:16px"><a href="#" data-hut-sel="' + esc(k.id) + '">' + esc(hutEntName(k)) + '</a> <span class="muted">' + hutRoll(k.id).length + '</span></div>'; }).join(''); }).join('') + '</div>';
+    h += '<div id="hutPane" style="flex:1 1 520px;min-width:0"><h3 style="margin:0 0 4px">' + esc(hutEntName(mom)) + ' Congregation</h3><div class="toolbar" style="margin-bottom:8px"><label class="inline" data-help="Every member on the grounds in one list, whichever entity\u2019s roll they are on."><input type="checkbox" id="hutWhole" style="width:auto"' + (hut.whole ? ' checked' : '') + '> Whole Congregation</label>' +
+      '<select id="hutStat" aria-label="Status" style="width:auto"><option value="">All Statuses</option>' + COL_STATUS.map(function (s) { return '<option' + (s === hut.stat ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select><select id="hutSort" aria-label="Sort" style="width:auto">' + [['family', 'Sort By Family'], ['name', 'Sort By Name'], ['age', 'Sort By Birth Date'], ['status', 'Sort By Status']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === hut.sort ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' + (hutEdit() ? '<button type="button" id="hutAddM">Add Member</button>' : '') + '</div>';
+    fam.forEach(function (e) { h += '<div class="hutEnt" data-hut-ent="' + esc(e.id) + '" style="margin-bottom:14px"><h4 style="margin:10px 0 4px;font-size:15px">' + (e.contact_id ? '<a href="#" data-con-go="' + esc(e.contact_id) + '">' + esc(hutEntName(e)) + '</a>' : esc(hutEntName(e))) + ' <span class="muted" style="font-weight:400">' + esc(e.role) + ' \u00b7 ' + esc(e.short_name) + (e.matter_number ? ' \u00b7 Matter ' + esc(e.matter_number) : '') + (e.town ? ' \u00b7 ' + esc(e.town) : '') + '</span>' + (hutEdit() ? ' <button type="button" data-hut-edit="' + esc(e.id) + '" style="padding:1px 8px;font-size:12px">Edit</button>' : '') + '</h4>' +
+      '<div style="font-size:13px;font-weight:600;margin:4px 0 2px">Leaders</div>' + hutLeaders(e) + (hut.whole ? '' : '<div style="font-size:13px;font-weight:600;margin:4px 0 2px">Members</div>' + hutMemberRows(hutRoll(e.id), false)) + '</div>'; });
+    if (hut.whole) h += '<h4 style="margin:10px 0 4px">Whole Congregation</h4>' + hutMemberRows([].concat.apply([], fam.map(function (e) { return hutRoll(e.id); })), true);
+    main.innerHTML = h + '</div></div>'; hutWire(); }
+  function hutFound() { var w = hut.who.toLowerCase().split(/\s+/).filter(Boolean), hit = hut.actors.filter(function (a) { var t = [hutName(a), hutFamRef(a), a.code, a.description].join(' ').toLowerCase(); return w.every(function (x) { return t.indexOf(x) >= 0; }); }).slice(0, 60);
+    var cons = hut.whoCon.filter(function (c) { return !hut.actors.some(function (a) { return a.contact_id === c.id && hit.indexOf(a) >= 0; }); });
+    if (!hit.length && !cons.length) return '<div class="empty" style="margin:6px 0">No one matches ' + esc(hut.who) + '.</div>';
+    return '<table style="margin:6px 0 12px"><thead><tr><th>Name</th><th>Where</th><th>DOB</th><th>Family Ref</th></tr></thead><tbody>' + hit.map(function (a) { var e = hutEnt((hutNow(a.id) || {}).entity_id); return '<tr><td><a href="#" data-act-open="' + esc(a.id) + '">' + esc(hutName(a)) + '</a>' + (a.contact_id ? ' <a href="#" data-con-go="' + esc(a.contact_id) + '" title="Also in Contacts">\u{1F517}</a>' : '') + '</td><td>' + (e ? esc(hutEntName(e)) : esc(a.code === 'HTRM' ? 'Not On A Roll' : (a.matter_label || a.code))) + '</td><td>' + fmtDate(a.dob) + '</td><td>' + esc(hutFamRef(a)) + '</td></tr>'; }).join('') +
+      cons.map(function (c) { var a = hutLinked(c.id); return '<tr><td><a href="#" data-con-go="' + esc(c.id) + '">' + esc(c.full_name) + '</a></td><td>Contacts' + (a ? ' \u00b7 <a href="#" data-act-open="' + esc(a.id) + '">Member Record</a>' : '') + '</td><td></td><td></td></tr>'; }).join('') + '</tbody></table>'; }
+  function hutWire() { var main = $('main');
+    if ($('hutGo')) $('hutGo').onchange = function () { var v = this.value.trim().toLowerCase(); if (!v) return; var e = hut.ents.filter(function (x) { return hutEntName(x).toLowerCase() === v; })[0] || hut.ents.filter(function (x) { return hutEntName(x).toLowerCase().indexOf(v) >= 0 || x.short_name.toLowerCase() === v; })[0]; if (e) { hut.sel = e.id; hutPaint(); } };
+    if ($('hutGo')) $('hutGo').onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); this.onchange(); } };
+    var t; if ($('hutWho')) $('hutWho').oninput = function () { var v = this.value.trim(); clearTimeout(t); t = setTimeout(async function () { hut.who = v; hut.whoCon = []; if (v.length > 1) { var r = await sb.from('contact').select('id,full_name').ilike('full_name', '%' + v.replace(/[%_,()]/g, ' ') + '%').limit(20); hut.whoCon = r.data || []; } if (view !== 'colonies') return; var box = $('hutFound'); if (box && v) box.innerHTML = hutFound(); else { hutPaint(); if ($('hutWho')) { $('hutWho').focus(); $('hutWho').setSelectionRange(v.length, v.length); } } }, 200); };
+    if ($('hutWhole')) $('hutWhole').onchange = function () { hut.whole = this.checked; hutPaint(); }; if ($('hutStat')) $('hutStat').onchange = function () { hut.stat = this.value; hutPaint(); }; if ($('hutSort')) $('hutSort').onchange = function () { hut.sort = this.value; hutPaint(); };
+    if ($('hutAdd')) $('hutAdd').onclick = function () { hut.efm = { role: 'Mother Colony' }; hutPaint(); };
+    if ($('hutAddM')) $('hutAddM').onclick = function () { hut.from = 'colonies'; actNew('HTRM', hut.sel); };
+    if ($('hutRole')) $('hutRole').onclick = async function () { if (hut.staff) { hut.staff = null; hutPaint(); return; } try { hut.staff = { rows: await rpc('colony_staff_list') }; } catch (e) { hut.staff = { err: fail(e) }; } hutPaint(); };
+    main.onclick = async function (ev) { if (view !== 'colonies') return; var a = ev.target.closest('[data-hut-sel],[data-hut-edit],[data-act-open]'); var s = ev.target.closest('[data-hut-staff]');
+      if (s) { try { await rpc('colony_staff_set', { p_user: s.dataset.hutStaff, p_on: s.checked }); } catch (e) { s.checked = !s.checked; if ($('hutStaff')) $('hutStaff').insertAdjacentHTML('beforeend', '<div role="alert" style="color:var(--neg)">' + esc(fail(e)) + '</div>'); } return; }
+      if (!a) return; ev.preventDefault();
+      if (a.dataset.hutSel) { hut.sel = a.dataset.hutSel; hutPaint(); }
+      else if (a.dataset.hutEdit) { var e = hutEnt(a.dataset.hutEdit); hut.efm = Object.assign({ cname: hutEntName(e) }, e); hutPaint(); }
+      else if (a.dataset.actOpen) { hut.from = 'colonies'; actOpenId(a.dataset.actOpen); } }; }
+  // a colony corporation: chosen from Contacts, with its short name and, for a second entity, its mother colony
+  function hutEntForm() { var f = hut.efm, main = $('main'), moms = hutMothers().filter(function (m) { return m.id !== f.id; });
+    var h = '<h2>' + (f.id ? 'Edit ' + esc(f.cname || f.short_name) : 'Add Colony Or Entity') + '</h2><form id="hutEntForm" class="entry" autocomplete="off">' +
+      '<div style="display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end;margin-bottom:10px"><div><label for="ce_find" data-help="The colony corporation as it is in Contacts. Type part of its name and choose it.">Corporation In Contacts</label><input id="ce_find" style="width:300px" placeholder="Type part of the name" value="' + esc(f.cname || '') + '"></div><div id="ce_hits" style="flex:1 1 100%"></div></div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end;margin-bottom:10px"><div><label for="ce_short" data-help="The short name that starts Family Ref, such as Hillridge in Hillridge_012.">Short Name</label><input id="ce_short" maxlength="40" style="width:140px" value="' + esc(f.short_name || '') + '"></div>' +
+      '<div><label for="ce_role">Kind</label><select id="ce_role" style="width:auto">' + ['Mother Colony', 'Second Entity'].map(function (r) { return '<option' + (r === f.role ? ' selected' : '') + '>' + r + '</option>'; }).join('') + '</select></div>' +
+      (f.role === 'Second Entity' ? '<div><label for="ce_mother">Mother Colony</label><select id="ce_mother" style="width:auto"><option value="">Choose</option>' + moms.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === f.mother_id ? ' selected' : '') + '>' + esc(hutEntName(m)) + '</option>'; }).join('') + '</select></div>' : '') +
+      '<div><label for="ce_matter">Matter Number</label><input id="ce_matter" style="width:130px" maxlength="40" value="' + esc(f.matter_number || '') + '"></div><div><label for="ce_town">Town</label><input id="ce_town" style="width:140px" value="' + esc(f.town || '') + '"></div><div><label for="ce_county">County</label><input id="ce_county" style="width:120px" value="' + esc(f.county || '') + '"></div></div>' +
+      '<div style="max-width:700px"><label for="ce_notes">Notes</label><textarea id="ce_notes" rows="3" style="width:100%">' + esc(f.notes || '') + '</textarea></div>' +
+      '<div style="margin-top:12px;display:flex;gap:8px"><button type="submit" class="primary" id="ceSave">Save</button><button type="button" id="ceBack">Cancel</button>' + (f.id ? '<button type="button" id="ceDel">Delete</button>' + histBtn('colony_entity', f.id, f.cname || f.short_name) : '') + '</div><div id="ceErr" role="alert" style="color:var(--neg);margin-top:8px">' + esc(f.err || '') + '</div></form>';
+    main.innerHTML = h; var fm = $('hutEntForm');
+    var keep = function () { f.short_name = $('ce_short').value; f.role = $('ce_role').value; f.mother_id = $('ce_mother') ? $('ce_mother').value : f.mother_id; f.matter_number = $('ce_matter').value; f.town = $('ce_town').value; f.county = $('ce_county').value; f.notes = $('ce_notes').value; };
+    $('ce_role').onchange = function () { keep(); hutEntForm(); };
+    var t; $('ce_find').oninput = function () { var v = this.value.trim(); f.contact_id = null; f.cname = v; clearTimeout(t); t = setTimeout(async function () { if (v.length < 2) { $('ce_hits').innerHTML = ''; return; } var r = await sb.from('contact').select('id,full_name').ilike('full_name', '%' + v.replace(/[%_,()]/g, ' ') + '%').order('full_name').limit(15); if (!$('ce_hits')) return;
+      $('ce_hits').innerHTML = (r.data || []).map(function (c) { return '<button type="button" data-ce-pick="' + esc(c.id) + '" style="margin:2px 6px 2px 0;font-size:13px">' + esc(c.full_name) + '</button>'; }).join('') || '<span class="muted">No contact has that in its name. Add the corporation in Contacts first.</span>'; }, 200); };
+    $('ce_hits').onclick = function (ev) { var b = ev.target.closest('[data-ce-pick]'); if (!b) return; f.contact_id = b.dataset.cePick; f.cname = b.textContent; $('ce_find').value = f.cname; this.innerHTML = '';
+      if (!$('ce_short').value) $('ce_short').value = f.cname.replace(/\b(colony|farms?|incorporated|inc\.?|corporation|corp\.?|ltd\.?)\b/gi, '').replace(/[^A-Za-z0-9 ]/g, '').trim().split(/\s+/)[0] || ''; };
+    $('ceBack').onclick = function () { hut.efm = null; hutPaint(); };
+    fm.onsubmit = async function (ev) { ev.preventDefault(); keep(); if (!f.contact_id) { $('ceErr').textContent = 'Choose the corporation from the names that come up under Corporation In Contacts.'; $('ce_find').focus(); return; }
+      try { var r = await rpc('colony_entity_save', { p: { id: f.id || null, contact_id: f.contact_id, short_name: f.short_name, role: f.role, mother_id: f.mother_id || null, matter_number: f.matter_number, town: f.town, county: f.county, notes: f.notes } }); hut.sel = (r && r.id) || hut.sel; }
+      catch (e) { f.err = fail(e); $('ceErr').textContent = f.err; return; }
+      hut.efm = null; hut.msg = (f.cname || f.short_name) + ' was saved.'; await hutLoad(); hutPaint(); };
+    if ($('ceDel')) $('ceDel').onclick = async function () { if (!await uiConfirm('Take ' + (f.cname || f.short_name) + ' off the list of colonies? The corporation stays in Contacts. A colony with members on its roll, or with second entities under it, cannot be taken off.')) return;
+      var r = await sb.from('colony_entity').delete().eq('id', f.id); if (r.error) { f.err = /foreign key|violates/i.test(r.error.message) ? 'It still has members on its roll or second entities under it, so it was kept.' : fail(r.error); $('ceErr').textContent = f.err; return; } hut.efm = null; hut.msg = (f.cname || f.short_name) + ' was taken off the list.'; await hutLoad(); hutPaint(); }; }
+
+  // ---------- the Actors list and the two screens ----------
+  async function drawActors() { var main = $('main'); if (view !== 'actors' || !main) return; if (!hut.form) main.innerHTML = '<h2>Actors</h2><div class="empty">Loading...</div>'; await hutLoad(); actPaint(); }
+  function actPaint() { var main = $('main'); if (view !== 'actors' || !main) return; if (hut.form) { actForm(); return; }
+    var h = '<h2>Actors</h2><div class="sub">People tied to a matter who are not kept in Contacts: Hutterite members, and others such as a realtor on a real estate matter.</div>';
+    if (hut.msg) { h += '<div class="notice ok" id="actMsg">' + esc(hut.msg) + '</div>'; hut.msg = ''; }
+    if (hut.ok === false) { main.innerHTML = h + '<div class="notice" id="actWhy">' + esc(hut.why) + '</div>'; return; }
+    h += '<div class="toolbar">' + (hutEdit() ? '<button type="button" class="primary" id="actAddM">Add Hutterite Member</button><button type="button" id="actAddO">Add Other Actor</button>' : '') + '<input id="actQ" type="search" placeholder="Search" aria-label="Search" style="width:200px" value="' + esc(hut.aq) + '"><select id="actCode" aria-label="Code" style="width:auto"><option value="">All Codes</option>' +
+      hut.actors.map(function (a) { return a.code; }).concat(ACT_CODES.map(function (c) { return c[0]; })).filter(function (v, i, all) { return all.indexOf(v) === i; }).sort().map(function (c) { var n = ACT_CODES.filter(function (x) { return x[0] === c; })[0]; return '<option value="' + esc(c) + '"' + (c === hut.acode ? ' selected' : '') + '>' + esc(c + (n && n[1] !== c ? ' \u00b7 ' + n[1] : '')) + '</option>'; }).join('') + '</select></div><div id="actList"></div>';
+    main.innerHTML = h; actList();
+    if ($('actAddM')) $('actAddM').onclick = function () { hut.from = 'actors'; actNew('HTRM'); }; if ($('actAddO')) $('actAddO').onclick = function () { hut.from = 'actors'; actNew(''); };
+    var t; $('actQ').oninput = function () { var v = this.value.trim(); clearTimeout(t); t = setTimeout(function () { hut.aq = v; actList(); }, 150); }; $('actCode').onchange = function () { hut.acode = this.value; actList(); };
+    main.onclick = function (ev) { if (view !== 'actors') return; var a = ev.target.closest('[data-act-open]'); if (!a) return; ev.preventDefault(); hut.from = 'actors'; actOpenId(a.dataset.actOpen); }; }
+  function actList() { var box = $('actList'); if (!box) return; var w = hut.aq.toLowerCase().split(/\s+/).filter(Boolean);
+    var rows = hut.actors.filter(function (a) { if (hut.acode && a.code !== hut.acode) return false; var e = hutEnt((hutNow(a.id) || {}).entity_id), t = [hutName(a), a.code, a.description, a.matter_label, hutFamRef(a), e ? hutEntName(e) : '', a.org_rep, a.email].join(' ').toLowerCase(); return w.every(function (x) { return t.indexOf(x) >= 0; }); })
+      .sort(function (x, y) { var p = [x.name_last, x.name_first].join(' ').toLowerCase(), q = [y.name_last, y.name_first].join(' ').toLowerCase(); return p < q ? -1 : p > q ? 1 : (x.dob || '') < (y.dob || '') ? -1 : 1; });
+    if (!rows.length) { box.innerHTML = '<div class="empty" id="actNone">' + (hut.actors.length ? 'Nothing matches. Clear the search or the code to see all ' + hut.actors.length + '.' : 'No actors are recorded here yet.') + '</div>'; return; }
+    box.innerHTML = '<table id="actTable"><thead><tr><th>Name</th><th>Code</th><th>Colony Or Regarding</th><th>Family Ref</th><th>DOB</th><th>Status</th></tr></thead><tbody>' + rows.slice(0, 500).map(function (a) { var e = hutEnt((hutNow(a.id) || {}).entity_id);
+      return '<tr><td><a href="#" data-act-open="' + esc(a.id) + '">' + esc(hutName(a)) + '</a>' + (a.contact_id ? ' <span title="Also in Contacts">\u{1F517}</span>' : '') + '</td><td>' + esc(a.code) + '</td><td>' + esc(e ? hutEntName(e) : a.matter_label || '') + '</td><td>' + esc(hutFamRef(a)) + '</td><td style="white-space:nowrap">' + fmtDate(a.dob) + '</td><td>' + esc(a.status || '') + '</td></tr>'; }).join('') + '</tbody></table>' +
+      '<div class="muted" id="actSum" style="margin-top:8px">' + rows.length + (rows.length === 1 ? ' actor.' : ' actors.') + (rows.length > 500 ? ' The first 500 are shown; search to narrow the list.' : '') + '</div>'; }
+  function actNew(code, entId) { hut.form = { code: code, colony_id: entId || '', mother_colony_id: entId ? ((hutEnt(entId) || {}).mother_id || entId) : '', status: code === 'HTRM' ? 'On Colony' : null, ackn: [], fresh: true }; if (view !== 'actors') setView('actors'); else actPaint(); $('main').scrollTop = 0; }
+  async function actOpenId(id) { var a = hut.actors.filter(function (x) { return x.id === id; })[0]; if (!a) return; var f = Object.assign({}, a), now = hutNow(id);
+    f.was = a.updated_at; f.colony_id = now ? now.entity_id : ''; f.was_colony = f.colony_id; f.member_type = a.member_type == null ? '' : String(a.member_type); f.ackn = []; f.hist = hut.mem.filter(function (m) { return m.actor_id === id; });
+    hut.form = f; if (view !== 'actors') setView('actors'); else actPaint(); $('main').scrollTop = 0;
+    var r = await sb.from('actor_ackn').select('*').eq('actor_id', id).order('sort_order'); if (hut.form === f && !r.error) { f.ackn = r.data || []; if (view === 'actors') actPaint(); }
+    if (a.matter_id && !a.matter_label) { try { var m = await rpc('actor_matter_find', { p_q: '', p_ids: [a.matter_id] }); if (m[0] && hut.form === f) { f.matter_label = m[0].number + ' ' + m[0].description; if (view === 'actors') actPaint(); } } catch (e) { } } }
+  function actBox(f, k) { var d = ACT_F[k], id = 'act_' + k, v = f[k], t = d[1], lab = '<label for="' + id + '">' + esc(d[0]) + '</label>', at = ' id="' + id + '" data-act-f="' + k + '"', val = esc(v == null ? '' : v);
+    if (t === 'area') return '<div style="flex:1 1 100%;max-width:900px">' + lab + '<textarea' + at + ' rows="' + d[2] + '" style="width:100%">' + val + '</textarea></div>';
+    if (t === 'chk') return '<label class="inline" style="font-weight:400"><input type="checkbox"' + at + ' style="width:auto"' + (v ? ' checked' : '') + '> ' + esc(d[0]) + '</label>';
+    if (t === 'yn' || t === 'sel') return '<div>' + lab + '<select' + at + ' style="width:auto"><option value=""></option>' + (t === 'yn' ? [['true', 'Yes'], ['false', 'No']] : pasOpts(d[3])).map(function (o) { return '<option value="' + esc(o[0]) + '"' + (v != null && String(v) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>';
+    if (t === 'date') return '<div>' + lab + '<input type="date"' + at + ' style="width:auto" value="' + val + '"></div>';
+    return '<div>' + lab + '<input' + at + (t === 'num' ? ' inputmode="numeric" style="width:' + d[2] + 'px;text-align:right"' : ' style="width:' + d[2] + 'px"') + ' autocomplete="off" value="' + val + '"></div>'; }
+  function actFigures(f) { var a = { dob: f.dob, dod: f.dod, baptized: f.baptized, gender: f.gender }, e = hutEnt(f.colony_id), age = hutAge(a), ref = e && f.family_number !== '' && f.family_number != null ? e.short_name + '_' + String(f.family_number).padStart(3, '0') : '';
+    return [age !== '' ? 'Age: ' + age + ' Yrs' : '', 'Voting: ' + (hutVoting(a) ? 'Yes' : 'No'), ref ? 'Family Ref: ' + ref : ''].filter(Boolean).join(' \u00b7 '); }
+  function actForm() { var f = hut.form, main = $('main'), can = hutEdit(), mem = f.code === 'HTRM', keep = main.scrollTop, on = document.activeElement && main.contains(document.activeElement) ? document.activeElement.id : '';
+    var row = function (x) { return x ? '<div style="display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end;margin-bottom:10px">' + x + '</div>' : ''; }, head = function (t) { return '<h3 style="margin:18px 0 8px;font-size:15px">' + esc(t) + '</h3>'; };
+    var ents = hut.ents.slice().sort(function (x, y) { return x.role !== y.role ? (x.role === 'Mother Colony' ? -1 : 1) : hutEntName(x) < hutEntName(y) ? -1 : 1; }), moms = hutMothers();
+    var opts = function (list, cur) { return list.map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === cur ? ' selected' : '') + '>' + esc(hutEntName(e)) + '</option>'; }).join(''); };
+    var h = '<h2>' + (f.id ? esc(hutName(f) || 'Actor') : mem ? 'Add Hutterite Member' : 'Add Other Actor') + ' <span class="muted" style="font-weight:400;font-size:15px">' + esc(mem ? 'Hutterite Member' : (f.code || 'Other Actor')) + '</span></h2><form id="actForm" class="entry" autocomplete="off"><fieldset style="border:0;margin:0;padding:0;min-width:0"' + (can ? '' : ' disabled') + '>';
+    if (mem) h += row('<div><label for="act_colony_id" data-help="The corporation whose roll the member is on now: the mother colony, or a second entity on the same grounds. Changing it closes the old roll on the day given and starts the new one, so the history stays.">Entity</label><select id="act_colony_id" data-act-f="colony_id" style="width:auto;max-width:300px"><option value="">Not On A Roll</option>' + opts(ents, f.colony_id) + '</select></div>' +
+      (f.id && f.colony_id !== (f.was_colony || '') ? '<div><label for="act_moved_on">Moved On</label><input type="date" id="act_moved_on" data-act-f="moved_on" style="width:auto" value="' + esc(f.moved_on || '') + '"></div>' : '') +
+      '<div><label for="act_mother_colony_id" data-help="The mother colony of the congregation the member belongs to.">Mother Colony</label><select id="act_mother_colony_id" data-act-f="mother_colony_id" style="width:auto;max-width:300px"><option value=""></option>' + opts(moms, f.mother_colony_id) + '</select></div>');
+    else h += row('<div><label for="act_code" data-help="The Time Matters class code, such as RLTR for a realtor or BENF for a beneficiary.">Code</label><input id="act_code" data-act-f="code" list="act_codeL" maxlength="6" style="width:90px;text-transform:uppercase" value="' + esc(f.code || '') + '"><datalist id="act_codeL">' + ACT_CODES.filter(function (c) { return c[0] !== 'HTRM'; }).map(function (c) { return '<option value="' + c[0] + '">' + esc(c[1]) + '</option>'; }).join('') + '</datalist></div>' + actBox(f, 'description') + actBox(f, 'nature') + actBox(f, 'staff'));
+    h += row('<div><label for="act_matter_label" data-help="The matter this record is about. Type a matter number or words from its description and choose Find, or leave the words as they are when the matter is not in this database yet.">Regarding</label><input id="act_matter_label" data-act-f="matter_label" style="width:340px" value="' + esc(f.matter_label || '') + '"></div><button type="button" id="actMFind">Find Matter</button>' + (f.matter_id ? '<span class="muted">Linked to the matter.</span> <button type="button" id="actMClear" style="padding:1px 8px;font-size:12px">Unlink</button>' : '') + '<div id="actMHits" style="flex:1 1 100%"></div>');
+    (mem ? ACT_MEMBER : ACT_OTHER).forEach(function (s) { h += head(s[0]) + s[1].map(function (r) { return row(r.map(function (k) { return actBox(f, k); }).join('')); }).join(''); if (mem && s[0] === 'Name') h += '<div class="muted" id="actFig" style="margin:-4px 0 10px">' + esc(actFigures(f)) + '</div>'; });
+    if (mem) h += head('Acknowledgements') + '<div id="actAck">' + f.ackn.map(function (x, i) { return '<div data-act-k="' + i + '" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px"><select id="actKS' + i + '" aria-label="Acknowledgement" style="width:auto">' + COL_ACKN.map(function (s) { return '<option' + (s === x.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select><input type="date" id="actKD' + i + '" aria-label="Date" style="width:auto" value="' + esc(x.on_date || '') + '"><input id="actKN' + i + '" aria-label="Note" placeholder="Note" style="width:260px" value="' + esc(x.note || '') + '"><button type="button" data-act-krm="' + i + '" style="padding:2px 9px;font-size:13px">Remove</button></div>'; }).join('') + '</div><button type="button" id="actKAdd" style="font-size:13px">Add Acknowledgement</button>';
+    h += head('Same Person In Contacts') + row(f.contact_id ? '<a href="#" data-con-go="' + esc(f.contact_id) + '">\u{1F517} ' + esc(hut.names[f.contact_id] || f.cname || 'Contact') + '</a><button type="button" id="actCClear" style="padding:1px 8px;font-size:12px">Unlink</button>' : '<div><label for="act_cfind" data-help="When this person is also in Contacts, such as a colony\u2019s minister or president, link the two so either one finds the other.">Find In Contacts</label><input id="act_cfind" style="width:260px" placeholder="Type part of the name"></div><div id="actCHits" style="flex:1 1 100%"></div>');
+    h += head('Flags And Memo') + row(['is_done', 'notify', 'review', 'is_private'].map(function (k) { return actBox(f, k); }).join('') + actBox(f, 'trigger_code')) + row(actBox(f, 'memo'));
+    if (mem && f.hist && f.hist.length > 1) h += '<details style="margin:6px 0"><summary>Roll History</summary><table><thead><tr><th>Entity</th><th>Joined</th><th>Left</th></tr></thead><tbody>' + f.hist.slice().sort(function (x, y) { return (x.joined_on || '') < (y.joined_on || '') ? -1 : 1; }).map(function (m) { return '<tr><td>' + esc(hutEntName(hutEnt(m.entity_id))) + '</td><td>' + fmtDate(m.joined_on) + '</td><td>' + fmtDate(m.left_on) + '</td></tr>'; }).join('') + '</tbody></table></details>';
+    h += '</fieldset><div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">' + (can ? '<button type="submit" class="primary" id="actSave">Save</button>' : '') + '<button type="button" id="actBack">' + (can ? 'Cancel' : 'Back') + '</button>' + (f.id && can ? '<button type="button" id="actDel">Delete</button>' : '') + (f.id ? histBtn('actor', f.id, hutName(f)) : '') + '</div><div id="actErr" role="alert" style="color:var(--neg);margin-top:8px">' + esc(f.err || '') + '</div>' +
+      '<div class="muted" style="margin-top:6px;font-size:12px">Social Security numbers are not kept here yet. They will have their own protected place.</div></form>';
+    main.innerHTML = h; main.scrollTop = keep; if (on && $(on)) $(on).focus(); actWire(); }
+  function actWire() { var f = hut.form, fm = $('actForm'); if (!f || !fm) return; var dirty = function () { f.dirty = true; f.err = ''; if ($('actErr')) $('actErr').textContent = ''; };
+    var back = async function () { if (hutEdit() && f.dirty && !await uiConfirm('Leave without saving? What you changed on this record will be lost.')) return; hut.form = null; if (hut.from === 'colonies') { hut.from = ''; setView('colonies'); } else actPaint(); };
+    $('actBack').onclick = back;
+    var read = function (ev) { var i = ev.target; if (!i || hut.form !== f || !hutEdit()) return; var kr = i.closest('[data-act-k]');
+      if (kr) { var x = f.ackn[Number(kr.dataset.actK)]; if (!x) return; var n = Number(kr.dataset.actK); x.status = $('actKS' + n).value; x.on_date = $('actKD' + n).value; x.note = $('actKN' + n).value; dirty(); return; }
+      var k = i.dataset.actF; if (!k) return; var v = i.type === 'checkbox' ? i.checked : i.value; if (ACT_F[k] && ACT_F[k][1] === 'yn') v = v === '' ? null : v === 'true'; if ((f[k] == null ? '' : f[k]) === (v == null ? '' : v)) return; f[k] = v; dirty();
+      if (k === 'matter_label' && f.matter_id && ev.type === 'change') { f.matter_id = null; actPaint(); return; }
+      if (k === 'colony_id') { var e = hutEnt(v); if (e && !f.mother_colony_id) f.mother_colony_id = e.mother_id || e.id; actPaint(); return; }
+      if ($('actFig')) $('actFig').textContent = actFigures(f); };
+    fm.oninput = read; fm.onchange = read;
+    fm.onclick = async function (ev) { var b = ev.target.closest('[data-act-krm],[data-act-cpick],[data-act-mpick]'); if (!b) return;
+      if (b.dataset.actKrm != null) { f.ackn.splice(Number(b.dataset.actKrm), 1); dirty(); actPaint(); }
+      else if (b.dataset.actCpick) { f.contact_id = b.dataset.actCpick; f.cname = b.textContent; hut.names[f.contact_id] = f.cname; dirty(); actPaint(); }
+      else if (b.dataset.actMpick) { f.matter_id = b.dataset.actMpick; f.matter_label = b.dataset.label; dirty(); actPaint(); } };
+    if ($('actKAdd')) $('actKAdd').onclick = function () { f.ackn.push({ status: 'Requested', on_date: new Date().toISOString().slice(0, 10) }); dirty(); actPaint(); };
+    if ($('actCClear')) $('actCClear').onclick = function () { f.contact_id = null; dirty(); actPaint(); };
+    if ($('actMClear')) $('actMClear').onclick = function () { f.matter_id = null; dirty(); actPaint(); };
+    if ($('actMFind')) $('actMFind').onclick = async function () { var q = ($('act_matter_label').value || '').trim(); if (!q) { $('actMHits').innerHTML = '<span class="muted">Type a matter number or part of its description first.</span>'; return; }
+      try { var r = await rpc('actor_matter_find', { p_q: q.split(/\s+/)[0] }); $('actMHits').innerHTML = r.map(function (m) { var l = m.number + ' ' + m.description; return '<button type="button" data-act-mpick="' + esc(m.id) + '" data-label="' + esc(l) + '" style="margin:2px 6px 2px 0;font-size:13px">' + esc(l + (m.client ? ' \u00b7 ' + m.client : '')) + '</button>'; }).join('') || '<span class="muted">No matter in this database matches. The words typed are kept as they are.</span>'; }
+      catch (e) { $('actMHits').textContent = fail(e); } };
+    var t; if ($('act_cfind')) $('act_cfind').oninput = function () { var v = this.value.trim(); clearTimeout(t); t = setTimeout(async function () { if (!$('actCHits')) return; if (v.length < 2) { $('actCHits').innerHTML = ''; return; } var r = await sb.from('contact').select('id,full_name').ilike('full_name', '%' + v.replace(/[%_,()]/g, ' ') + '%').order('full_name').limit(15); if (!$('actCHits')) return;
+      $('actCHits').innerHTML = (r.data || []).map(function (c) { return '<button type="button" data-act-cpick="' + esc(c.id) + '" style="margin:2px 6px 2px 0;font-size:13px">' + esc(c.full_name) + '</button>'; }).join('') || '<span class="muted">No contact has that in its name.</span>'; }, 200); };
+    fm.onsubmit = function (ev) { ev.preventDefault(); actSave(f); };
+    if ($('actDel')) $('actDel').onclick = async function () { if (!await uiConfirm('Delete ' + (hutName(f) || 'this actor') + '? The record, its roll history and its acknowledgements are removed. This cannot be undone.')) return; var r = await sb.from('actor').delete().eq('id', f.id); if (r.error) { f.err = fail(r.error); $('actErr').textContent = f.err; return; } hut.form = null; hut.msg = (hutName(f) || 'The record') + ' was deleted.'; await hutLoad(); if (hut.from === 'colonies') { hut.from = ''; setView('colonies'); } else actPaint(); }; }
+  async function actSave(f) { if (f.busy) return; var o = { id: f.id || null, was: f.was || null, code: String(f.code || '').trim().toUpperCase() };
+    Object.keys(ACT_F).forEach(function (k) { var v = f[k]; if (typeof v === 'string') v = v.replace(/\s+/g, ' ').trim(); if (k === 'memo' && typeof f[k] === 'string') v = f[k].trim(); o[k] = v === '' || v === undefined ? null : v; });
+    ['matter_id', 'matter_label', 'contact_id', 'mother_colony_id'].forEach(function (k) { o[k] = f[k] || null; });
+    if (o.member_type != null) o.member_type = Number(o.member_type);
+    if (o.family_number != null) { var n = Number(String(o.family_number).replace(/,/g, '')); if (!/^\d+$/.test(String(o.family_number).replace(/,/g, '')) || n > 99999) { f.err = 'Family needs to be a whole number.'; $('actErr').textContent = f.err; if ($('act_family_number')) $('act_family_number').focus(); return; } o.family_number = n; }
+    if (o.addr_state && o.addr_state.length === 2) o.addr_state = o.addr_state.toUpperCase();
+    if (!o.code) { f.err = 'Give the class code, such as RLTR.'; $('actErr').textContent = f.err; if ($('act_code')) $('act_code').focus(); return; }
+    if (o.code === 'HTRM') { o.colony_id = f.colony_id || null; if (f.id && (f.colony_id || '') !== (f.was_colony || '')) o.moved_on = f.moved_on || null; if (!f.id && !o.colony_id) { f.err = 'Choose the Entity whose roll this member is on.'; $('actErr').textContent = f.err; $('act_colony_id').focus(); return; } o.ackn = f.ackn.map(function (x) { return { id: x.id || null, status: x.status, on_date: x.on_date || null, note: x.note || null }; }); }
+    f.busy = true; $('actSave').disabled = true; var r;
+    try { r = await rpc('actor_save', { p: o }); } catch (e) { f.busy = false; f.err = fail(e); if (hut.form === f && $('actErr')) { $('actErr').textContent = f.err; $('actSave').disabled = false; } return; }
+    f.busy = false; if (hut.form === f) hut.form = null; hut.msg = (hutName(o) || 'The record') + ' was saved.'; await hutLoad(); if (hut.from === 'colonies') { hut.from = ''; if (o.colony_id) hut.sel = o.colony_id; setView('colonies'); } else if (view === 'actors') actPaint(); }
 
   // ---------- LEAP lookup: reads LEAP Desktop's own matter and contact lists from this computer. Nothing is sent anywhere
   // until the user chooses an Ultimate Client or matters to add; then only those are saved. ----------
@@ -3224,6 +3451,8 @@ def convert(text, opts_json='{}'):
     if (v === 'connections' || v === 'downloads') drawConnections(); else if (conn.timer && !conn.pending) connStop();
     if (v === 'inventory') invLoad();
     if (v === 'deals') drawDeals();
+    if (v === 'colonies') drawColonies();
+    if (v === 'actors') drawActors();
     if (v === 'family') drawFamily();
     if (v === 'taxplan') drawTaxPlan();
     if (v === 'linked') drawLinked();
@@ -3807,7 +4036,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '450';
+  var APP_VERSION = '451';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -7570,9 +7799,10 @@ def convert(text, opts_json='{}'):
       ['sync.banks', 'Bank Connections and Downloads', 'The Download and Connections tabs and the download box on each account. Also off when Individual Transactions is off.'],
       ['sync.hotdocs', 'Import From HotDocs', 'The Import From HotDocs button on the Client & Household page.'],
       ['sync.leap', 'Sync With LEAP', 'The Add From LEAP button on the Client & Household page.']]],
+    ['colonies', 'Colonies & Actors', 'The Colonies and Actors pages under Contacts, for Hutterite members and other people tied to a matter who are not kept in Contacts. Only owners and people given the Colony role see them. Records stay when this is off.', []],
     ['ask', 'Ask Claude', 'The Ask Claude button.', []]];
   var FEAT_ALL = []; FEATS.forEach(function (g) { FEAT_ALL.push(g[0]); g[3].forEach(function (c) { FEAT_ALL.push(c[0]); }); });
-  var FEAT_VIEWS = { 'entities.tab': ['entities'], 'contacts.tab': ['contacts'], 'scheduled.tab': ['scheduled'], 'scheduled.bills': ['bills'], txns: ['scheduled', 'bills', 'taxplan'], 'txns.income': ['report'], 'txns.review': ['review'], 'sync.banks': ['connections', 'downloads'], 'planning.inventory': ['inventory'], 'planning.tax': ['taxplan'], deals: ['deals'], 'investments.list': ['seclist'] };
+  var FEAT_VIEWS = { 'entities.tab': ['entities'], 'contacts.tab': ['contacts'], 'scheduled.tab': ['scheduled'], 'scheduled.bills': ['bills'], txns: ['scheduled', 'bills', 'taxplan'], 'txns.income': ['report'], 'txns.review': ['review'], 'sync.banks': ['connections', 'downloads'], 'planning.inventory': ['inventory'], 'planning.tax': ['taxplan'], deals: ['deals'], colonies: ['colonies', 'actors'], 'investments.list': ['seclist'] };
   var feat = { off: {}, role: null, ready: false, missing: false, shut: {} };
   var FEAT_OLD = { 'txns.connections': 'sync.banks', 'contacts.leap': 'sync.leap', 'planning.hotdocs': 'sync.hotdocs' };   // where a switch saved under an earlier name lives now
   var FEAT_NEEDS = { 'sync.banks': 'txns', 'planning.tax': 'txns' };   // a part that cannot work while another group is off
@@ -7586,7 +7816,7 @@ def convert(text, opts_json='{}'):
     return gone;
   }
   async function featLoad() {
-    try { var r = await rpc('app_features'); if (Array.isArray(r)) r = r[0]; feat.off = featMoved(r && r.off); feat.role = r && r.role; feat.ready = true; feat.missing = false; try { dbPaint(); } catch (e0) {} try { devPaint(); } catch (e1) {} }
+    try { var r = await rpc('app_features'); if (Array.isArray(r)) r = r[0]; feat.off = featMoved(r && r.off); feat.role = r && r.role; feat.ready = true; feat.missing = false; try { dbPaint(); } catch (e0) {} try { hutMenu(); } catch (e3) {} try { devPaint(); } catch (e1) {} }
     catch (e) { feat.off = {}; feat.ready = false; feat.missing = /schema cache|Could not find the function/i.test(fail(e)); }
     featApply();
   }

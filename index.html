@@ -5377,7 +5377,7 @@ def convert(text, opts_json='{}'):
     if ($('cnCheck')) $('cnCheck').onclick = function () { connPoll(true); };
     if ($('cnStop')) $('cnStop').onclick = function () { connStop(); conn.msg = ''; connPaint(); };
     if ($('cnGet')) $('cnGet').onclick = connDownload;
-    [].slice.call(main.querySelectorAll('[data-dl-open]')).forEach(function (b2) { b2.onclick = function () { openAccount(b2.dataset.dlOpen); }; });
+    [].slice.call(main.querySelectorAll('[data-dl-open]')).forEach(function (b2) { b2.onclick = function () { openAccount(b2.dataset.dlOpen); }; }); if (main.querySelector('[data-dl-open]')) { dlOpenTidy(); dlCounts(); }
   }
   // the top of the Download page: accounts with downloads waiting for review, and importing a file
   function dlWaiting() { var c = (dl && dl.counts) || {}; return accounts.filter(function (a) { return Number(c[a.id]) > 0; }).sort(function (x, y) { return x.name.localeCompare(y.name); }); }
@@ -5528,7 +5528,9 @@ def convert(text, opts_json='{}'):
     [].slice.call(box.querySelectorAll('[data-dli]')).forEach(function (b) { b.onclick = function () { var id = b.dataset.id; if (b.dataset.dli === 'accept') accept([id]); else if (b.dataset.dli === 'del') remove([id]); else if (b.dataset.dli === 'unmatch') change(id, { unmatch: true }); }; });
     stickLayout();
   }
-  async function dlCounts() { try { var r = await rpc('download_counts'); if (!Array.isArray(r)) r = r ? [r] : []; var m = {}; r.forEach(function (x) { m[x.account_id] = Number(x.waiting); }); if (JSON.stringify(m) !== JSON.stringify(dl.counts)) { dl.counts = m; drawSidebar(); dlNavPaint(); } } catch (e) { /* the step has not been run: no counts */ } }
+  // Open This Account on a download result shows only while that account still has downloads waiting: once they are all accepted or deleted it goes away.
+  function dlOpenTidy() { if (!dl.countsOk) return; [].slice.call(document.querySelectorAll('[data-dl-open]')).forEach(function (b) { b.hidden = !dl.counts[b.dataset.dlOpen]; }); }
+  async function dlCounts() { try { var r = await rpc('download_counts'); if (!Array.isArray(r)) r = r ? [r] : []; var m = {}; r.forEach(function (x) { m[x.account_id] = Number(x.waiting); }); dl.countsOk = true; if (JSON.stringify(m) !== JSON.stringify(dl.counts)) { dl.counts = m; drawSidebar(); dlNavPaint(); } dlOpenTidy(); } catch (e) { /* the step has not been run: no counts */ } }
   var DL_NEEDS = 'Downloaded transactions need the Downloaded Transactions database step, which has not been run yet.';
   function dlMissing(e) { return /schema cache|Could not find the function/i.test(fail(e)); }
   function dlDecode(x) { return String(x || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim(); }
@@ -5648,7 +5650,7 @@ def convert(text, opts_json='{}'):
           notes.push('<div><strong>' + esc(acct ? acct.name : p.file) + ':</strong> ' + Number(r.added) + (Number(r.added) === 1 ? ' transaction' : ' transactions') + ' added to the review list' + (Number(r.already_seen) ? ', ' + Number(r.already_seen) + ' already downloaded and skipped' : '') + '.' + (acct && acct.id !== a.id && Number(r.waiting) ? ' <button type="button" data-dl-open="' + esc(acct.id) + '" style="padding:1px 8px;font-size:13px">Open This Account</button>' : '') + '</div>'); }
         catch (e) { bad = dlMissing(e) ? DL_NEEDS : esc(p.file) + ': ' + esc(fail(e)); break; } }
       dl.pend = null; dl.msg = (notes.length ? '<div class="notice ok" id="dlMsg">' + notes.join('') + '</div>' : '') + (bad ? '<div class="notice">' + bad + '</div>' : ''); await dlLoad(); };
-    [].slice.call(box.querySelectorAll('[data-dl-open]')).forEach(function (b2) { b2.onclick = function () { openAccount(b2.dataset.dlOpen); }; });
+    [].slice.call(box.querySelectorAll('[data-dl-open]')).forEach(function (b2) { b2.onclick = function () { openAccount(b2.dataset.dlOpen); }; }); dlOpenTidy();
     if (!rows.length) return;
     var after = async function (note) { dl.msg = note ? '<div class="notice ok" id="dlMsg">' + note + '</div>' : ''; await refreshAfterChange(); };
     var accept = async function (ids) { if (!ids.length) return;

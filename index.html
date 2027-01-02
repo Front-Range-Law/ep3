@@ -4225,7 +4225,7 @@ def convert(text, opts_json='{}'):
     document.addEventListener('mousedown', hide, true); window.addEventListener('scroll', hide, true);
   })();
   // ---------- update notice: version.js sits beside this file and is rewritten whenever a newer app file is delivered ----------
-  var APP_VERSION = '463';
+  var APP_VERSION = '464';
   (function () { var e = document.getElementById('appVer'); if (e) e.textContent = 'Version ' + APP_VERSION; })();
   (function () {
     window.__faLatest = function (v) { if (!v || !(Number(v) > Number(APP_VERSION)) || document.getElementById('updBar')) return; var b = document.createElement('div'); b.id = 'updBar'; b.setAttribute('role', 'status');
@@ -4728,7 +4728,7 @@ def convert(text, opts_json='{}'):
     if (veh.ok) { var g = await sb.from('tag').select('id,name,is_hidden').order('name'); if (!current || current.id !== a.id || !$('vehBox')) return; veh.tags = g.error ? [] : g.data || []; }
     drawVehicle();
   }
-  function vehShow(f, v) { if (v == null || v === '') return ''; if (f[3] === 'date') return fmtDate(String(v).slice(0, 10)); if (f[3] === 'num') return Number(v).toLocaleString('en-US'); return String(v); }
+  function vehShow(f, v) { if (v == null || v === '') return ''; if (f[3] === 'date') return fmtDate(String(v).slice(0, 10)); if (f[3] === 'num') return vlMiles(v); return String(v); }
   // a registration that has run out, or runs out within 30 days, is called out
   function vehRegFlag(d) { if (!d) return ''; var left = Math.round((new Date(String(d).slice(0, 10) + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000);
     return left < 0 ? ' <strong style="color:var(--neg)">Expired</strong>' : left <= 30 ? ' <strong style="color:var(--neg)">Expires in ' + left + (left === 1 ? ' Day' : ' Days') + '</strong>' : ''; }
@@ -4747,7 +4747,7 @@ def convert(text, opts_json='{}'):
     box.innerHTML = '<form class="entry" id="vehForm" autocomplete="off"><h4>Vehicle Details</h4>' + acctLabelBox(a, 'vehLabel', 'margin:0 0 4px;max-width:420px') + '<div style="margin:0 0 10px"><button type="button" id="vehLabelFrom" style="padding:2px 10px;font-size:13px" data-help="Fills the Account Label from the Year, Manufacturer and Model boxes below, so they are typed once. Nothing is renamed until you save.">Use Year, Manufacturer and Model as the Label</button></div>' + '<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px 14px">' + VEH_F.map(function (f) {
         var id = 'veh_' + f[0], v = row[f[0]] == null ? '' : String(row[f[0]]), span = 'grid-column:span ' + f[2];
         var input = f[3] === 'area' ? '<textarea id="' + id + '" rows="2" style="width:100%">' + esc(v) + '</textarea>'
-          : '<input id="' + id + '" type="' + (f[3] === 'date' ? 'date' : 'text') + '"' + (f[3] === 'int' || f[3] === 'num' ? ' inputmode="numeric"' : '') + ' value="' + esc(f[3] === 'date' ? v.slice(0, 10) : v) + '" style="width:100%"' + (f[0] === 'vin' ? ' maxlength="17" spellcheck="false"' : '') + '>';
+          : '<input id="' + id + '" type="' + (f[3] === 'date' ? 'date' : 'text') + '"' + (f[3] === 'int' || f[3] === 'num' ? ' inputmode="numeric"' : '') + (f[3] === 'num' ? ' class="vl-mi"' : '') + ' value="' + esc(f[3] === 'date' ? v.slice(0, 10) : f[3] === 'num' && v ? vlMiles(v) : v) + '" style="width:100%"' + (f[0] === 'vin' ? ' maxlength="17" spellcheck="false"' : '') + '>';
         return '<div style="' + span + ';min-width:0"><label for="' + id + '"' + (VEH_HELP[f[0]] ? ' data-help="' + esc(VEH_HELP[f[0]]) + '"' : '') + '>' + esc(f[1]) + '</label>' + input + (f[0] === 'title_address' ? '<div class="muted" id="vehAddrMsg" style="font-size:13px;margin-top:2px"></div>' : '') + '</div>'; }).join('') +
       (!veh.row || 'tag_id' in veh.row ? '<div style="grid-column:span 6;min-width:0"><label for="vehTag" data-help="Put on purchases entered from this vehicle\u2019s log, such as Log Gas, beside the category. Transactions already in the books keep the tags they have.">Tag</label><select id="vehTag" aria-label="Tag" style="width:100%"><option value="">No Tag</option>' + (veh.tags || []).filter(function (t) { return !t.is_hidden || t.id === row.tag_id; }).map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === row.tag_id ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select></div>' : '') + '</div>' +
       '<div class="actions"><button type="submit" class="primary">Save</button><button type="button" id="vehNo">Cancel</button>' + (veh.row ? '<button type="button" class="danger" id="vehDel">Remove Vehicle Details</button>' : '') + '<span class="error" id="vehErr" style="margin:0"></span></div></form>';
@@ -4759,7 +4759,7 @@ def convert(text, opts_json='{}'):
     $('vehForm').onsubmit = async function (ev) { ev.preventDefault(); if (!(await acctLabelSave(a, 'vehLabel', $('vehErr')))) return; var o = {}, bad = '';
       VEH_F.forEach(function (f) { var t = $('veh_' + f[0]).value.trim(); if (!t) { o[f[0]] = null; return; }
         if (f[3] === 'int') { if (!/^\d{4}$/.test(t)) bad = 'Year has to be four digits.'; o[f[0]] = Number(t); }
-        else if (f[3] === 'num') { var nv = Number(t.replace(/[,\s]/g, '')); if (isNaN(nv) || nv < 0) bad = 'Odometer has to be a number.'; o[f[0]] = nv; }
+        else if (f[3] === 'num') { var nv = Math.floor(Number(t.replace(/[,\s]/g, ''))); if (isNaN(nv) || nv < 0) bad = 'Odometer has to be a number.'; o[f[0]] = nv; }
         else o[f[0]] = f[0] === 'vin' ? t.toUpperCase() : t; });
       if (!bad && $('vehTag') && !$('vehTag')._taSettle()) bad = 'No one tag matches ' + $('vehTag')._ta.value.trim() + '. Choose it from the list, or empty the box.'; if (bad) { $('vehErr').textContent = bad; return; }
       if ($('vehTag') && ($('vehTag').value || (veh.row && veh.row.tag_id))) o.tag_id = $('vehTag').value || null;
@@ -4777,7 +4777,14 @@ def convert(text, opts_json='{}'):
   function vlOn() { return !featOff('property.vehlog'); }
   function vlEdit() { return feat.role === 'owner' || feat.role === 'editor'; }
   function vlCars(keep) { return accounts.filter(function (a) { return a.kind === 'asset' && a.subtype === 'vehicle' && ((!a.is_closed && !a.is_hidden) || a.id === keep); }).sort(function (a, b) { return a.name.localeCompare(b.name); }); }
-  function vlMiles(n) { return Number(n).toLocaleString('en-US', { maximumFractionDigits: 1 }); }
+  // miles are whole numbers with commas, 48,210, wherever they are shown or typed
+  function vlMiles(n) { return Math.floor(Number(n)).toLocaleString('en-US'); }
+  function vlOdoVal(v) { var n = vlVal(v); return n == null || n !== n ? n : Math.floor(n); }
+  // An odometer box (class vl-mi) puts the commas in as it is typed and keeps the cursor where it was. Tenths are dropped when the box is left. Anything that is not a number is left as typed.
+  (function () { var num = /^[\d,\s]*(\.\d*)?$/, mine = function (t) { return t && t.classList && t.classList.contains('vl-mi') && num.test(t.value); };
+    document.addEventListener('input', function (ev) { var t = ev.target; if (!mine(t) || ev.isComposing) return; var at = t.selectionStart, left = t.value.slice(0, at).replace(/[^\d.]/g, '').length, p = t.value.split('.'), w = p[0].replace(/\D/g, '').replace(/^0+(?=\d)/, ''), v = w.replace(/\B(?=(\d{3})+$)/g, ',') + (p.length > 1 ? '.' + p[1] : ''); if (v === t.value) return;
+      t.value = v; if (document.activeElement !== t) return; var i = 0; while (i < v.length && left > 0) { if (v[i] !== ',') left--; i++; } t.setSelectionRange(i, i); }, true);
+    document.addEventListener('change', function (ev) { var t = ev.target; if (mine(t) && /\d/.test(t.value)) t.value = vlMiles(t.value.replace(/[,\s]/g, '')); }, true); })();
   function vlNum(n, d) { return n == null || n === '' ? '' : Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); }
   function vlDay(d) { return String(d || '').slice(0, 10); }
   // reads a number box: null when it is empty, NaN when it is not a number above zero
@@ -4951,7 +4958,7 @@ def convert(text, opts_json='{}'):
       f('vlDate', 'Date', box('vlDate', vlDay(e.log_date) || today(), ' type="date" required')) + f('vlType', 'Type', '<select id="vlType" style="width:100%">' + VL_KINDS.map(function (k) { return opt(k, k, k === e.kind); }).join('') + '</select>') +
       f('vlGal', 'Gallons', box('vlGal', e.gallons, ' class="num vl-qty" inputmode="decimal"'), 0, '', 'vl-gas') + f('vlPrice', 'Price Per Gallon', box('vlPrice', e.price_entered, ' class="num" inputmode="decimal"' + (!isNew && e.price_per_gallon != null ? ' placeholder="' + esc(vlNum(e.price_per_gallon, 3)) + '"' : '')), 0, 'When the photo does not show it, it is worked out from the total and the gallons.', 'vl-gas') +
       f('vlCost', tied ? 'Cost For This Vehicle' : '<span id="vlCostL"></span>', box('vlCost', tied ? e.cost_entered : e.cost, ' class="num" inputmode="decimal"' + (tied ? ' placeholder="' + esc(money(e.txn_cost)) + '"' : '')), 0, tied ? 'Leave it empty when the whole transaction was for this vehicle. Enter an amount when only part of it was.' : '') +
-      f('vlOdo', 'Miles', box('vlOdo', e.odometer == null ? '' : vlMiles(e.odometer), ' class="num" inputmode="numeric" placeholder="Odometer"') + '<div class="muted" id="vlOdoWas" style="font-size:13px"></div>') +
+      f('vlOdo', 'Miles', box('vlOdo', e.odometer == null ? '' : vlMiles(e.odometer), ' class="num vl-mi" inputmode="numeric" placeholder="Odometer"') + '<div class="muted" id="vlOdoWas" style="font-size:13px"></div>') +
       '<div class="vl-gas" style="grid-column:1/-1"><label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:0" data-help="Miles per gallon is worked out from one full tank to the next."><input type="checkbox" id="vlFull" style="width:auto"' + (isNew || e.full_tank ? ' checked' : '') + '> Filled The Tank</label></div>' +
       f('vlWho', '<span id="vlWhoL"></span>', box('vlWho', e.vendor, ' list="payees" maxlength="120"'), 1) + f('vlWhat', '<span id="vlWhatL"></span>', '<textarea id="vlWhat" rows="2" maxlength="1000" style="width:100%">' + esc(e.description || '') + '</textarea>', 1) +
       (tied ? '<div class="muted" style="grid-column:1/-1">Paid by the ' + fmtDate(vlDay(e.txn_date)) + ' transaction' + (e.txn_payee ? ' to ' + esc(e.txn_payee) : '') + ' for ' + money(e.txn_cost) + (e.paid_from ? ' in ' + esc(e.paid_from) : '') + '. To change what was paid, change the transaction.</div>'
@@ -4973,7 +4980,7 @@ def convert(text, opts_json='{}'):
     var hint = function () { price(); var t = []; if (gas()) { var g = vlVal($('vlGal').value), p = vlVal($('vlPrice').value), c = vlVal(tied && !$('vlCost').value ? e.txn_cost : $('vlCost').value);
         if (g && p && c && Math.abs(g * p - c) > Math.max(0.05, c * 0.005)) t.push('Gallons times price comes to ' + money(g * p) + ', not ' + money(c) + '. Check the numbers against the pump.'); else if (g && c && !p) t.push('That is ' + vlNum(c / g, 3) + ' a gallon.'); else if (me.price) t.push('The price per gallon is worked out from the total and the gallons.'); }
       $('vlHint').textContent = t.join(' ');
-      var l = vlog.last[$('vlCar').value], o = vlVal($('vlOdo').value), up = l && l.odometer != null && o ? o - Number(l.odometer) : 0;
+      var l = vlog.last[$('vlCar').value], o = vlOdoVal($('vlOdo').value), up = l && l.odometer != null && o ? o - Number(l.odometer) : 0;
       $('vlOdoWas').textContent = l && l.odometer != null ? 'Last: ' + vlMiles(l.odometer) + ' on ' + fmtDate(vlDay(l.odometer_date)) + (isNew && up > 0 ? '. ' + vlMiles(up) + ' miles since then.' : isNew && up < 0 ? '. This is lower, so check it.' : '') : ''; };
     ['input', 'change'].forEach(function (k) { F.addEventListener(k, function (ev) { if (ev.target.id) touched[ev.target.id] = 1; if (ev.target.id === 'vlPrice') me.price = false; if (ev.target.style) ev.target.style.background = ''; if (/^vl(Car|Type|Pay|Tag)$/.test(ev.target.id)) { if (ev.target.id === 'vlCar') { touched.vlTag = 0; carSay(me.dash && $('vlCar').value ? 'When you save, this dashboard is remembered as ' + esc(nameOf($('vlCar').value)) + '.' : ''); } if (ev.target.id === 'vlType' && !touched.catTyped) touched.vlCat = 0; paint(); } else { if (ev.target.id === 'vlCat') touched.catTyped = 1; hint(); } }); });
     var busy = function (b) { $('vlSave').disabled = b; }, say = function (t, bad) { $('vlErr').textContent = t || ''; if (bad) { ($(bad)._ta || $(bad)).focus(); } return false; };
@@ -5020,7 +5027,7 @@ def convert(text, opts_json='{}'):
     F.onsubmit = async function (ev) { ev.preventDefault(); say('');
       if ($('vlPay') && !$('vlPay')._taSettle()) return say('No one account matches ' + $('vlPay')._ta.value.trim() + '. Choose it from the list.', 'vlPay'); if ($('vlTag') && /-/.test($('vlPay').value) && !$('vlTag')._taSettle()) return say('No one tag matches ' + $('vlTag')._ta.value.trim() + '. Choose it from the list, or empty the box.', 'vlTag');
       var g = gas(), v = { id: e.id || null, account_id: $('vlCar').value, kind: $('vlType').value, log_date: $('vlDate').value, txn_id: e.txn_id || null, vendor: tied && $('vlWho').value.trim() === (e.txn_payee || '') ? '' : $('vlWho').value.trim(), description: $('vlWhat').value.trim(), full_tank: g && $('vlFull').checked };
-      var odo = vlVal($('vlOdo').value), cost = vlVal($('vlCost').value), gal = g ? vlVal($('vlGal').value) : null, pr = g && !me.price ? vlVal($('vlPrice').value) : null, pay = $('vlPay') ? $('vlPay').value : 'none', noPay = pay === 'none'; if (noPay) pay = '';
+      var odo = vlOdoVal($('vlOdo').value), cost = vlVal($('vlCost').value), gal = g ? vlVal($('vlGal').value) : null, pr = g && !me.price ? vlVal($('vlPrice').value) : null, pay = $('vlPay') ? $('vlPay').value : 'none', noPay = pay === 'none'; if (noPay) pay = '';
       if (!v.account_id) return say('Choose the vehicle.', 'vlCar'); if (!v.log_date) return say('Enter the date.', 'vlDate'); if (v.log_date > today()) return say('The date is in the future.', 'vlDate');
       if (gal !== gal) return say('Gallons has to be a number.', 'vlGal'); if (pr !== pr) return say('Price Per Gallon has to be a number.', 'vlPrice'); if (cost !== cost) return say((g ? 'Total' : 'Cost') + ' has to be a number.', 'vlCost'); if (odo !== odo) return say('Miles has to be a number.', 'vlOdo');
       if (v.kind === 'Mileage' && odo == null) return say('Enter the miles.', 'vlOdo'); if (cost == null && g && gal && pr && !tied) cost = Math.round(gal * pr * 100) / 100;
@@ -5044,7 +5051,7 @@ def convert(text, opts_json='{}'):
   function vlLike(t) { t = String(t || ''); if (/^\[/.test(t)) return false; return t.split(':').some(function (p, i, all) { p = p.trim(); return (/^(vehicles?|autos?|automobiles?|cars?|trucks?|pickups?)\b/i.test(p) && !/rental/i.test(p)) || (/^(gas|fuel|gasoline|diesel)\b/i.test(p) && all.length === 1); }); }
   function vlGuess(t) { t = String(t || ''); return /\b(gas|fuel|gasoline|diesel)\b/i.test(t) ? 'Gas' : /insur/i.test(t) ? 'Insurance' : /\b(reg|regist|lic|licen)/i.test(t) ? 'Registration' : /\b(maint|main|service|oil|tire|repair)/i.test(t) ? 'Maintenance' : 'Other'; }
   var evl = { rows: null, on: false, had: false };
-  function evlRow(r) { var cars = vlCars(r.account_id), k = r.kind || 'Other', i = function (c, l, v, w, m) { return '<div class="' + (c === 'v-gal' ? 'v-g' : '') + '"><label style="font-size:13px">' + l + '<input class="' + c + ' num' + (c === 'v-gal' ? ' vl-qty' : '') + '" inputmode="' + m + '" value="' + esc(v == null ? '' : v) + '" style="display:block;width:' + w + 'px"></label></div>'; };
+  function evlRow(r) { var cars = vlCars(r.account_id), k = r.kind || 'Other', i = function (c, l, v, w, m) { return '<div class="' + (c === 'v-gal' ? 'v-g' : '') + '"><label style="font-size:13px">' + l + '<input class="' + c + ' num' + (c === 'v-gal' ? ' vl-qty' : c === 'v-odo' ? ' vl-mi' : '') + '" inputmode="' + m + '" value="' + esc(v == null ? '' : v) + '" style="display:block;width:' + w + 'px"></label></div>'; };
     return '<div class="v-row' + (k === 'Gas' ? '' : ' v-nog') + '" data-id="' + esc(r.id || '') + '" data-price="' + esc(r.price_per_gallon == null ? '' : r.price_per_gallon) + '" data-vendor="' + esc(r.vendor || '') + '" style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;margin-top:6px"><div><label style="font-size:13px">Vehicle<select class="v-car" style="display:block;width:220px"><option value="">Not Logged To A Vehicle</option>' + cars.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === r.account_id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></label></div>' +
       '<div><label style="font-size:13px">Type<select class="v-kind" style="display:block;width:130px">' + VL_KINDS.map(function (x) { return '<option' + (x === k ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label></div>' + i('v-odo', 'Miles', r.odometer == null ? '' : vlMiles(r.odometer), 100, 'numeric') + i('v-gal', 'Gallons', r.gallons, 90, 'decimal') +
       '<div class="v-g" style="padding-bottom:7px"><label style="display:flex;gap:6px;align-items:center;font-weight:400;font-size:13px"><input type="checkbox" class="v-full" style="width:auto"' + (r.full_tank || !r.id ? ' checked' : '') + '> Filled The Tank</label></div><div style="flex:1;min-width:180px"><label style="font-size:13px">What Was Done<input class="v-what" maxlength="1000" value="' + esc(r.description || '') + '" style="display:block;width:100%"></label></div>' +
@@ -5062,7 +5069,7 @@ def convert(text, opts_json='{}'):
   // what the form holds: undefined when there is nothing to save, a string when something is wrong
   function evlRead() { if (!evl.rows || !evl.ok || (!evl.on && !evl.had) || !$('eVeh')) return undefined; var out = [], bad = '';
     [].slice.call(document.querySelectorAll('#vRows .v-row')).forEach(function (w) { var q = function (c) { return w.querySelector(c); }, car = q('.v-car').value; if (!car) { if (q('.v-odo').value.trim() || q('.v-gal').value.trim() || q('.v-what').value.trim()) bad = 'Choose the vehicle to log this to, or empty the vehicle boxes.'; return; }
-      var k = q('.v-kind').value, o = vlVal(q('.v-odo').value), g = k === 'Gas' ? vlVal(q('.v-gal').value) : null, c = vlVal(q('.v-cost').value); if (o !== o) bad = 'The vehicle\u2019s miles have to be a number.'; if (g !== g) bad = 'The gallons have to be a number.'; if (c !== c) bad = 'The part of the cost for the vehicle has to be a number.';
+      var k = q('.v-kind').value, o = vlOdoVal(q('.v-odo').value), g = k === 'Gas' ? vlVal(q('.v-gal').value) : null, c = vlVal(q('.v-cost').value); if (o !== o) bad = 'The vehicle\u2019s miles have to be a number.'; if (g !== g) bad = 'The gallons have to be a number.'; if (c !== c) bad = 'The part of the cost for the vehicle has to be a number.';
       var was = evl.rows.filter(function (r) { return r.id === w.dataset.id; })[0]; out.push({ id: w.dataset.id || null, account_id: car, kind: k, odometer: o, gallons: g, price_per_gallon: k === 'Gas' && was && Number(was.gallons) === g ? was.price_per_gallon : null, full_tank: k === 'Gas' && q('.v-full').checked, cost: c, vendor: w.dataset.vendor, description: q('.v-what').value.trim() }); });
     return bad || (out.length || evl.had ? out : undefined); }
   async function evlSave(txnId, rows) { if (rows === undefined || !txnId) return null; try { await rpc('vehicle_log_txn', { p_txn: txnId, p_rows: rows }); return null; } catch (e) { return vlErr(e); } }
@@ -5872,7 +5879,7 @@ def convert(text, opts_json='{}'):
     if ($('cnCheck')) $('cnCheck').onclick = function () { connPoll(true); };
     if ($('cnStop')) $('cnStop').onclick = function () { connStop(); conn.msg = ''; connPaint(); };
     if ($('cnGet')) $('cnGet').onclick = connDownload;
-    [].slice.call(main.querySelectorAll('[data-dl-open]')).forEach(function (b2) { b2.onclick = function () { openAccount(b2.dataset.dlOpen); }; }); if (main.querySelector('[data-dl-open]')) { dlOpenTidy(); dlCounts(); }
+    [].slice.call(main.querySelectorAll('[data-dl-open]')).forEach(function (b2) { b2.onclick = function () { dl.peek = b2.dataset.dlOpen; openAccount(b2.dataset.dlOpen); }; }); if (main.querySelector('[data-dl-open]')) { dlOpenTidy(); dlCounts(); }
   }
   // the top of the Download page: accounts with downloads waiting for review, and importing a file
   function dlWaiting() { var c = (dl && dl.counts) || {}; return accounts.filter(function (a) { return Number(c[a.id]) > 0; }).sort(function (x, y) { return x.name.localeCompare(y.name); }); }
@@ -6093,12 +6100,16 @@ def convert(text, opts_json='{}'):
   }
   async function dlLoad() {
     var a = current; if (!a || !$('dlBox')) return;
-    if (dl.acctId !== a.id) { dl.acctId = a.id; dl.sel = {}; dl.msg = ''; dl.rows = []; if (dl.pend && dl.pend.acct !== a.id) dl.pend = null; }
+    if (dl.acctId !== a.id) { dl.acctId = a.id; if (dl.peek !== a.id) dl.peek = ''; dl.sel = {}; dl.msg = ''; dl.rows = []; if (dl.pend && dl.pend.acct !== a.id) dl.pend = null; }
     try { var rows = await rpc('download_list', { p_account: a.id }); if (!Array.isArray(rows)) rows = rows ? [rows] : []; if (!current || current.id !== a.id) return; dl.rows = rows; dl.missing = false; }
     catch (e) { dl.rows = []; dl.missing = dlMissing(e); if (!dl.missing) dl.msg = '<div class="notice">Could not load the downloaded transactions: ' + esc(fail(e)) + '</div>'; }
     Object.keys(dl.sel).forEach(function (k) { if (!dl.rows.some(function (r) { return r.id === k; })) delete dl.sel[k]; });
     dlPaint(); if (!dl.missing) dlCounts();
   }
+  // the review list opens and closes by its heading. The choice is kept on this device for every account; a button that opens an account to review its downloads shows them that once.
+  function dlFold() { var t = $('dlTog'), a = current; if (!t || !a) return; var hid = function () { return store.get('fa_dlshut') === '1' && dl.peek !== a.id; },
+      show = function () { var s = hid(); $('dlBody').style.display = s ? 'none' : ''; t.firstChild.innerHTML = s ? '&#9656;' : '&#9662;'; t.setAttribute('aria-expanded', s ? 'false' : 'true'); t.title = (s ? 'Show' : 'Hide') + ' the downloaded transactions'; }, flip = function () { var s = hid(); dl.peek = ''; store.set('fa_dlshut', s ? '0' : '1'); show(); stickLayout(); };
+    t.onclick = flip; t.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); flip(); } }; show(); }
   function dlPaint() {
     var box = $('dlBox'), a = current; if (!box || !a) return; var h = dl.msg || '';
     if (dl.pend && dl.pend.acct === a.id) { var fs = dl.pend.files, good = fs.filter(function (f) { return !f.error; });
@@ -6114,7 +6125,7 @@ def convert(text, opts_json='{}'):
     if (dl.missing && (dl.pend || dl.msg)) h += '<div class="notice">' + DL_NEEDS + '</div>';
     var rows = dl.rows || [];
     if (rows.length) { var nSel = rows.filter(function (r) { return dl.sel[r.id]; }).length, nMatch = rows.filter(function (r) { return r.match_line_id; }).length, bb = rows[0].bank_balance, shown = dl.hideM ? rows.filter(function (r) { return !r.match_line_id; }) : rows;
-      h += '<div class="entry" id="dlList" style="padding-bottom:10px"><h4 style="margin-bottom:4px">Downloaded Transactions: ' + rows.length + ' Waiting for Review</h4>' +
+      h += '<div class="entry" id="dlList" style="padding-bottom:10px"><h4 style="margin-bottom:4px"><span id="dlTog" role="button" tabindex="0" aria-controls="dlBody" style="cursor:pointer;user-select:none"><span class="tw" style="display:inline-block;width:16px"></span>Downloaded Transactions: ' + rows.length + ' Waiting for Review</span></h4><div id="dlBody">' +
         '<div class="muted" style="font-size:13px;margin-bottom:8px">None of these are in the register yet. <strong>Match</strong> means the register already has this entry, and accepting marks it cleared. <strong>New</strong> will be entered with the payee and category shown, which come from your memorized list where the bank description matches.' + (bb != null ? ' Bank balance per the latest download: <strong>' + money(bb) + '</strong>' + (rows[0].bank_balance_date ? ' as of ' + fmtDate(rows[0].bank_balance_date) : '') + '.' : '') + '</div>' +
         '<div class="toolbar"><button type="button" class="primary" id="dlAcceptAll"' + (shown.length ? '' : ' disabled') + '>Accept All ' + (dl.hideM ? 'Shown ' : '') + '(' + shown.length + ')</button><button type="button" id="dlAcceptSel"' + (nSel ? '' : ' disabled') + '>Accept Selected (' + nSel + ')</button><button type="button" id="dlAcceptMatch"' + (nMatch ? '' : ' disabled') + ' data-help="Accepts only the downloads that match an entry already in the register.">Accept Matches (' + nMatch + ')</button><button type="button" id="dlDelSel"' + (nSel ? '' : ' disabled') + '>Delete Selected</button><label class="inline" style="font-weight:normal;margin-left:8px" data-help="Hides the downloads that match an entry already in the register, so only the new ones show. They stay in the review list until you accept them."><input type="checkbox" id="dlHideM" style="width:auto"' + (dl.hideM ? ' checked' : '') + '> Hide Already in Register (' + nMatch + ')</label></div>' +
         '<datalist id="dlTagNames">' + (lists.tags || []).map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>' +
@@ -6129,8 +6140,8 @@ def convert(text, opts_json='{}'):
               : '<div style="display:flex;gap:6px"><input data-dl-f="target" class="tag-slash" autocomplete="off" data-id="' + esc(r.id) + '" list="targets" value="' + esc(r.target || '') + '" aria-label="Category" placeholder="Uncategorized" data-help="Type the category. The tag goes in the Tag box beside it; typing a slash and the tag here, as in Quicken (Auto:Fuel/Ranch), also works." style="min-width:170px;flex:1"><input data-dl-f="tags" autocomplete="off" data-id="' + esc(r.id) + '" list="dlTagNames" value="' + esc(r.tags || '') + '" aria-label="Tag" placeholder="Tag" data-help="The tag for this transaction, such as a property or a project. For more than one, separate them with commas." style="width:120px"><button type="button" data-dl="split" data-id="' + esc(r.id) + '" style="padding:1px 8px;font-size:13px" data-help="Divides this download between two or more categories.">Split</button></div>') + '</td>'; }
           return '<tr data-id="' + esc(r.id) + '"><td><input type="checkbox" data-dl-sel="' + esc(r.id) + '" style="width:auto" aria-label="Select"' + (dl.sel[r.id] ? ' checked' : '') + '></td><td style="white-space:nowrap">' + st + '</td><td style="white-space:nowrap">' + fmtDate(r.posted) + '</td><td>' + esc(r.raw_name || '') + (r.raw_memo ? ' <span class="muted">' + esc(r.raw_memo) + '</span>' : '') + (r.check_number ? ' <span class="muted">#' + esc(r.check_number) + '</span>' : '') + '</td>' + mid + memoTd + moneyCell(r.amount) +
             '<td style="white-space:nowrap"><button type="button" data-dl="accept" data-id="' + esc(r.id) + '" style="padding:2px 9px;font-size:13px">Accept</button> ' + (r.match_line_id ? '' : '<button type="button" data-dl="find" data-id="' + esc(r.id) + '" style="padding:2px 9px;font-size:13px" data-help="Shows register entries for the same amount, so you can match this download to one of them.">Match To</button> <button type="button" data-dl="mem" data-id="' + esc(r.id) + '" style="padding:2px 9px;font-size:13px" data-help="Pick one of your memorized transactions for this download. Its payee and category, or its split, are filled in for you.">Memorized</button> ') + '<button type="button" data-dl="del" data-id="' + esc(r.id) + '" style="padding:2px 9px;font-size:13px" data-help="Removes this download from the list without entering it. It will not come back if you import the same file again.">Delete</button></td></tr>'; }).join('') +
-        '</tbody></table></div>'; }
-    box.innerHTML = h;
+        '</tbody></table></div></div>'; }
+    box.innerHTML = h; dlFold();
     if ($('dlBtn')) $('dlBtn').textContent = 'Import Downloaded Transactions';
     if ($('dlNo')) $('dlNo').onclick = function () { dl.pend = null; dlPaint(); };
     [].slice.call(box.querySelectorAll('.dlFlip')).forEach(function (c) { c.onchange = function () { dl.pend.files[Number(c.dataset.i)].flip = c.checked; dlPaint(); }; });
@@ -6145,7 +6156,7 @@ def convert(text, opts_json='{}'):
           notes.push('<div><strong>' + esc(acct ? acct.name : p.file) + ':</strong> ' + Number(r.added) + (Number(r.added) === 1 ? ' transaction' : ' transactions') + ' added to the review list' + (Number(r.already_seen) ? ', ' + Number(r.already_seen) + ' already downloaded and skipped' : '') + '.' + (acct && acct.id !== a.id && Number(r.waiting) ? ' <button type="button" data-dl-open="' + esc(acct.id) + '" style="padding:1px 8px;font-size:13px">Open This Account</button>' : '') + '</div>'); }
         catch (e) { bad = dlMissing(e) ? DL_NEEDS : esc(p.file) + ': ' + esc(fail(e)); break; } }
       dl.pend = null; dl.msg = (notes.length ? '<div class="notice ok" id="dlMsg">' + notes.join('') + '</div>' : '') + (bad ? '<div class="notice">' + bad + '</div>' : ''); await dlLoad(); };
-    [].slice.call(box.querySelectorAll('[data-dl-open]')).forEach(function (b2) { b2.onclick = function () { openAccount(b2.dataset.dlOpen); }; }); dlOpenTidy();
+    [].slice.call(box.querySelectorAll('[data-dl-open]')).forEach(function (b2) { b2.onclick = function () { dl.peek = b2.dataset.dlOpen; openAccount(b2.dataset.dlOpen); }; }); dlOpenTidy();
     if (!rows.length) return;
     var after = async function (note) { dl.msg = note ? '<div class="notice ok" id="dlMsg">' + note + '</div>' : ''; await refreshAfterChange(); };
     var accept = async function (ids) { if (!ids.length) return;
@@ -7768,8 +7779,8 @@ def convert(text, opts_json='{}'):
   function histDetail(r) {
     var b = r.before || {}, a = r.after || {}, out = [];
     if (r.table_name === 'ultimate_client' && r.action === 'delete' && a.removed !== undefined) return '<div>The client and everything recorded under it were deleted' + (a.contacts_deleted ? ', along with ' + Number(a.contacts_deleted) + (Number(a.contacts_deleted) === 1 ? ' contact' : ' contacts') : '') + '.</div>';
-    if (r.action === 'change') (r.changed || []).forEach(function (k) { if (!HIST_SKIP[k]) out.push('<div><strong>' + esc(histField(k)) + ':</strong> <s>' + esc(histVal(b[k])) + '</s> &rarr; ' + esc(histVal(a[k])) + '</div>'); });
-    else { var o = r.action === 'add' ? a : b; Object.keys(o).forEach(function (k) { if (HIST_SKIP[k] || o[k] == null || o[k] === '' || o[k] === false || (Array.isArray(o[k]) && !o[k].length)) return; out.push('<div><strong>' + esc(histField(k)) + ':</strong> ' + esc(histVal(o[k])) + '</div>'); }); }
+    if (r.action === 'change') (r.changed || []).forEach(function (k) { if (!HIST_SKIP[k]) out.push('<div><strong>' + esc(histField(k)) + ':</strong> <s>' + esc(histVal(k === 'odometer' && b[k] != null ? vlMiles(b[k]) : b[k])) + '</s> &rarr; ' + esc(histVal(k === 'odometer' && a[k] != null ? vlMiles(a[k]) : a[k])) + '</div>'); });
+    else { var o = r.action === 'add' ? a : b; Object.keys(o).forEach(function (k) { if (HIST_SKIP[k] || o[k] == null || o[k] === '' || o[k] === false || (Array.isArray(o[k]) && !o[k].length)) return; out.push('<div><strong>' + esc(histField(k)) + ':</strong> ' + esc(histVal(k === 'odometer' ? vlMiles(o[k]) : o[k])) + '</div>'); }); }
     if (!out.length) return '';
     return out.length > 6 ? '<details><summary style="cursor:pointer">' + out.length + ' Fields</summary>' + out.join('') + '</details>' : out.join('');
   }
